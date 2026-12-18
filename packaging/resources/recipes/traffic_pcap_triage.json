@@ -1,0 +1,18 @@
+{
+ "name": "traffic_pcap_triage",
+ "title": "流量包总体检（流量分析）",
+ "desc": "pcap 首看六连：总览 → HTTP 提取 → DNS 隧道 → webshell 打分 → HTTP 参数键值 → ICMP 隐蔽载荷",
+ "category": "traffic",
+ "vars": [
+  {"name": "file", "label": "pcap / pcapng 文件", "example": "samples/capture.pcap"}
+ ],
+ "steps": [
+  "traffic_pcap_summary --file {file}",
+  "traffic_http_extract --file {file}",
+  "traffic_dns_extract --file {file}",
+  "traffic_webshell_analyze --file {file}",
+  "traffic_http_pairs --file {file}",
+  "traffic_icmp_extract --file {file}"
+ ],
+ "notes": "拿到流量包先跑这套：总览看协议/端口，HTTP 提取找 flag/响应体，DNS 看隧道，webshell 看攻击请求，参数键值找账号密码，ICMP 看 ping 隧道。之后再用 traffic_pcap_split 把可疑包单拎出来细看。"
+}

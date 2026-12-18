@@ -1,0 +1,16 @@
+{
+ "name": "ai_output_audit",
+ "title": "模型输出安全审计（AI Security）",
+ "desc": "把一段模型输出/日志过四关：泄露扫描 → 泄露风险打分 → PII 脱敏 → 间接注入特征扫描",
+ "category": "ai_security",
+ "vars": [
+  {"name": "text", "label": "待审计文本（建议加引号）", "example": "my key is sk-abcdef123456"}
+ ],
+ "steps": [
+  "ai_output_leak_scan --text {text}",
+  "ai_leak_risk_score --text {text}",
+  "ai_pii_redactor --text {text}",
+  "ai_indirect_injection_scan --text {text}"
+ ],
+ "notes": "文本里含空格时用引号包住整个值（变量解析保留引号内内容）；要净化输出用 ai_output_sanitizer --text {text}。"
+}

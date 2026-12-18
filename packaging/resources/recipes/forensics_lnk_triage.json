@@ -1,0 +1,13 @@
+{
+ "name": "forensics_lnk_triage",
+ "title": "快捷方式 .lnk 体检（取证）",
+ "desc": "解析 Windows .lnk：目标路径/工作目录/参数/描述/三个 FILETIME（创建·访问·修改）",
+ "category": "forensics",
+ "vars": [
+  {"name": "file", "label": ".lnk 文件", "example": "samples/suspicious.lnk"}
+ ],
+ "steps": [
+  "forensics_lnk_parse --file {file}"
+ ],
+ "notes": "看「受害者双击了什么、带了什么参数、什么时候创建的」；如果 .lnk 指向文档，可再用 forensics_doc_meta --file 看文档作者/修改时间。"
+}

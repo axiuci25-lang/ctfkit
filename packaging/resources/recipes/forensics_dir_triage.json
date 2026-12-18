@@ -1,0 +1,14 @@
+{
+ "name": "forensics_dir_triage",
+ "title": "取证目录体检（取证）",
+ "desc": "解压出来的证据目录先看：真实文件类型 vs 扩展名核对（伪装文件/双扩展名/空文件）+ 目录时间线（谁先谁后落盘）",
+ "category": "forensics",
+ "vars": [
+  {"name": "dir", "label": "证据目录", "example": "evidence/"}
+ ],
+ "steps": [
+  "forensics_filetype_audit --dir {dir}",
+  "forensics_timeline --dir {dir}"
+ ],
+ "notes": "filetype_audit 报出伪装文件（如 .jpg 其实是 zip / .png 其实是文本）后，用 forensics_carve --file 或 forensics_archive_check --file 单独看；有日志再跑 forensics_log_analyze --dir。"
+}

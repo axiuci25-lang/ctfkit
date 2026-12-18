@@ -1,0 +1,14 @@
+{
+ "name": "forensics_log_triage",
+ "title": "日志取证二连（Forensics）",
+ "desc": "拿到 auth.log / 访问日志：通用日志分析（Top IP/状态码/攻击行）→ SSH 暴力破解识别（嫌疑 IP/成功登录）",
+ "category": "forensics",
+ "vars": [
+  {"name": "file", "label": "日志文件", "example": "samples/auth.log"}
+ ],
+ "steps": [
+  "forensics_log_analyze --file {file}",
+  "forensics_auth_brute --file {file}"
+ ],
+ "notes": "Web 日志可用 forensics_log_analyze --grep；Windows 日志先用 forensics_timeline 归一化时间线。"
+}

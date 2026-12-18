@@ -49,6 +49,16 @@
 
 ---
 
+## 📥 下载安装（Windows）
+
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.9.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.9.0/CTFkit-1.9.0.msi)
+
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.9.0.msi`**（约 70 MB，已内置 Java 21 运行时 + 321 个脚本 + 34 关靶场 + 23 个配方，无需另装 JDK）。
+- 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
+- 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
+
+> 源码构建：`gradle packageMsi`（需 JDK 21 + WiX Toolset 3.14+）；详见 [docs/packaging.md](docs/packaging.md)。
+
 ## 📦 30 秒上手
 
 **环境要求**：Windows 10/11 x64 · Python 3.10+ · JDK 21 · Gradle 9.5（只有启动 GUI 需要 JDK/Gradle，脚本本身只要有 Python）

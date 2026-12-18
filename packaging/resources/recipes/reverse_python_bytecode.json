@@ -1,0 +1,12 @@
+{
+  "name": "reverse_python_bytecode",
+  "title": "Python 字节码/打包指纹（Reverse）",
+  "desc": "拿到 .pyc 或不明二进制：先 pyc 头看版本与 co_names，再指纹识别是不是 PyInstaller/Go/Rust/UPX",
+  "category": "reverse",
+  "vars": [{"name": "file", "label": ".pyc 或可执行文件", "example": "samples/chal.pyc"}],
+  "steps": [
+    "rev_pyc_info --file {file}",
+    "rev_compiler_id --file {file}"
+  ],
+  "notes": "PyInstaller 包先 pyinstxtractor 解包；有 .class 用 rev_java_class；有 .wasm 用 rev_wasm_info。"
+}

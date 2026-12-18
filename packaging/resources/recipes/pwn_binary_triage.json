@@ -1,0 +1,15 @@
+{
+ "name": "pwn_binary_triage",
+ "title": "ELF 二进制三连体检（Pwn）",
+ "desc": "拿到 pwn 程序：checksec 保护检查 → GOT/动态符号速查 → ROP gadget 扫描",
+ "category": "pwn",
+ "vars": [
+  {"name": "file", "label": "ELF 文件", "example": "samples/chall"}
+ ],
+ "steps": [
+  "pwn_elf_checksec --file {file}",
+  "pwn_elf_got_symbols --file {file}",
+  "pwn_rop_find --file {file}"
+ ],
+ "notes": "看完保护后用 pie_leak_plan 规划泄露链；栈对齐用 stack_align；没 pop rdx 用 ret2csu；没 pop rax 用 srop_template。"
+}

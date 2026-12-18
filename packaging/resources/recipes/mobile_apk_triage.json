@@ -1,0 +1,16 @@
+{
+ "name": "mobile_apk_triage",
+ "title": "APK 安装包四连体检（移动端）",
+ "desc": "拿到 APK：结构清单（dex/so/assets 可疑/签名块）→ AndroidManifest（权限/导出组件/风险 flags）→ DEX 字符串表（flag/URL/IP）→ 签名证书（SHA-256/CN/是否 debug 证书）",
+ "category": "mobile",
+ "vars": [
+  {"name": "file", "label": "APK 文件", "example": "samples/app.apk"}
+ ],
+ "steps": [
+  "mob_apk_parts --file {file}",
+  "mob_manifest_scan --file {file}",
+  "mob_dex_strings --file {file}",
+  "mob_cert_scan --file {file}"
+ ],
+ "notes": "看到导出组件/深链后跑 mob_deep_links --file AndroidManifest.xml；asmali 反编译后用 mob_smali_find --dir smali；assets 可疑 .dex/.so 再看 mob_pack_signatures 判断加固；有 adb 备份用 mob_backup_ab。"
+}

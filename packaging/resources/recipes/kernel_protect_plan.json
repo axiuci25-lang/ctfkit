@@ -1,0 +1,19 @@
+{
+ "name": "kernel_protect_plan",
+ "title": "内核保护检查 + 提权路线（内核）",
+ "desc": "从 kernel config 查 KASLR/SMEP/SMAP/KPTI 等开关，再按漏洞类型给出 ret2usr / ROP / modprobe_path / core_pattern 可行性",
+ "category": "kernel",
+ "vars": [
+  {"name": "config", "label": "内核 config 文件路径", "example": "samples/kernel.config"},
+  {"name": "vuln", "label": "漏洞类型", "example": "stack-overflow"},
+  {"name": "smep", "label": "SMEP 开关（on/off/unknown）", "example": "on"},
+  {"name": "smap", "label": "SMAP 开关", "example": "on"},
+  {"name": "kpti", "label": "KPTI 开关", "example": "on"},
+  {"name": "kaslr", "label": "KASLR 开关", "example": "on"}
+ ],
+ "steps": [
+  "kernel_protect_check --config {config}",
+  "kernel_exploit_plan --vuln {vuln} --smep {smep} --smap {smap} --kpti {kpti} --kaslr {kaslr}"
+ ],
+ "notes": "config 里能看出大部分保护开关；cmdline 里的 nokaslr/nosmep 会推翻 config，可另跑 kernel_protect_check --cmdline \"...\"。vuln 可选：stack-overflow / uaf / double-free / arb-write / oob-read/write / null-deref / unknown。"
+}

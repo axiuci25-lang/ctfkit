@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>逆向速查卡 · reverse-kit</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:"Microsoft YaHei",system-ui,sans-serif;margin:0;padding:18px 22px;
+       color:#1f2328;background:#fff;font-size:13px;line-height:1.55}
+  h1{font-size:20px;margin:0 0 4px;border-bottom:3px solid #0969da;padding-bottom:6px}
+  .sub{color:#6e7781;font-size:12px;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{border:1px solid #d0d7de;border-radius:6px;padding:10px 12px;break-inside:avoid}
+  .card h2{font-size:14px;margin:0 0 8px;color:#0969da;border-left:4px solid #0969da;padding-left:7px}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  th,td{border:1px solid #e1e4e8;padding:3px 6px;text-align:left;vertical-align:top}
+  th{background:#f6f8fa;font-weight:600;white-space:nowrap}
+  code,kbd{font-family:Consolas,monospace;background:#f6f8fa;padding:1px 4px;border-radius:3px;font-size:12px}
+  kbd{border:1px solid #d0d7de;background:#fff}
+  pre{background:#0d1117;color:#c9d1d9;padding:8px 10px;border-radius:5px;font-family:Consolas,monospace;
+      font-size:11.5px;line-height:1.45;overflow-x:auto;margin:6px 0}
+  ol,ul{margin:4px 0 4px 18px;padding:0}
+  li{margin:2px 0}
+  .red{color:#cf222e;font-weight:600}
+  .green{color:#1a7f37;font-weight:600}
+  @media print{body{padding:0;font-size:11px}.grid{gap:8px}h1{font-size:17px}}
+</style>
+</head>
+<body>
+<h1>逆向速查卡</h1>
+<div class="sub">打印成一张 A4 放在手边。左边是"怎么做"，右边是"查什么"。配套脚本在同一仓库 reverse-kit/ 下。</div>
+
+<div class="grid">
+
+<div class="card">
+<h2>① 拿到文件后的五步</h2>
+<ol>
+<li><b>认类型</b>：别看扩展名，看魔数 → <code>01_filesig/magic_sniff.py</code></li>
+<li><b>看结构</b>：几个节区、入口在哪、导入什么 API → <code>02_peelf/pe_parse.py</code></li>
+<li><b>抽字符串</b>：错误提示、flag 前缀、路径、URL → <code>03_strings/strings_scan.py</code></li>
+<li><b>测熵值</b>：整体 &gt;7.2 或某节 &gt;7.2 = 压缩/加密/加壳 → <code>04_entropy/packer_heuristic.py</code></li>
+<li><b>动起来</b>：跑一遍看它要什么输入，再下断点 → <code>08_dynamic/</code></li>
+</ol>
+<p style="margin:6px 0 0"><span class="red">顺序不要跳</span>：跳过第 1、2 步直接上 IDA，是最常见的浪费时间。</p>
+</div>
+
+<div class="card">
+<h2>② 魔数速查（前 4～8 字节）</h2>
+<table>
+<tr><th>十六进制</th><th>是什么</th></tr>
+<tr><td><code>4D 5A</code></td><td>PE（Windows exe/dll）</td></tr>
+<tr><td><code>7F 45 4C 46</code></td><td>ELF（Linux）</td></tr>
+<tr><td><code>CF FA ED FE</code></td><td>Mach-O 64 位（macOS）</td></tr>
+<tr><td><code>50 4B 03 04</code></td><td>ZIP（也可是 apk/jar/docx）</td></tr>
+<tr><td><code>1F 8B</code></td><td>gzip</td></tr>
+<tr><td><code>37 7A BC AF 27 1C</code></td><td>7-Zip</td></tr>
+<tr><td><code>52 61 72 21</code></td><td>RAR</td></tr>
+<tr><td><code>89 50 4E 47</code></td><td>PNG</td></tr>
+<tr><td><code>FF D8 FF</code></td><td>JPEG</td></tr>
+<tr><td><code>64 65 78 0A</code></td><td>dex（Android 字节码）</td></tr>
+<tr><td><code>CA FE BA BE</code></td><td>Java class</td></tr>
+<tr><td><code>42 5A 68</code></td><td>bzip2</td></tr>
+<tr><td><code>78 9C / 78 01 / 78 DA</code></td><td>zlib（无文件头，直接 inflate）</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>③ PE 关键偏移（写脚本必背）</h2>
+<pre>0x3C        u32  e_lfanew  → PE 头位置 e
+e+0         4B   "PE\0\0"
+e+4         u16  machine   (0x8664=x64, 0x14c=x86)
+e+6         u16  节区数量
+e+20        u16  可选头大小 opt_size
+e+24            可选头开始
+e+24+16     u32  entry RVA（入口点）
+e+24+24     u64  ImageBase（PE32+）
+e+24+112        数据目录[0]（PE32+；PE32 是 e+24+96）
+e+24+opt_size   节区表开始（每节 40 字节）</pre>
+<p style="margin:2px 0">每个节区 40 字节：名 8B ｜ vsize 4B ｜ vaddr 4B ｜ rsize 4B ｜ raw 偏移 4B ｜ …</p>
+<p style="margin:2px 0"><b>换算</b>：<code>文件偏移 = raw + (RVA - vaddr)</code>（仅当 RVA 落在这节内）</p>
+</div>
+
+<div class="card">
+<h2>④ x64 调用约定（Windows）</h2>
+<pre>参数1..4 → RCX, RDX, R8, R9
+参数5+   → [rsp+0x28], [rsp+0x30] ...
+返回值   → RAX（浮点 XMM0）
+调用者预留 0x20 字节影子空间
+非易失：RBX RBP RDI RSI R12-R15</pre>
+<p style="margin:2px 0"><b>函数开头</b>常见：<code>mov [rsp+8], rcx</code> 把参数存回栈 → 说明参数会被保存</p>
+<p style="margin:2px 0"><b>找参数</b>：断在函数入口，<code>rcx</code> 通常就是"你的输入"（指针）</p>
+</div>
+
+<div class="card">
+<h2>⑤ 条件跳转对照（改成反向就换字节）</h2>
+<table>
+<tr><th>指令</th><th>机器码</th><th>改成反义</th></tr>
+<tr><td>JE / JZ</td><td><code>74 rel8</code></td><td>JNE <code>75</code></td></tr>
+<tr><td>JNE / JNZ</td><td><code>75 rel8</code></td><td>JE <code>74</code></td></tr>
+<tr><td>JE 近跳</td><td><code>0F 84</code></td><td>JNE <code>0F 85</code></td></tr>
+<tr><td>JB / JC</td><td><code>72</code></td><td>JAE <code>73</code></td></tr>
+<tr><td>JBE</td><td><code>76</code></td><td>JA <code>77</code></td></tr>
+<tr><td>JS</td><td><code>78</code></td><td>JNS <code>79</code></td></tr>
+<tr><td>JLE</td><td><code>7E</code></td><td>JG <code>7F</code></td></tr>
+<tr><td>JL</td><td><code>7C</code></td><td>JGE <code>7D</code></td></tr>
+<tr><td>JMP 短跳</td><td><code>EB</code></td><td>NOP <code>90 90</code></td></tr>
+</table>
+<p style="margin:4px 0">改字节用 <code>16_patch/hex_patch.py</code>，<b>先 --dry-run 看一眼</b>。</p>
+</div>
+
+<div class="card">
+<h2>⑥ 万能补丁片段</h2>
+<pre>31 C0 C3             xor eax,eax; ret      → 返回 0(假/失败)
+B8 01 00 00 00 C3    mov eax,1; ret        → 返回 1(真/成功)
+48 31 C0             xor rax,rax           → 64 位清 rax
+90                   nop                   → 什么都不做
+EB xx                jmp short +xx         → 无条件跳过检查
+E9 xx xx xx xx       jmp near              → 远跳,跳过整段
+C3                   ret                   → 直接返回</pre>
+<p style="margin:2px 0"><span class="red">注意</span>：x64 返回 int 用 <code>eax</code>；如果函数返回 <code>bool</code> 且调用方只测 <code>al</code>，写 <code>eax</code> 就够。</p>
+<p style="margin:2px 0">写 5 字节不够位置时：把 <code>E9</code> 跳转写到函数开头，目标放文件末尾空白（附加节）——见 <code>16_patch/patch_diff.py</code> 记录改动。</p>
+</div>
+
+<div class="card">
+<h2>⑦ "判定点"长什么样</h2>
+<pre>; 形态1: 比较后条件跳
+cmp  byte ptr [rbp-9], 1
+jne  short loc_fail
+
+; 形态2: strlen 校验
+call strlen
+cmp  rax, 12
+jne  short loc_fail
+
+; 形态3: 逐字符比较循环
+mov  al, [rsi+rcx]
+cmp  al, [rdi+rcx]
+jne  short loc_fail
+inc  rcx
+cmp  rcx, rdx
+jb   short loop
+
+; 形态4: 返回值测试
+test eax, eax
+je   short loc_ok     ; 0 表示成功(反直觉,注意方向)</pre>
+<p style="margin:2px 0">看到 <code>cmp … jne</code> 后面跟着打印"错误"的分支，<b>那里就是判定点</b>。</p>
+</div>
+
+<div class="card">
+<h2>⑧ x64dbg 五个必背快捷键</h2>
+<table>
+<tr><th>键</th><th>作用</th></tr>
+<tr><td><kbd>F2</kbd></td><td>在光标行下断点（最常用）</td></tr>
+<tr><td><kbd>F9</kbd></td><td>运行 / 继续（跑到断点）</td></tr>
+<tr><td><kbd>F7</kbd></td><td>单步进入（跟 call 进去）</td></tr>
+<tr><td><kbd>F8</kbd></td><td>单步越过（不跟 call）</td></tr>
+<tr><td><kbd>F4</kbd></td><td>运行到光标处（最省时的一招）</td></tr>
+</table>
+<p style="margin:4px 0">右键 → 搜索 → 当前模块 → <b>字符串</b>，是找关键逻辑最快的入口。</p>
+<p style="margin:2px 0">中文乱码：内存窗口右键 → 编码 → UTF-16。</p>
+</div>
+
+<div class="card">
+<h2>⑨ CTF 逆向常见套路</h2>
+<ul>
+<li><b>flag 逐字符比</b>：找到比较循环，dump 出对照数组即可（不必逆算法）</li>
+<li><b>strcmp 直接比</b>：断在 <code>strcmp</code>，看 rcx/rdx 两个参数</li>
+<li><b>异或加密</b>：密文 + 单字节 key → <code>06_codec/xor_brute.py</code></li>
+<li><b>RC4 / AES</b>：找 key 与 S 盒初始化常量，用 <code>06_codec/codec_tool.py</code></li>
+<li><b>base64 变表</b>：字符串里有 64 个字符的自定义表，换表解码</li>
+<li><b>自研 VM</b>：找 <code>jmp [table + reg*8]</code> 分发器，dump 字节码再写解释器</li>
+<li><b>反调试</b>：先 <code>14_antidebug/antidebug_scan.py</code>，再 ScyllaHide</li>
+<li><b>加壳</b>：<code>12_unpack/upx_helper.py</code>，非 UPX 就动态 dump + Scylla 修 IAT</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>⑩ 十七类脚本速查</h2>
+<table>
+<tr><th>目录</th><th>什么时候用</th></tr>
+<tr><td><code>01_filesig</code></td><td>不知道这是什么文件</td></tr>
+<tr><td><code>02_peelf</code></td><td>要看节区/入口/RVA 换算</td></tr>
+<tr><td><code>03_strings</code></td><td>找提示语、路径、flag 前缀</td></tr>
+<tr><td><code>04_entropy</code></td><td>怀疑加壳/加密</td></tr>
+<tr><td><code>05_hash</code></td><td>查重、验完整性</td></tr>
+<tr><td><code>06_codec</code></td><td>base64/hex/xor/rot 乱码</td></tr>
+<tr><td><code>07_disasm</code></td><td>只看一小段反汇编</td></tr>
+<tr><td><code>08_dynamic</code></td><td>Frida / x64dbg 实战</td></tr>
+<tr><td><code>09_memscan</code></td><td>进程内存或大文件里找特征字节</td></tr>
+<tr><td><code>10_batch</code></td><td>几十个样本批量跑</td></tr>
+<tr><td><code>11_ctf_misc</code></td><td>图片/压缩包/pcap 一把梭</td></tr>
+<tr><td><code>12_unpack</code></td><td>判断与处理加壳</td></tr>
+<tr><td><code>13_iat</code></td><td>看导入了什么、dump 后修 IAT</td></tr>
+<tr><td><code>14_antidebug</code></td><td>反调试与 VM 特征</td></tr>
+<tr><td><code>15_yara</code></td><td>写规则识别同类样本</td></tr>
+<tr><td><code>16_patch</code></td><td>改字节、比对补丁</td></tr>
+<tr><td><code>17_report</code></td><td>一键出分析报告 / 本速查卡</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h2>⑪ 三条保命经验</h2>
+<ol>
+<li><b>先备份再动手</b>：任何打补丁前 <code>.bak</code>；任何 dump 前记下基址与大小。</li>
+<li><b>结论要有第二条证据</b>：静态看到"这里比较 12 字节"，动态断一次确认，别只信一处。</li>
+<li><b>看不懂先看调用栈</b>：x64dbg 栈窗口往下翻，"我是被谁调用的"比"这个函数在算什么"好回答得多。</li>
+</ol>
+<p style="margin:6px 0 0"><span class="green">卡住时的正确动作</span>：把"已知"和"未知"各写三行，然后只查其中一条。</p>
+</div>
+
+</div>
+
+<p class="sub" style="margin-top:16px">reverse-kit · 配套教学文档：逆向工程入门教学与脚本库.md ｜ 打印建议：Chrome → 打印 → A4 → 缩放 85%</p>
+</body>
+</html>

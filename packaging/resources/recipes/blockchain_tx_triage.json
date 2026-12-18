@@ -1,0 +1,16 @@
+{
+ "name": "blockchain_tx_triage",
+ "title": "链上交易三连体检（区块链）",
+ "desc": "拿到原始交易 hex：tx_decode 拆字段（legacy / EIP-1559 + tx_hash）→ selector_id 识别 calldata 前 4 字节函数 → keccak 校验整笔交易哈希",
+ "category": "blockchain",
+ "vars": [
+  {"name": "raw", "label": "原始交易 hex（可带 0x）", "example": "0xf86c…"},
+  {"name": "selector", "label": "calldata 前 4 字节选择器", "example": "0xa9059cbb"}
+ ],
+ "steps": [
+  "bc_tx_decode --raw {raw}",
+  "bc_selector_id --selector {selector}",
+  "bc_keccak --hex {raw}"
+ ],
+ "notes": "tx_decode 的 data.selector 可直接填进 selector；参数值的 ABI 解码用 bc_abi_decode --types … --data <data>；要构造调用数据用 bc_abi_encode --selector …。"
+}

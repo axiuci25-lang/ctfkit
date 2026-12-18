@@ -1,0 +1,14 @@
+{
+ "name": "forensics_zip_triage",
+ "title": "压缩包/图种体检（取证）",
+ "desc": "归档结构体检（zip 成员/CRC/加密/前缀/末尾粘尾、gzip 原文件名/解压校验）+ 魔数雕刻内嵌文件",
+ "category": "forensics",
+ "vars": [
+  {"name": "file", "label": "归档或可疑二进制文件", "example": "samples/challenge.zip"}
+ ],
+ "steps": [
+  "forensics_archive_check --file {file}",
+  "forensics_carve --file {file}"
+ ],
+ "notes": "末尾粘了数据（trailing_bytes）或被当成 zip 的图种，carve 会把内嵌的 PNG/ZIP/PDF 等抠出来的大小与偏移列出来；要写盘再加 forensics_carve --extract out_dir。"
+}

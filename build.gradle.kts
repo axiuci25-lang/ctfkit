@@ -1,3 +1,5 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 plugins {
     kotlin("jvm") version "2.4.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
@@ -21,7 +23,32 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "ctfkit.MainKt"
+        // 第 40 轮：把 scripts/ 与 recipes/ 打进安装包 resources，安装后无需在源码目录启动。
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi)
+            packageName = "CTFkit"
+            packageVersion = "1.9.0"
+            description = "CTFkit — 321 个纯 Python 标准库 CTF 工具 + 34 关本地靶场 + 34 份新手题解"
+            vendor = "axiuci"
+            copyright = "© 2026 axiuci"
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("packaging/resources"))
+            windows {
+                iconFile.set(project.file("src/main/resources/ctfkit.ico"))
+                menuGroup = "CTFkit"
+                menu = true
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "8f3c2b1e-4d5a-4c6b-9e7f-1a2b3c4d5e6f"
+            }
+        }
     }
+}
+
+// 第 40 轮：收集 Windows 安装包所需的运行时依赖
+tasks.register<Copy>("copyRuntimeDeps") {
+    from(configurations.runtimeClasspath)
+    into(layout.buildDirectory.dir("win-dist/lib"))
 }
 
 // T06：runner sidecar 无头自测（gradle selfTest）；T06 调试用 gradle runnerCli

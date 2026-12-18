@@ -1,0 +1,15 @@
+{
+ "name": "misc_stego_triage",
+ "title": "隐写三步体检（Misc）",
+ "desc": "拿到可疑图片/杂项文件：先认真实类型 → strings+熵 → 位平面/位抽取看 LSB 线索",
+ "category": "misc",
+ "vars": [
+  {"name": "file", "label": "可疑文件", "example": "samples/chal.png"}
+ ],
+ "steps": [
+  "misc_file_magic --file {file}",
+  "misc_strings_entropy --file {file}",
+  "misc_stego_bits --file {file}"
+ ],
+ "notes": "认出是 PNG 再加 misc_png_chunk --lsb；BMP 用 misc_bmp_lsb；GIF 用 misc_gif_info 看注释扩展；WAV 用 misc_wav_lsb / forensics_wav_meta。"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "pwn_elf_triage",
+  "title": "Pwn 开局（checksec + 找 gadget）",
+  "desc": "拿到 ELF：先看保护（canary/NX/PIE/RELRO），再扫一遍 ROP gadgets（pop rdi / ret / syscall）",
+  "category": "pwn",
+  "vars": [{"name": "file", "label": "ELF 文件路径", "example": "samples/chall"}],
+  "steps": [
+    "pwn_elf_checksec --file {file}",
+    "pwn_rop_find --file {file}"
+  ],
+  "notes": "有溢出后接 pwn_cyclic_tool 算偏移、pwn_overflow_template 生成模板；GOT 符号用 pwn_elf_got_symbols。"
+}

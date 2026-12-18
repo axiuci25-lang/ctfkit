@@ -1,0 +1,12 @@
+{
+  "name": "web_site_headers",
+  "title": "站点安全头 + CORS 体检（Web）",
+  "desc": "启本地靶场或拿到题目 URL 后：审计安全响应头/Cookie 标志，再探一次 CORS 配置",
+  "category": "web",
+  "vars": [{"name": "url", "label": "目标 URL", "example": "http://127.0.0.1:8899/"}],
+  "steps": [
+    "web_sec_header_audit --url {url}",
+    "web_cors_probe --url {url}"
+  ],
+  "notes": "接着可用 web_form_extract 看页面表单参数，auto_scan 做一轮综合探测。"
+}

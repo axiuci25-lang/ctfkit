@@ -1,0 +1,16 @@
+{
+ "name": "crypto_rsa_triage",
+ "title": "RSA 三连体检（Crypto）",
+ "desc": "拿到 n/e：基础分解（试除/费马/Pollard）→ 进阶（Wiener 小 d）→ 独立 Wiener 连分数攻击",
+ "category": "crypto",
+ "vars": [
+  {"name": "n", "label": "模数 n（十进制）", "example": "3233"},
+  {"name": "e", "label": "公钥指数 e（十进制）", "example": "17"}
+ ],
+ "steps": [
+  "crypto_rsa_basic --n {n} --e {e}",
+  "crypto_rsa_extra --attack wiener --n {n} --e {e}",
+  "crypto_rsa_wiener --n {n} --e {e}"
+ ],
+ "notes": "有密文 c 时先手工加 --c 再跑 crypto_rsa_basic；广播攻击用 crypto_rsa_hastad --e 3 --triples 'n1,c1;n2,c2;n3,c3'。"
+}
