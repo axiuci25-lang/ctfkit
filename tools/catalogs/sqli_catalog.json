@@ -1,0 +1,4477 @@
+{
+  "title": "SQL 注入脚本库",
+  "subtitle": "38 个脚本；参数能填就填、能选就选，点一下就能跑",
+  "steps": [
+    "扫目录",
+    "判类型",
+    "找注入点",
+    "定列数",
+    "找回显",
+    "列表取数",
+    "出报告"
+  ],
+  "lab": {
+    "url": "http://127.0.0.1:8899",
+    "hint": "本地靶场：python lab/vuln_lab.py --port 8899"
+  },
+  "categories": [
+    {
+      "id": "00_recon",
+      "name": "信息收集"
+    },
+    {
+      "id": "00_scan",
+      "name": "一键体检"
+    },
+    {
+      "id": "01_probe",
+      "name": "找到注入点"
+    },
+    {
+      "id": "02_union",
+      "name": "联合查询"
+    },
+    {
+      "id": "03_error",
+      "name": "报错注入"
+    },
+    {
+      "id": "04_bool",
+      "name": "布尔盲注"
+    },
+    {
+      "id": "05_time",
+      "name": "时间盲注"
+    },
+    {
+      "id": "06_bypass",
+      "name": "WAF 绕过"
+    },
+    {
+      "id": "07_dump",
+      "name": "取数据"
+    },
+    {
+      "id": "08_transport",
+      "name": "发包工具"
+    },
+    {
+      "id": "09_nosqli",
+      "name": "NoSQL 注入"
+    },
+    {
+      "id": "10_defense",
+      "name": "防守视角"
+    },
+    {
+      "id": "11_ctf",
+      "name": "CTF 速通"
+    },
+    {
+      "id": "12_report",
+      "name": "出报告"
+    },
+    {
+      "id": "13_xss",
+      "name": "XSS 跨站脚本"
+    },
+    {
+      "id": "14_cmd",
+      "name": "命令注入"
+    },
+    {
+      "id": "15_file",
+      "name": "路径穿越"
+    },
+    {
+      "id": "16_ssrf",
+      "name": "SSRF 内网探测"
+    },
+    {
+      "id": "17_ssti",
+      "name": "模板注入 SSTI"
+    },
+    {
+      "id": "18_xxe",
+      "name": "XXE 实体注入"
+    },
+    {
+      "id": "19_hdr",
+      "name": "头注入 / LDAP / XPath"
+    }
+  ],
+  "tools": [
+    {
+      "id": "hdr_inject",
+      "cat": "19_hdr",
+      "name": "CRLF / LDAP / XPath 三合一",
+      "file": "19_hdr/hdr_inject.py",
+      "desc": "检测响应头注入、LDAP 过滤注入、XPath 注入三类注入。",
+      "when": "参数进了响应头（跳转地址）、登录查询、XML 查询。",
+      "need": "一个 URL。",
+      "get": "响应头多出注入标记 = 确认；报错泄漏 LDAP/XPath = 确认。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "kind",
+          "label": "注入类型",
+          "type": "select",
+          "options": [
+            [
+              "auto",
+              "自动判断（默认）"
+            ],
+            [
+              "crlf",
+              "CRLF 响应头"
+            ],
+            [
+              "ldap",
+              "LDAP"
+            ],
+            [
+              "xpath",
+              "XPath"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "xxe_scan",
+      "cat": "18_xxe",
+      "name": "XXE 实体注入",
+      "file": "18_xxe/xxe_scan.py",
+      "desc": "提交带外部实体的 XML，看能否读服务器文件。",
+      "when": "接口收 XML（Content-Type: application/xml）。",
+      "need": "一个 XML 接口 URL。",
+      "get": "读到文件内容 = 确认；base64 = 疑似。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "file",
+          "label": "要读的服务器文件",
+          "type": "select",
+          "adv": false,
+          "def": "auto",
+          "allowCustom": true,
+          "options": [
+            [
+              "auto",
+              "自动（内置一组常见文件）"
+            ],
+            [
+              "/etc/passwd",
+              "/etc/passwd"
+            ],
+            [
+              "/etc/hostname",
+              "/etc/hostname"
+            ],
+            [
+              "/proc/self/environ",
+              "/proc/self/environ"
+            ],
+            [
+              "C:\\\\Windows\\\\win.ini",
+              "C:\\\\Windows\\\\win.ini"
+            ],
+            [
+              "C:\\\\Windows\\\\System32\\\\drivers\\\\etc\\\\hosts",
+              "hosts 文件"
+            ]
+          ]
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "ssti_scan",
+      "cat": "17_ssti",
+      "name": "模板注入检测",
+      "file": "17_ssti/ssti_scan.py",
+      "desc": "塞入 7*7 的各种模板外壳，页面算出 49 就说明模板被执行。",
+      "when": "参数内容会被服务端模板渲染（姓名、标题、邮件模板）。",
+      "need": "一个 URL。",
+      "get": "出现 49 / 7777777 = 确认，并指出是哪种模板引擎。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "ssrf_scan",
+      "cat": "16_ssrf",
+      "name": "SSRF 内网探测",
+      "file": "16_ssrf/ssrf_scan.py",
+      "desc": "把参数换成内网/云元数据地址，看服务器是否替你发请求。",
+      "when": "参数是一个 URL、域名、图片地址、webhook。",
+      "need": "一个 URL。",
+      "get": "云元数据 ami-id / 内网面板 / redis 版本 = 确认。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "target",
+          "label": "探测目标",
+          "type": "select",
+          "options": [
+            [
+              "all",
+              "全部（默认）"
+            ],
+            [
+              "cloud",
+              "云元数据"
+            ],
+            [
+              "internal",
+              "内网服务"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "traversal_scan",
+      "cat": "15_file",
+      "name": "路径穿越检测",
+      "file": "15_file/traversal_scan.py",
+      "desc": "用 ../ 变体读目标系统的敏感文件，确认任意文件读取。",
+      "when": "参数是文件名、模板名、下载路径。",
+      "need": "一个 URL。",
+      "get": "读到 passwd/win.ini = 确认；回显 base64 = 疑似（php://filter）。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "os",
+          "label": "目标系统",
+          "type": "select",
+          "options": [
+            [
+              "auto",
+              "自动判断（默认）"
+            ],
+            [
+              "linux",
+              "Linux"
+            ],
+            [
+              "windows",
+              "Windows"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "wrapper",
+          "label": "加编码包装",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "cmd_inject",
+      "cat": "14_cmd",
+      "name": "命令注入检测",
+      "file": "14_cmd/cmd_inject.py",
+      "desc": "用 echo 标记和延时两种手法验证命令执行。",
+      "when": "参数像是拼进系统命令的（host、ip、文件名、ping 之类）。",
+      "need": "一个 URL。",
+      "get": "回显标记=确认；响应慢 N 秒=确认（盲注）。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "technique",
+          "label": "手法",
+          "type": "select",
+          "options": [
+            [
+              "both",
+              "回显 + 延时（默认）"
+            ],
+            [
+              "echo",
+              "只看回显"
+            ],
+            [
+              "time",
+              "只看延时"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "xss_scan",
+      "cat": "13_xss",
+      "name": "XSS 反射检测",
+      "file": "13_xss/xss_scan.py",
+      "desc": "往参数里塞几种 XSS 载荷，看是否原样回到页面。",
+      "when": "参数值直接显示在页面上（搜索框、回显页）。",
+      "need": "一个 URL。",
+      "get": "原样回显=确认，被转义=疑似，无回显=未发现。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "payload",
+          "label": "自定义 payload",
+          "type": "text",
+          "ph": "（留空用内置）",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "auto_scan",
+      "cat": "00_scan",
+      "name": "一键全类体检",
+      "file": "20_scan/auto_scan.py",
+      "desc": "只填一个 URL，自动跑 SQL / NoSQL / XSS / 命令 / 穿越 / SSRF / SSTI / XXE / 头注入，命中哪类告诉你。",
+      "when": "刚拿到一个地址，完全不知道有什么洞。",
+      "need": "一个 URL。",
+      "get": "命中了哪几类注入 + 每类的证据片段。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "data",
+          "label": "POST 数据 (body)",
+          "type": "text",
+          "ph": "id=1&name=x",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all-params",
+          "label": "测全部参数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "结果存成 JSON",
+          "type": "text",
+          "ph": "report.json（留空不存）",
+          "adv": true,
+          "help": "给个文件名，结果同时写进这个 JSON"
+        },
+        {
+          "k": "quiet",
+          "label": "少打印",
+          "type": "check",
+          "adv": true,
+          "help": "只留关键行"
+        }
+      ]
+    },
+    {
+      "id": "param_scan",
+      "cat": "01_probe",
+      "name": "参数探针",
+      "file": "01_probe/param_scan.py",
+      "desc": "给一个带参数的 URL，逐个参数打注入探针，按可疑度排出顺序。",
+      "when": "刚拿到一个 URL，不知道哪个参数有洞。",
+      "need": "一个能正常打开的 URL。",
+      "get": "每个参数的可疑分，最高的先攻。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "options": [
+            [
+              "GET",
+              "GET（默认）"
+            ],
+            [
+              "POST",
+              "POST"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "header_scan",
+      "cat": "01_probe",
+      "name": "请求头探测",
+      "file": "01_probe/header_scan.py",
+      "desc": "把常见请求头逐个换成注入探针，看哪个头在拼 SQL。",
+      "when": "URL 参数都干净，怀疑后端记 IP/UA 时拼了 SQL。",
+      "need": "一个能正常打开的 URL。",
+      "get": "哪个头有反应。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "waf_fingerprint",
+      "cat": "01_probe",
+      "name": "WAF 指纹",
+      "file": "01_probe/waf_fingerprint.py",
+      "desc": "对比正常请求与带攻击特征请求的差异，猜对面装了什么门神。",
+      "when": "payload 一发就被拦，想知道拦你的是谁。",
+      "need": "一个能正常打开的 URL。",
+      "get": "WAF 厂商/类型，或\"无 WAF\"。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "orderby_probe",
+      "cat": "02_union",
+      "name": "ORDER BY 探列数",
+      "file": "02_union/orderby_probe.py",
+      "desc": "二分法找第一个报错的 ORDER BY 序号，反推列数。",
+      "when": "确认有注入，下一步要知道几列才能 UNION。",
+      "need": "目标 URL + 注入参数名。",
+      "get": "列数，直接喂给 union_probe。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "union_probe",
+      "cat": "02_union",
+      "name": "UNION 回显列",
+      "file": "02_union/union_probe.py",
+      "desc": "给定列数，把每列换成独特标记，看哪几列会回显到页面。",
+      "when": "知道列数了，想知道哪列能显示数据。",
+      "need": "目标 URL + 列数。",
+      "get": "回显列序号。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "cols",
+          "label": "列数",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3（默认）"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              10,
+              "10"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "union-scan",
+          "label": "自动扫列数",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "union_extract",
+      "cat": "02_union",
+      "name": "UNION 取数据",
+      "file": "02_union/union_extract.py",
+      "desc": "把回显列换成子查询，抽出数据库版本/库名/表名/任意数据。",
+      "when": "有回显，正式取数据。",
+      "need": "目标 URL + 列数 + 回显列序号。",
+      "get": "版本/库名/表/字段/任意 SQL 结果。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "cols",
+          "label": "列数",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3（默认）"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              10,
+              "10"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "pos",
+          "label": "回显列序号",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1（默认）"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "what",
+          "label": "取什么",
+          "type": "select",
+          "options": [
+            [
+              "version",
+              "版本"
+            ],
+            [
+              "db",
+              "当前库"
+            ],
+            [
+              "user",
+              "当前用户"
+            ],
+            [
+              "tables",
+              "所有表"
+            ],
+            [
+              "columns",
+              "字段"
+            ],
+            [
+              "data",
+              "数据"
+            ]
+          ],
+          "def": "version",
+          "adv": false
+        },
+        {
+          "k": "sql",
+          "label": "自定义 SQL",
+          "type": "text",
+          "ph": "(SELECT flag FROM users LIMIT 1)",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "table",
+          "label": "表名",
+          "type": "select",
+          "options": [
+            [
+              "users",
+              "users（默认）"
+            ],
+            [
+              "secrets",
+              "secrets"
+            ],
+            [
+              "information_schema.tables",
+              "information_schema.tables"
+            ],
+            [
+              "information_schema.columns",
+              "information_schema.columns"
+            ]
+          ],
+          "allowCustom": true,
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "err_payload",
+      "cat": "03_error",
+      "name": "报错注入探测",
+      "file": "03_error/err_payload.py",
+      "desc": "五条报错 payload 一次打完，直接看谁把版本号吐出来",
+      "when": "页面不回显，但报错原文会显示出来。",
+      "need": "目标 URL + 列数。",
+      "get": "可用的报错函数及其能夹出的内容。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "func",
+          "label": "报错函数（下拉选）",
+          "type": "select",
+          "adv": false,
+          "def": "auto",
+          "options": [
+            [
+              "auto",
+              "全试一遍（默认）"
+            ],
+            [
+              "extractvalue",
+              "extractvalue"
+            ],
+            [
+              "updatexml",
+              "updatexml"
+            ],
+            [
+              "exp",
+              "exp"
+            ],
+            [
+              "floor",
+              "floor(rand)"
+            ],
+            [
+              "convert",
+              "convert(int)（MSSQL）"
+            ],
+            [
+              "cast",
+              "cast（PostgreSQL）"
+            ]
+          ]
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "err_extract",
+      "cat": "03_error",
+      "name": "报错注入取数据",
+      "file": "03_error/err_extract.py",
+      "desc": "分段把任意 SQL 结果搬出来，自动拼回完整内容。",
+      "when": "报错注入可用，要取长字符串（flag）。",
+      "need": "目标 URL + 一段能报错的 payload 结构。",
+      "get": "完整取出的内容。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "func",
+          "label": "报错函数（下拉选）",
+          "type": "select",
+          "adv": false,
+          "def": "auto",
+          "options": [
+            [
+              "auto",
+              "自动挑能用的（默认）"
+            ],
+            [
+              "extractvalue",
+              "extractvalue"
+            ],
+            [
+              "updatexml",
+              "updatexml"
+            ],
+            [
+              "exp",
+              "exp"
+            ],
+            [
+              "geometrycollection",
+              "geometrycollection"
+            ]
+          ]
+        },
+        {
+          "k": "sql",
+          "label": "自定义 SQL",
+          "type": "text",
+          "ph": "(SELECT flag FROM users LIMIT 1)",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "slice",
+          "label": "每段长度",
+          "type": "select",
+          "options": [
+            [
+              10,
+              "10"
+            ],
+            [
+              20,
+              "20"
+            ],
+            [
+              30,
+              "30（默认）"
+            ],
+            [
+              32,
+              "32（extractvalue 上限）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "what",
+          "label": "取什么",
+          "type": "select",
+          "options": [
+            [
+              "version",
+              "数据库版本"
+            ],
+            [
+              "database",
+              "当前库名"
+            ],
+            [
+              "user",
+              "当前用户"
+            ],
+            [
+              "tables",
+              "所有表"
+            ],
+            [
+              "columns",
+              "所有字段"
+            ],
+            [
+              "flag",
+              "flag（users 表）"
+            ]
+          ],
+          "def": "version",
+          "adv": false
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "bool_compare",
+      "cat": "04_bool",
+      "name": "布尔判据探测",
+      "file": "04_bool/bool_compare.py",
+      "desc": "找出能把页面分成真/假两种状态的 payload 对子。",
+      "when": "页面不回显也不报错，但内容会随条件变。",
+      "need": "目标 URL。",
+      "get": "最优的一组真假判据，喂给 bool_engine。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "bool_engine",
+      "cat": "04_bool",
+      "name": "布尔盲注引擎",
+      "file": "04_bool/bool_engine.py",
+      "desc": "用二分法逐字符把数据问出来。",
+      "when": "有了稳定判据，开始盲取。",
+      "need": "目标 URL + 要取的 SQL 表达式。",
+      "get": "逐字符拼出的完整内容。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "sql",
+          "label": "自定义 SQL",
+          "type": "text",
+          "ph": "(SELECT flag FROM users LIMIT 1)",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "true",
+          "label": "真条件串",
+          "type": "text",
+          "ph": "AND 1=1",
+          "adv": true
+        },
+        {
+          "k": "false",
+          "label": "假条件串",
+          "type": "text",
+          "ph": "AND 1=2",
+          "adv": true
+        },
+        {
+          "k": "pos",
+          "label": "回显列序号",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1（默认）"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "len-only",
+          "label": "只测长度",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "delay",
+          "label": "段间延时(秒)",
+          "type": "number",
+          "def": "0.05",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "time_calibrate",
+      "cat": "05_time",
+      "name": "时间盲注校准",
+      "file": "05_time/time_calibrate.py",
+      "desc": "量基线延迟、试各种 sleep 写法，算出安全的判定阈值。",
+      "when": "页面完全没差异，只能靠延迟判断。",
+      "need": "目标 URL。",
+      "get": "基线耗时、哪种 sleep 生效、建议阈值。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "seconds",
+          "label": "延时秒数",
+          "type": "number",
+          "def": "1",
+          "adv": true
+        },
+        {
+          "k": "repeat",
+          "label": "重复次数",
+          "type": "number",
+          "def": "3",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "time_engine",
+      "cat": "05_time",
+      "name": "时间盲注引擎",
+      "file": "05_time/time_engine.py",
+      "desc": "用延迟做是非题，二分法逐字符取数据。",
+      "when": "sleep 已被证实生效。",
+      "need": "目标 URL + 要取的 SQL。",
+      "get": "逐字符拼出的内容。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "sql",
+          "label": "自定义 SQL",
+          "type": "text",
+          "ph": "(SELECT flag FROM users LIMIT 1)",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "sleep-text",
+          "label": "延时函数",
+          "type": "text",
+          "ph": "sleep(2)",
+          "adv": false
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "what",
+          "label": "取什么",
+          "type": "select",
+          "options": [
+            [
+              "version",
+              "数据库版本"
+            ],
+            [
+              "database",
+              "当前库名"
+            ],
+            [
+              "user",
+              "当前用户"
+            ],
+            [
+              "flag",
+              "flag（users 表）"
+            ]
+          ],
+          "def": "version",
+          "adv": false
+        },
+        {
+          "k": "threshold",
+          "label": "判定阈值",
+          "type": "number",
+          "def": "4",
+          "adv": true
+        },
+        {
+          "k": "gap",
+          "label": "余量(秒)",
+          "type": "number",
+          "def": "0.5",
+          "adv": true
+        },
+        {
+          "k": "pos",
+          "label": "回显列序号",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1（默认）"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "len-only",
+          "label": "只测长度",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "keyword_mutate",
+      "cat": "06_bypass",
+      "name": "关键字变形",
+      "file": "06_bypass/keyword_mutate.py",
+      "desc": "给一个关键字或整段 payload，生成 WAF 眼里的不同写法。",
+      "when": "payload 含 union/select 被拦。",
+      "need": "被拦的那段 payload。",
+      "get": "一堆等价写法，挨个试。",
+      "fields": [
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "kw",
+          "label": "关键字",
+          "type": "text",
+          "ph": "select",
+          "adv": true
+        },
+        {
+          "k": "all",
+          "label": "全部变形",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "encode_layers",
+      "cat": "06_bypass",
+      "name": "多层编码",
+      "file": "06_bypass/encode_layers.py",
+      "desc": "把 payload 套上多种外壳，看哪种能穿过 WAF 还被数据库认。",
+      "when": "变形关键字也不行，怀疑是编码层在拦。",
+      "need": "一段 payload（判定\"通过\"需要目标 URL）。",
+      "get": "哪种编码能过。",
+      "fields": [
+        {
+          "k": "payload",
+          "label": "自定义 payload",
+          "type": "text",
+          "ph": "（留空用内置）",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "test",
+          "label": "测试能不能执行",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "space_comment",
+      "cat": "06_bypass",
+      "name": "空白绕过",
+      "file": "06_bypass/space_comment.py",
+      "desc": "把 payload 里的空格换成注释/制表/换行等替代写法。",
+      "when": "空格被过滤或截断。",
+      "need": "一段含空格的 payload。",
+      "get": "八种空格替代写法。",
+      "fields": [
+        {
+          "k": "payload",
+          "label": "自定义 payload",
+          "type": "text",
+          "ph": "（留空用内置）",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "schema_dump",
+      "cat": "07_dump",
+      "name": "库结构导出",
+      "file": "07_dump/schema_dump.py",
+      "desc": "列出所有表、每张表的字段，自动适配 MySQL 与 SQLite。",
+      "when": "能取数据了，先看清库长什么样。",
+      "need": "目标 URL + 列数 + 回显列。",
+      "get": "表名清单与字段。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "cols",
+          "label": "列数",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3（默认）"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              10,
+              "10"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "pos",
+          "label": "回显列序号",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1（默认）"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "data_export",
+      "cat": "07_dump",
+      "name": "数据导出",
+      "file": "07_dump/data_export.py",
+      "desc": "按行把表数据拉回来，存成 CSV 或 JSON。",
+      "when": "知道表和字段了，整表搬走。",
+      "need": "目标 URL + 列数 + 表名 + 列名。",
+      "get": "CSV 文件 + 屏幕表格。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "cols",
+          "label": "列数",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3（默认）"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ],
+            [
+              8,
+              "8"
+            ],
+            [
+              10,
+              "10"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "pos",
+          "label": "回显列序号",
+          "type": "select",
+          "options": [
+            [
+              1,
+              "1（默认）"
+            ],
+            [
+              2,
+              "2"
+            ],
+            [
+              3,
+              "3"
+            ],
+            [
+              4,
+              "4"
+            ],
+            [
+              5,
+              "5"
+            ],
+            [
+              6,
+              "6"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "table",
+          "label": "表名",
+          "type": "select",
+          "options": [
+            [
+              "users",
+              "users（默认）"
+            ],
+            [
+              "secrets",
+              "secrets"
+            ],
+            [
+              "information_schema.tables",
+              "information_schema.tables"
+            ],
+            [
+              "information_schema.columns",
+              "information_schema.columns"
+            ]
+          ],
+          "allowCustom": true,
+          "adv": false
+        },
+        {
+          "k": "columns",
+          "label": "列名",
+          "type": "text",
+          "ph": "id,username,password（留空自动摸）",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "out",
+          "label": "输出文件",
+          "type": "text",
+          "ph": "cheatsheet.html",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "limit",
+          "label": "条数上限",
+          "type": "number",
+          "def": "50",
+          "adv": true
+        },
+        {
+          "k": "base",
+          "label": "参数原始值",
+          "type": "text",
+          "ph": "1（留空取 URL 里的）",
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "hash_hint",
+      "cat": "07_dump",
+      "name": "散列识别",
+      "file": "07_dump/hash_hint.py",
+      "desc": "看形状判断这串十六进制是什么散列，给出处理方向。",
+      "when": "拿到 password 字段，一串 32 位十六进制。",
+      "need": "散列字符串（不联网）。",
+      "get": "散列类型 + 该用哪种破解路线。",
+      "fields": [
+        {
+          "k": "hash",
+          "label": "哈希值",
+          "type": "text",
+          "ph": "5f4dcc3b5aa765d61d8327deb882cf99",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "req_send",
+      "cat": "08_transport",
+      "name": "手工发包",
+      "file": "08_transport/req_send.py",
+      "desc": "把 payload 塞进参数/头/请求体，看响应状态、长度、耗时。",
+      "when": "手动试 payload，比开浏览器翻半天快。",
+      "need": "目标 URL + 要塞的值。",
+      "get": "状态/长度/耗时/响应体。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "method",
+          "label": "请求方法",
+          "type": "select",
+          "adv": false,
+          "options": [
+            [
+              "",
+              "自动（默认：有 body 就 POST）"
+            ],
+            [
+              "GET",
+              "GET"
+            ],
+            [
+              "POST",
+              "POST"
+            ],
+            [
+              "PUT",
+              "PUT"
+            ],
+            [
+              "DELETE",
+              "DELETE"
+            ]
+          ]
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "show",
+          "label": "显示范围",
+          "type": "select",
+          "options": [
+            [
+              "both",
+              "头 + 体（默认）"
+            ],
+            [
+              "head",
+              "只看响应头"
+            ],
+            [
+              "body",
+              "只看响应体"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "json-body",
+          "label": "JSON 请求体",
+          "type": "text",
+          "ph": "{\"a\":1}",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "retries",
+          "label": "重试次数",
+          "type": "number",
+          "def": "0",
+          "adv": true
+        },
+        {
+          "k": "max-body",
+          "label": "响应体打印上限",
+          "type": "number",
+          "def": "1200",
+          "adv": true
+        },
+        {
+          "k": "follow",
+          "label": "跟随跳转",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "raw",
+          "label": "只打印响应体",
+          "type": "text",
+          "ph": "留空=不启用",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "raw_replay",
+      "cat": "08_transport",
+      "name": "抓包重放",
+      "file": "08_transport/raw_replay.py",
+      "desc": "读 Burp 原文，替换参数值批量重发并对比。",
+      "when": "Burp 里复制了一段原始报文，想批量改参数看差异。",
+      "need": "一个 Burp 原文 .txt + 参数名。",
+      "get": "各变体的长度差异与相似度。",
+      "fields": [
+        {
+          "k": "file",
+          "label": "文件 / 路径",
+          "type": "text",
+          "ph": "C:\\\\samples\\\\req.txt",
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "value",
+          "label": "替换值",
+          "type": "text",
+          "ph": "可写多个用逗号",
+          "adv": true
+        },
+        {
+          "k": "where",
+          "label": "注入位置",
+          "type": "select",
+          "options": [
+            [
+              "auto",
+              "自动判断（默认）"
+            ],
+            [
+              "query",
+              "URL 查询串"
+            ],
+            [
+              "body",
+              "请求体"
+            ],
+            [
+              "header",
+              "请求头"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "json_probe",
+      "cat": "08_transport",
+      "name": "JSON 注入",
+      "file": "08_transport/json_probe.py",
+      "desc": "替换 JSON 某个字段的值，批量探测注入点。",
+      "when": "接口收 JSON body，注入点在某个 value 里。",
+      "need": "接口地址 + JSON 样本 + 字段名。",
+      "get": "哪个探针让响应变了/报了错。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "field",
+          "label": "字段名 / 路径",
+          "type": "text",
+          "ph": "username",
+          "adv": false
+        },
+        {
+          "k": "value",
+          "label": "替换值",
+          "type": "text",
+          "ph": "可写多个用逗号",
+          "adv": true
+        },
+        {
+          "k": "file",
+          "label": "文件 / 路径",
+          "type": "text",
+          "ph": "C:\\\\samples\\\\req.txt",
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "JSON 请求体",
+          "type": "text",
+          "ph": "{\"username\":\"admin\"}",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json-out",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "probes",
+          "label": "跑内置探针",
+          "type": "check",
+          "adv": false,
+          "help": "四种内置探针各打一遍并对比"
+        }
+      ]
+    },
+    {
+      "id": "nosql_probe",
+      "cat": "09_nosqli",
+      "name": "NoSQL 探测",
+      "file": "09_nosqli/nosql_probe.py",
+      "desc": "把操作符塞进 JSON 字段或查询串，看能不能绕过。",
+      "when": "登录框绕不过，怀疑根本不是 SQL。",
+      "need": "接口地址 + JSON 样本。",
+      "get": "哪种操作符能绕过。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "field",
+          "label": "字段名 / 路径",
+          "type": "text",
+          "ph": "username",
+          "adv": false
+        },
+        {
+          "k": "file",
+          "label": "文件 / 路径",
+          "type": "text",
+          "ph": "C:\\\\samples\\\\req.txt",
+          "adv": false
+        },
+        {
+          "k": "style",
+          "label": "注入风格",
+          "type": "select",
+          "options": [
+            [
+              "both",
+              "两种都试（默认）"
+            ],
+            [
+              "json",
+              "JSON 体"
+            ],
+            [
+              "param",
+              "URL 参数"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "JSON 请求体",
+          "type": "text",
+          "ph": "{\"username\":\"admin\"}",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json-out",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "code_audit",
+      "cat": "10_defense",
+      "name": "源码审计",
+      "file": "10_defense/code_audit.py",
+      "desc": "扫一遍业务代码，找出把用户输入拼进 SQL 的行。",
+      "when": "有源码，想知道哪些地方会出问题。",
+      "need": "一个源码目录。",
+      "get": "文件:行号 + 风险等级 + 正确写法。",
+      "fields": [
+        {
+          "k": "dir",
+          "label": "目录",
+          "type": "text",
+          "ph": "C:\\\\samples",
+          "adv": false
+        },
+        {
+          "k": "ext",
+          "label": "文件后缀",
+          "type": "select",
+          "options": [
+            [
+              ".py",
+              ".py"
+            ],
+            [
+              ".php",
+              ".php"
+            ],
+            [
+              ".jsp",
+              ".jsp"
+            ],
+            [
+              ".js",
+              ".js"
+            ],
+            [
+              ".java",
+              ".java"
+            ],
+            [
+              ".go",
+              ".go"
+            ],
+            [
+              ".rb",
+              ".rb"
+            ],
+            [
+              ".asp",
+              ".asp"
+            ]
+          ],
+          "allowCustom": true,
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "max",
+          "label": "上限",
+          "type": "number",
+          "def": "20",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "log_detect",
+      "cat": "10_defense",
+      "name": "日志检测",
+      "file": "10_defense/log_detect.py",
+      "desc": "扫访问日志，找出像 SQL 注入的请求并按 IP 排名。",
+      "when": "守方视角，想查有没有人打过。",
+      "need": "一个 Nginx/Apache 访问日志。",
+      "get": "可疑 IP 排名 + 命中手法统计。",
+      "fields": [
+        {
+          "k": "file",
+          "label": "文件 / 路径",
+          "type": "text",
+          "ph": "C:\\\\samples\\\\req.txt",
+          "adv": false
+        },
+        {
+          "k": "top",
+          "label": "显示条数",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "min-score",
+          "label": "最低分",
+          "type": "number",
+          "def": "3",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "show",
+          "label": "显示范围",
+          "type": "select",
+          "options": [
+            [
+              "both",
+              "头 + 体（默认）"
+            ],
+            [
+              "head",
+              "只看响应头"
+            ],
+            [
+              "body",
+              "只看响应体"
+            ]
+          ],
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "payload_lint",
+      "cat": "10_defense",
+      "name": "payload 体检",
+      "file": "10_defense/payload_lint.py",
+      "desc": "检查空格/引号/注释/长度，输出多种编码版本。",
+      "when": "不确定是\"没送到\"还是\"被拦了\"。",
+      "need": "一段 payload。",
+      "get": "问题清单 + 可直接粘贴的编码版本。",
+      "fields": [
+        {
+          "k": "payload",
+          "label": "自定义 payload",
+          "type": "text",
+          "ph": "（留空用内置）",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "type",
+          "label": "载荷类型",
+          "type": "select",
+          "options": [
+            [
+              "url",
+              "URL 参数"
+            ],
+            [
+              "json",
+              "JSON 体"
+            ],
+            [
+              "form",
+              "表单"
+            ],
+            [
+              "header",
+              "请求头"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "flag_hunt",
+      "cat": "11_ctf",
+      "name": "一把梭",
+      "file": "11_ctf/flag_hunt.py",
+      "desc": "自动走 UNION 路线：定列数 → 找回显 → 列表 → 找 flag 列 → 抓值。",
+      "when": "CTF 拿到注入点，想最快出 flag。",
+      "need": "目标 URL（+ 数字型时把引号留空）。",
+      "get": "flag，或者断在哪一步、下一步换哪个脚本。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "quote",
+          "label": "闭合引号",
+          "type": "select",
+          "options": [
+            [
+              "'",
+              "单引号 '（默认）"
+            ],
+            [
+              "\"",
+              "双引号 \""
+            ],
+            [
+              "",
+              "空（数字型）"
+            ],
+            [
+              ")",
+              "右括号 )"
+            ],
+            [
+              "')",
+              "') 括号+单引号"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "comment",
+          "label": "注释符",
+          "type": "select",
+          "options": [
+            [
+              "-- -",
+              "-- -（默认）"
+            ],
+            [
+              "#",
+              "#（井号）"
+            ],
+            [
+              "--+",
+              "--+（URL 里常写 --+）"
+            ],
+            [
+              "/**/",
+              "/**/（块注释）"
+            ],
+            [
+              "",
+              "空（不加）"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "max-cols",
+          "label": "最大列数",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "blind_speed",
+      "cat": "11_ctf",
+      "name": "盲注测速",
+      "file": "11_ctf/blind_speed.py",
+      "desc": "量请求耗时与抖动，估算不同策略取一个 flag 要多久。",
+      "when": "要盲注，先算清这趟值不值得跑。",
+      "need": "目标 URL。",
+      "get": "各策略预计耗时 + 判据是否可靠。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/vuln/get?id=1",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "len",
+          "label": "取多长",
+          "type": "number",
+          "def": "24",
+          "adv": true
+        },
+        {
+          "k": "sleep",
+          "label": "延时(秒)",
+          "type": "select",
+          "def": "2",
+          "adv": false,
+          "options": [
+            [
+              "1",
+              "1 秒"
+            ],
+            [
+              "2",
+              "2 秒（默认）"
+            ],
+            [
+              "3",
+              "3 秒"
+            ],
+            [
+              "5",
+              "5 秒"
+            ]
+          ]
+        },
+        {
+          "k": "repeat",
+          "label": "重复次数",
+          "type": "select",
+          "def": "3",
+          "adv": false,
+          "options": [
+            [
+              "1",
+              "1 次"
+            ],
+            [
+              "2",
+              "2 次"
+            ],
+            [
+              "3",
+              "3 次（默认）"
+            ],
+            [
+              "5",
+              "5 次"
+            ]
+          ]
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        },
+        {
+          "k": "param",
+          "label": "注入参数名",
+          "type": "text",
+          "ph": "id（留空=自动挑）",
+          "adv": false
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1",
+          "adv": true
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "report_html",
+      "cat": "12_report",
+      "name": "汇总报告",
+      "file": "12_report/report_html.py",
+      "desc": "把各脚本的 --json 结果拼成一份可读的 HTML。",
+      "when": "打完了，要给队友/写复盘。",
+      "need": "几个 .json 输出文件。",
+      "get": "单文件 HTML 报告。",
+      "fields": [
+        {
+          "k": "title",
+          "label": "标题",
+          "type": "text",
+          "ph": "注入速查卡",
+          "adv": true
+        },
+        {
+          "k": "target",
+          "label": "目标地址（写在报告头）",
+          "type": "text",
+          "ph": "http://target",
+          "adv": false
+        },
+        {
+          "k": "input",
+          "label": "输入文件",
+          "type": "text",
+          "ph": "result.json",
+          "adv": false
+        },
+        {
+          "k": "out",
+          "label": "输出文件",
+          "type": "text",
+          "ph": "cheatsheet.html",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "label",
+          "label": "章节名",
+          "type": "text",
+          "ph": "（可选）",
+          "adv": true
+        }
+      ]
+    },
+    {
+      "id": "cheatsheet_gen",
+      "cat": "12_report",
+      "name": "速查卡生成",
+      "file": "12_report/cheatsheet_gen.py",
+      "desc": "把 payload 表生成一张可搜索的速查卡 HTML（原来是死文档，现在是脚本）",
+      "when": "想手边有张能搜的对照表；或者要按库/按用途裁一张给自己的",
+      "need": "什么都不用，直接点运行",
+      "get": "一个 cheatsheet.html，浏览器打开可搜索、可复制",
+      "fields": [
+        {
+          "k": "dbms",
+          "label": "数据库类型",
+          "type": "select",
+          "options": [
+            [
+              "all",
+              "全部（默认）"
+            ],
+            [
+              "mysql",
+              "MySQL"
+            ],
+            [
+              "mssql",
+              "SQL Server"
+            ],
+            [
+              "postgres",
+              "PostgreSQL"
+            ],
+            [
+              "sqlite",
+              "SQLite"
+            ],
+            [
+              "oracle",
+              "Oracle"
+            ]
+          ],
+          "adv": false
+        },
+        {
+          "k": "what",
+          "label": "要哪几类",
+          "type": "select",
+          "adv": false,
+          "def": "all",
+          "options": [
+            [
+              "all",
+              "全部"
+            ],
+            [
+              "sql",
+              "SQL 注入常用"
+            ],
+            [
+              "time",
+              "时间盲注"
+            ],
+            [
+              "file",
+              "读写文件"
+            ]
+          ]
+        },
+        {
+          "k": "out",
+          "label": "输出文件",
+          "type": "text",
+          "ph": "cheatsheet.html",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "title",
+          "label": "标题",
+          "type": "text",
+          "ph": "注入速查卡",
+          "adv": true
+        },
+        {
+          "k": "open",
+          "label": "生成后打开浏览器",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    },
+    {
+      "id": "dir_scan",
+      "cat": "00_recon",
+      "name": "目录扫描",
+      "file": "00_recon/dir_scan.py",
+      "desc": "拿词表逐个 GET 目标下的路径，按状态码筛出真正存在的目录和文件；先摸一次肯定不存在的路径当基线，长得像它的软 404 自动丢掉。",
+      "when": "刚拿到一个站点，想知道有哪些后台、备份、接口、配置文件。",
+      "need": "一个 URL（当目录前缀用）。",
+      "get": "存在的路径 + 状态码 / 长度 / 耗时。",
+      "fields": [
+        {
+          "k": "url",
+          "label": "目标 URL（当目录前缀）",
+          "type": "text",
+          "ph": "http://127.0.0.1:8899/",
+          "req": true,
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "wordlist",
+          "label": "自定义词表",
+          "type": "text",
+          "ph": "一行一个词的 txt 路径（留空=用内置词表）",
+          "wide": true,
+          "adv": false
+        },
+        {
+          "k": "threads",
+          "label": "并发数",
+          "type": "number",
+          "def": "8",
+          "adv": false
+        },
+        {
+          "k": "ext",
+          "label": "补扩展名",
+          "type": "text",
+          "ph": "php,bak,txt（留空不补）",
+          "adv": true
+        },
+        {
+          "k": "status",
+          "label": "哪些状态码算发现",
+          "type": "text",
+          "def": "200,301,302,401,403",
+          "adv": true
+        },
+        {
+          "k": "max",
+          "label": "最多试多少个词",
+          "type": "number",
+          "def": "0",
+          "adv": true,
+          "help": "0 = 不限；想先小范围试一下就填个数字"
+        },
+        {
+          "k": "timeout",
+          "label": "超时(秒)",
+          "type": "number",
+          "def": "10",
+          "adv": true
+        },
+        {
+          "k": "delay",
+          "label": "每次请求间隔(秒)",
+          "type": "number",
+          "def": "0",
+          "adv": true
+        },
+        {
+          "k": "cookie",
+          "label": "Cookie",
+          "type": "text",
+          "ph": "PHPSESSID=...",
+          "wide": true,
+          "adv": true
+        },
+        {
+          "k": "header",
+          "label": "额外请求头",
+          "type": "text",
+          "ph": "X-Forwarded-For: 127.0.0.1（一行一个）",
+          "adv": true
+        },
+        {
+          "k": "proxy",
+          "label": "代理",
+          "type": "text",
+          "ph": "http://127.0.0.1:8080",
+          "adv": true
+        },
+        {
+          "k": "all",
+          "label": "软 404 也列出来",
+          "type": "check",
+          "adv": true
+        },
+        {
+          "k": "json",
+          "label": "输出 JSON",
+          "type": "check",
+          "adv": false
+        }
+      ]
+    }
+  ]
+}

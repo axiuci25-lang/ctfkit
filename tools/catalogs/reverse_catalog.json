@@ -1,0 +1,926 @@
+{
+  "version": 1,
+  "cats": [
+    {
+      "id": "01_filesig",
+      "name": "① 文件类型与格式识别",
+      "desc": "它到底是什么文件"
+    },
+    {
+      "id": "02_peelf",
+      "name": "② PE / ELF 结构解析",
+      "desc": "节区、入口点、地址换算"
+    },
+    {
+      "id": "03_strings",
+      "name": "③ 字符串与敏感信息",
+      "desc": "找提示语、路径、flag 前缀"
+    },
+    {
+      "id": "04_entropy",
+      "name": "④ 熵值与加壳检测",
+      "desc": "有没有被压缩/加密"
+    },
+    {
+      "id": "05_hash",
+      "name": "⑤ 哈希与查重",
+      "desc": "指纹、重复样本"
+    },
+    {
+      "id": "06_codec",
+      "name": "⑥ 编码解码",
+      "desc": "base64/hex/xor/rot"
+    },
+    {
+      "id": "07_disasm",
+      "name": "⑦ 反汇编辅助",
+      "desc": "只看一小段指令"
+    },
+    {
+      "id": "08_dynamic",
+      "name": "⑧ 动态调试（文档）",
+      "desc": "Frida 模板与 x64dbg 速查"
+    },
+    {
+      "id": "09_memscan",
+      "name": "⑨ 内存扫描",
+      "desc": "内存镜像与大文件找特征"
+    },
+    {
+      "id": "10_batch",
+      "name": "⑩ 批量处理",
+      "desc": "几十个样本一起跑"
+    },
+    {
+      "id": "11_ctf_misc",
+      "name": "⑪ CTF 杂项",
+      "desc": "图片/压缩包/流量"
+    },
+    {
+      "id": "12_unpack",
+      "name": "⑫ 加壳与脱壳",
+      "desc": "壳识别、UPX"
+    },
+    {
+      "id": "13_iat",
+      "name": "⑬ 导入表 IAT",
+      "desc": "导入了什么、要不要修"
+    },
+    {
+      "id": "14_antidebug",
+      "name": "⑭ 反调试 / 虚拟机",
+      "desc": "保护手段识别"
+    },
+    {
+      "id": "15_yara",
+      "name": "⑮ YARA 规则",
+      "desc": "写规则、查规则"
+    },
+    {
+      "id": "16_patch",
+      "name": "⑯ 打补丁",
+      "desc": "改字节、比对差异"
+    },
+    {
+      "id": "17_report",
+      "name": "⑰ 报告与速查",
+      "desc": "出报告、看速查卡"
+    }
+  ],
+  "tools": [
+    {
+      "id": "magic_sniff",
+      "cat": "01_filesig",
+      "name": "魔数速探",
+      "script": "01_filesig/magic_sniff.py",
+      "desc": "按文件头固定字节判断真实类型，无视扩展名",
+      "tool": "第一步永远是它：先知道自己在看什么",
+      "params": [
+        {
+          "name": "--explain",
+          "label": "解释每个候选魔数的含义",
+          "type": "bool"
+        }
+      ],
+      "when": "手里这个文件不知道是什么格式，先别急着开 IDA",
+      "need": "一个文件（拖进来即可）",
+      "out": "文件类型 + 判断依据；勾 --explain 能看到每一步怎么排除的"
+    },
+    {
+      "id": "fileheader_dump",
+      "cat": "01_filesig",
+      "name": "文件头解剖",
+      "script": "01_filesig/fileheader_dump.py",
+      "desc": "像十六进制编辑器一样看开头，并解释已知字段",
+      "tool": "想确认某个偏移到底存的是什么",
+      "params": [
+        {
+          "name": "-o",
+          "label": "起始偏移（如 0x100，默认 0）",
+          "type": "text"
+        },
+        {
+          "name": "-n",
+          "label": "显示字节数（默认 256）",
+          "type": "number"
+        }
+      ],
+      "when": "想看文件最前面几十字节到底写了什么",
+      "need": "一个文件",
+      "out": "十六进制 + ASCII 并排的头字节表，含偏移"
+    },
+    {
+      "id": "ext_mismatch",
+      "cat": "01_filesig",
+      "name": "扩展名打假",
+      "script": "01_filesig/ext_mismatch.py",
+      "desc": "批量比对扩展名与真实类型",
+      "tool": "一批样本里找出被改名的那个",
+      "params": [
+        {
+          "name": "--all",
+          "label": "列出全部文件而不只是可疑的",
+          "type": "bool"
+        }
+      ],
+      "dir": true,
+      "when": "后缀名可疑（.jpg 打不开、.txt 其实是 exe）",
+      "need": "一个目录",
+      "out": "逐个文件的真实类型，以及后缀与内容不符的清单"
+    },
+    {
+      "id": "pe_parse",
+      "cat": "02_peelf",
+      "name": "PE 结构速读",
+      "script": "02_peelf/pe_parse.py",
+      "desc": "架构、入口点、节区表、数据目录",
+      "tool": "判断加壳前先看节区布局",
+      "params": [],
+      "when": "确认是 PE/EXE 后，要看节区、入口点、位数、依赖",
+      "need": "一个 PE 文件",
+      "out": "节区表（名字/权限/熵）、入口点、架构、导入导出概况"
+    },
+    {
+      "id": "elf_parse",
+      "cat": "02_peelf",
+      "name": "ELF 结构速读",
+      "script": "02_peelf/elf_parse.py",
+      "desc": "ELF 头、程序头、节表",
+      "tool": "Linux 题的第一步",
+      "params": [],
+      "when": "确认是 Linux 程序（ELF）后看结构",
+      "need": "一个 ELF 文件",
+      "out": "节区/段表、入口点、动态依赖"
+    },
+    {
+      "id": "rva_convert",
+      "cat": "02_peelf",
+      "name": "地址三兄弟换算",
+      "script": "02_peelf/rva_convert.py",
+      "desc": "文件偏移 / RVA / VA 互相换算",
+      "tool": "调试器地址和十六进制编辑器对不上时",
+      "params": [
+        {
+          "name": "--rva",
+          "label": "RVA（如 0x1234）",
+          "type": "text"
+        },
+        {
+          "name": "--off",
+          "label": "文件偏移",
+          "type": "text"
+        },
+        {
+          "name": "--va",
+          "label": "虚拟地址",
+          "type": "text"
+        },
+        {
+          "name": "--list",
+          "label": "列出所有节区",
+          "type": "bool"
+        }
+      ],
+      "when": "看到 RVA、文件偏移、VA 三个数算不明白",
+      "need": "一个 PE 文件 + 一个数值",
+      "out": "三者互相换算的结果（IDA 里 RVA，十六进制编辑器里是偏移）"
+    },
+    {
+      "id": "strings_scan",
+      "cat": "03_strings",
+      "name": "双编码取串",
+      "script": "03_strings/strings_scan.py",
+      "desc": "同时提取 ASCII 与 UTF-16 字符串，带偏移",
+      "tool": "最快出线索的一步",
+      "params": [
+        {
+          "name": "-n",
+          "label": "最短长度（默认 4）",
+          "type": "number"
+        },
+        {
+          "name": "--utf16",
+          "label": "包含 UTF-16 字符串",
+          "type": "bool",
+          "def": true
+        },
+        {
+          "name": "--grep",
+          "label": "只显示含此词的",
+          "type": "text"
+        }
+      ],
+      "when": "想最快找到 flag、URL、报错文案",
+      "need": "一个文件",
+      "out": "带偏移的字符串清单，可只看长度 ≥N 的行、只搜关键字"
+    },
+    {
+      "id": "secret_scan",
+      "cat": "03_strings",
+      "name": "敏感信息扫描",
+      "script": "03_strings/secret_scan.py",
+      "desc": "flag、密钥、URL、IP、邮箱、路径",
+      "tool": "专门盯「像答案」的串",
+      "params": [
+        {
+          "name": "--raw",
+          "label": "不做可读性过滤",
+          "type": "bool"
+        },
+        {
+          "name": "-o",
+          "label": "把结果另存到文件",
+          "type": "bool"
+        }
+      ],
+      "when": "找密钥、token、密码、内网地址这类敏感串",
+      "need": "一个文件或目录",
+      "out": "命中行 + 命中类型 + 出现位置"
+    },
+    {
+      "id": "unicode_extract",
+      "cat": "03_strings",
+      "name": "宽字符抽丝",
+      "script": "03_strings/unicode_extract.py",
+      "desc": "抽 GBK 与 UTF-16LE 中文串",
+      "tool": "中文提示语被藏在宽字符里",
+      "params": [
+        {
+          "name": "-n",
+          "label": "最短长度（默认 3）",
+          "type": "number"
+        },
+        {
+          "name": "--enc",
+          "label": "编码：both / gbk / utf16",
+          "type": "select",
+          "choices": [
+            "both",
+            "gbk",
+            "utf16"
+          ]
+        }
+      ],
+      "when": "普通 strings 什么都抽不到，怀疑是宽字符藏串",
+      "need": "一个文件",
+      "out": "UTF-16LE/BE 解码后的字符串清单"
+    },
+    {
+      "id": "entropy_map",
+      "cat": "04_entropy",
+      "name": "熵值温度图",
+      "script": "04_entropy/entropy_map.py",
+      "desc": "按块算信息熵，定位加密/压缩区段",
+      "tool": "哪里突然变白，哪里就是密文",
+      "params": [
+        {
+          "name": "-b",
+          "label": "块大小（字节，默认 1024）",
+          "type": "number"
+        },
+        {
+          "name": "--csv",
+          "label": "导出 CSV 画图",
+          "type": "bool"
+        }
+      ],
+      "when": "想判断某段数据是压缩、加密还是明文",
+      "need": "一个文件",
+      "out": "分块熵值表；熵接近 8 的区段就是压缩/加密"
+    },
+    {
+      "id": "packer_heuristic",
+      "cat": "04_entropy",
+      "name": "加壳嫌疑体检",
+      "script": "04_entropy/packer_heuristic.py",
+      "desc": "6 条启发式规则给文件打分",
+      "tool": "strings 什么都没有时先查这个",
+      "params": [],
+      "when": "怀疑加壳，但不确定是哪一种",
+      "need": "一个 PE 文件",
+      "out": "加壳嫌疑评分与理由（节区名、熵、导入表稀少…）"
+    },
+    {
+      "id": "hash_all",
+      "cat": "05_hash",
+      "name": "批量指纹",
+      "script": "05_hash/hash_all.py",
+      "desc": "批量算 MD5/SHA1/SHA256",
+      "tool": "登记样本、比对两版差异",
+      "params": [
+        {
+          "name": "--csv",
+          "label": "导出 CSV",
+          "type": "bool"
+        }
+      ],
+      "dir": true,
+      "when": "一批样本先算指纹，方便互相比对或上报",
+      "need": "一个目录",
+      "out": "每个文件的大小 + MD5 + SHA256 表，可导出 CSV"
+    },
+    {
+      "id": "dup_finder",
+      "cat": "05_hash",
+      "name": "重复文件猎手",
+      "script": "05_hash/dup_finder.py",
+      "desc": "按内容找完全相同的文件",
+      "tool": "一堆样本里哪几个是同一个",
+      "params": [
+        {
+          "name": "--min-size",
+          "label": "最小体积（字节）",
+          "type": "number"
+        }
+      ],
+      "dir": true,
+      "when": "一堆样本里想知道哪些其实是同一个文件",
+      "need": "一个目录",
+      "out": "按内容哈希分组的重复文件清单"
+    },
+    {
+      "id": "codec_tool",
+      "cat": "06_codec",
+      "name": "编码自动猜",
+      "script": "06_codec/codec_tool.py",
+      "desc": "一段文本用各种编码解一遍并按可读性打分",
+      "tool": "看到乱码先扔进来",
+      "params": [],
+      "text": true,
+      "textAs": "argv",
+      "when": "拿到一串 base64/hex/URL 编码，猜不出原文",
+      "need": "粘贴一串文本",
+      "out": "自动猜编码并给出解码结果与置信度"
+    },
+    {
+      "id": "xor_brute",
+      "cat": "06_codec",
+      "name": "单字节异或爆破",
+      "script": "06_codec/xor_brute.py",
+      "desc": "爆破 256 个 key，或用已知明文推多字节密钥",
+      "tool": "密文像乱码但长度规整",
+      "params": [
+        {
+          "name": "--top",
+          "label": "只看前 N 个结果",
+          "type": "number"
+        },
+        {
+          "name": "--known",
+          "label": "已知明文片段，用于推多字节密钥",
+          "type": "text"
+        }
+      ],
+      "when": "CTF 里怀疑单字节异或（解出来是乱码但长度对）",
+      "need": "一个文件或一段密文",
+      "out": "候选密钥排行榜 + 解出的明文（可给已知前缀加速）"
+    },
+    {
+      "id": "rot_url",
+      "cat": "06_codec",
+      "name": "位移与转义",
+      "script": "06_codec/rot_url.py",
+      "desc": "ROT-N 全扫 + URL 编码/转义还原",
+      "tool": "凯撒类与 %xx",
+      "params": [],
+      "text": true,
+      "textAs": "argv",
+      "when": "怀疑凯撒位移、ROT13、URL 百分号转义",
+      "need": "粘贴一段文本",
+      "out": "各种位移/转义的结果对照表"
+    },
+    {
+      "id": "capstone_dump",
+      "cat": "07_disasm",
+      "name": "Capstone 反汇编",
+      "script": "07_disasm/capstone_dump.py",
+      "desc": "从任意地址开始反汇编指定条数",
+      "tool": "不想开 IDA 只想看几十条",
+      "params": [
+        {
+          "name": "--rva",
+          "label": "起始 RVA",
+          "type": "text"
+        },
+        {
+          "name": "--off",
+          "label": "起始文件偏移",
+          "type": "text"
+        },
+        {
+          "name": "-n",
+          "label": "反汇编条数（默认 40）",
+          "type": "number"
+        },
+        {
+          "name": "--arch",
+          "label": "架构：x64 / x86 / arm64",
+          "type": "select",
+          "choices": [
+            "x64",
+            "x86",
+            "arm64"
+          ]
+        }
+      ],
+      "when": "要真正看指令，需要反汇编某个区间",
+      "need": "一个文件 + 起始地址或偏移",
+      "out": "逐条指令（地址、机器码、汇编），可指定架构"
+    },
+    {
+      "id": "objdump_parse",
+      "cat": "07_disasm",
+      "name": "objdump 结果整形",
+      "script": "07_disasm/objdump_parse.py",
+      "desc": "把 objdump -d 文本整理成函数表 + 调用关系",
+      "tool": "手里已有 objdump 输出时",
+      "params": [
+        {
+          "name": "--calls",
+          "label": "额外输出调用关系",
+          "type": "bool"
+        }
+      ],
+      "text": true,
+      "textLabel": "把 objdump -d 的输出粘在这里",
+      "textAs": "file",
+      "when": "已经有 objdump 的输出文本，想理清函数和调用关系",
+      "need": "粘贴 objdump 输出",
+      "out": "函数清单、指令数、谁调用了谁"
+    },
+    {
+      "id": "frida_hook_template",
+      "cat": "08_dynamic",
+      "name": "Frida 挂钩模板",
+      "script": "08_dynamic/frida_hook_template.js",
+      "desc": "Java/so 挂钩模板，改类名与函数名即可用",
+      "tool": "动态观察参数与返回值",
+      "params": [],
+      "doc": true,
+      "lang": "javascript",
+      "when": "要动态跑起来，hook 某个函数看它的入参和返回值",
+      "need": "一部安卓机或本机进程 + Frida",
+      "out": "这是一份 JS 模板源码，改函数名就能用（不是可执行工具）"
+    },
+    {
+      "id": "x64dbg_cheatsheet",
+      "cat": "08_dynamic",
+      "name": "x64dbg 速查卡",
+      "script": "08_dynamic/x64dbg_cheatsheet.md",
+      "desc": "断点、命令行、栈回溯、常见问题",
+      "tool": "边调边看",
+      "params": [],
+      "doc": true,
+      "lang": "markdown",
+      "when": "第一次用 x64dbg，忘了快捷键和常用命令",
+      "need": "不需要任何输入",
+      "out": "一页速查卡：断点、单步、内存窗口、常用命令"
+    },
+    {
+      "id": "mem_scan",
+      "cat": "09_memscan",
+      "name": "内存镜像扫描",
+      "script": "09_memscan/mem_scan.py",
+      "desc": "在转储文件里按特征字节定位并抽字符串",
+      "tool": "有 .dmp / .raw 时用它",
+      "params": [
+        {
+          "name": "--pattern",
+          "label": "十六进制特征（如 66 6c 61 67 7b，?? 通配）",
+          "type": "text"
+        },
+        {
+          "name": "-s",
+          "label": "顺带抽字符串",
+          "type": "bool",
+          "def": true
+        },
+        {
+          "name": "--no-utf16",
+          "label": "不抽 UTF-16",
+          "type": "bool"
+        },
+        {
+          "name": "--min-len",
+          "label": "最短字符串长度",
+          "type": "number"
+        },
+        {
+          "name": "-C",
+          "label": "上下文半径（字节，默认 64）",
+          "type": "number"
+        },
+        {
+          "name": "--json",
+          "label": "结果写 JSONL",
+          "type": "bool"
+        }
+      ],
+      "when": "有内存 dump，要找 flag 或特征字节",
+      "need": "一个内存镜像文件",
+      "out": "命中偏移 + 上下文 hexdump；也能抽 ASCII/UTF-16 字符串"
+    },
+    {
+      "id": "pattern_scan_rs",
+      "cat": "09_memscan",
+      "name": "Rust 特征扫描器",
+      "script": "09_memscan/pattern_scan.rs",
+      "desc": "多线程 + 通配符的字节扫描，比 Python 快一个量级",
+      "tool": "大文件（GB 级）扫描",
+      "params": [],
+      "doc": true,
+      "lang": "rust",
+      "note": "这是 Rust 源码，需要先编译：rustc -O pattern_scan.rs -o pattern_scan.exe，然后终端运行 pattern_scan.exe <文件> \"4d 5a ?? ??\"",
+      "when": "同一个特征要在超大文件里反复搜，嫌 Python 慢",
+      "need": "一个文件 + 十六进制特征（支持 ?? 通配）",
+      "out": "命中偏移列表；这是 Rust 源码，要先编译再用"
+    },
+    {
+      "id": "batch_run",
+      "cat": "10_batch",
+      "name": "批量命令执行",
+      "script": "10_batch/batch_run.py",
+      "desc": "对目录里每个文件跑同一条命令，带并发与超时",
+      "tool": "几十个样本要跑同一个工具",
+      "params": [
+        {
+          "name": "-c",
+          "label": "命令模板（{file} {name} {stem} 占位）",
+          "type": "text",
+          "required": true,
+          "placeholder": "python ../03_strings/strings_scan.py \"{file}\""
+        },
+        {
+          "name": "-e",
+          "label": "扩展名过滤（如 .exe,.dll）",
+          "type": "text"
+        },
+        {
+          "name": "-r",
+          "label": "递归子目录",
+          "type": "bool"
+        },
+        {
+          "name": "-j",
+          "label": "并发数（默认 4）",
+          "type": "number"
+        },
+        {
+          "name": "-t",
+          "label": "单条超时秒数（默认 60）",
+          "type": "number"
+        },
+        {
+          "name": "-o",
+          "label": "结果写 JSONL 到该路径",
+          "type": "text"
+        }
+      ],
+      "dir": true,
+      "when": "同一个脚本要跑几十上百个样本",
+      "need": "一个目录 + 要执行的命令",
+      "out": "每条命令的退出码、耗时、输出，存成 JSONL"
+    },
+    {
+      "id": "batch_collect",
+      "cat": "10_batch",
+      "name": "结果汇总报表",
+      "script": "10_batch/batch_collect.py",
+      "desc": "把 batch_run 的 JSONL 汇总成表",
+      "tool": "批量跑完看结论",
+      "params": [
+        {
+          "name": "--grep",
+          "label": "只看含此关键词的条目",
+          "type": "text"
+        },
+        {
+          "name": "--csv",
+          "label": "导出 CSV",
+          "type": "bool"
+        }
+      ],
+      "when": "批量跑完了，要把结果汇总成一张表",
+      "need": "batch_run 生成的 JSONL",
+      "out": "成功/失败统计表 + 关键词过滤 + CSV 导出"
+    },
+    {
+      "id": "stego_check",
+      "cat": "11_ctf_misc",
+      "name": "图片隐写体检",
+      "script": "11_ctf_misc/stego_check.py",
+      "desc": "chunk 完整性、尾附数据、LSB 可打印率",
+      "tool": "拿到一张图先过一遍",
+      "params": [
+        {
+          "name": "--lsb-dump",
+          "label": "把 LSB 位平面导出到该文件",
+          "type": "text"
+        }
+      ],
+      "when": "图片题开局：先确认图里有没有藏东西",
+      "need": "一张 PNG/JPEG",
+      "out": "chunk 校验、尾部附加数据、文本块、LSB 可疑度"
+    },
+    {
+      "id": "archive_probe",
+      "cat": "11_ctf_misc",
+      "name": "压缩包体检",
+      "script": "11_ctf_misc/archive_probe.py",
+      "desc": "条目表、注释、伪加密、尾附、嵌套包",
+      "tool": "密码不对时先看是不是伪加密",
+      "params": [],
+      "when": "压缩包题：怀疑注释、伪加密、尾部藏文件",
+      "need": "一个 zip/压缩包",
+      "out": "条目表、注释、伪加密判定、尾部附加字节"
+    },
+    {
+      "id": "pcap_prefilter",
+      "cat": "11_ctf_misc",
+      "name": "流量包预筛",
+      "script": "11_ctf_misc/pcap_prefilter.py",
+      "desc": "端口统计、HTTP 请求、关键词命中",
+      "tool": "不打开 Wireshark 先摸底",
+      "params": [
+        {
+          "name": "--grep",
+          "label": "额外关键词",
+          "type": "text"
+        },
+        {
+          "name": "--dump-body",
+          "label": "导出 HTTP body",
+          "type": "bool"
+        }
+      ],
+      "when": "流量分析题，几千个包不知道从哪看",
+      "need": "一个 pcap/pcapng",
+      "out": "HTTP 请求清单 + 关键字命中 + 可疑响应体"
+    },
+    {
+      "id": "packer_id",
+      "cat": "12_unpack",
+      "name": "加壳指纹判定",
+      "script": "12_unpack/packer_id.py",
+      "desc": "6 类客观痕迹判断是否加壳、是什么壳",
+      "tool": "决定要不要脱壳",
+      "params": [
+        {
+          "name": "--json",
+          "label": "结果写 JSON",
+          "type": "bool"
+        }
+      ],
+      "when": "PE 到底加没加壳、加的什么壳",
+      "need": "一个 PE 文件",
+      "out": "加壳判定结论 + 命中的证据（节区名/熵/导入数）"
+    },
+    {
+      "id": "upx_helper",
+      "cat": "12_unpack",
+      "name": "UPX 脱壳助手",
+      "script": "12_unpack/upx_helper.py",
+      "desc": "识别 UPX 并调用 upx -d（在副本上）",
+      "tool": "只有 UPX 能干净脱掉",
+      "params": [
+        {
+          "name": "--upx",
+          "label": "upx.exe 路径（不给就找 PATH）",
+          "type": "text"
+        },
+        {
+          "name": "--do-unpack",
+          "label": "真的执行脱壳（副本）",
+          "type": "bool"
+        }
+      ],
+      "when": "确认是 UPX 壳，想直接脱掉",
+      "need": "一个 UPX 加壳的 PE",
+      "out": "脱壳结果（在副本上操作，原件不动）；没有 upx 会给你手工步骤"
+    },
+    {
+      "id": "iat_dump",
+      "cat": "13_iat",
+      "name": "导入表导出",
+      "script": "13_iat/iat_dump.py",
+      "desc": "完整导入表，含序号导入与延迟导入",
+      "tool": "看它跟系统要了什么能力",
+      "params": [
+        {
+          "name": "--csv",
+          "label": "导出 CSV",
+          "type": "text"
+        }
+      ],
+      "when": "想从导入表判断程序“能干什么”（有没有加解密 API）",
+      "need": "一个 PE 文件",
+      "out": "导入函数全表，按 DLL 分组；可导出 CSV"
+    },
+    {
+      "id": "iat_repair_helper",
+      "cat": "13_iat",
+      "name": "IAT 修复判断",
+      "script": "13_iat/iat_repair_helper.py",
+      "desc": "判断 dump 的 IAT 形态，给出 Scylla 操作清单",
+      "tool": "dump 下来跑不起来时",
+      "params": [
+        {
+          "name": "--oep",
+          "label": "OEP 的 RVA（可选）",
+          "type": "text"
+        }
+      ],
+      "when": "dump 出来的程序跑不起来，怀疑 IAT 坏了",
+      "need": "一个 dump 出来的 PE",
+      "out": "IAT 形态判定 + 该不该用 Scylla 重建的结论"
+    },
+    {
+      "id": "antidebug_scan",
+      "cat": "14_antidebug",
+      "name": "反调试痕迹扫描",
+      "script": "14_antidebug/antidebug_scan.py",
+      "desc": "调试 API、VM 字符串、反调试指令、可疑节区",
+      "tool": "挂调试器就退出时",
+      "params": [],
+      "when": "分析恶意样本，想知道它有没有反调试",
+      "need": "一个 PE 文件",
+      "out": "调试相关 API 命中、TLS 回调、常见反调试技巧清单"
+    },
+    {
+      "id": "vm_artifact_scan",
+      "cat": "14_antidebug",
+      "name": "虚拟机特征扫描",
+      "script": "14_antidebug/vm_artifact_scan.py",
+      "desc": "统计跳转表分发器与栈上虚拟寄存器",
+      "tool": "怀疑是字节码 VM",
+      "params": [
+        {
+          "name": "--max-insn",
+          "label": "最多反汇编多少条（默认 200000）",
+          "type": "number"
+        }
+      ],
+      "when": "怀疑程序是 VM 保护 / 自定义字节码",
+      "need": "一个 PE 文件",
+      "out": "分发器特征、指令密度、栈搬运比例等判定依据"
+    },
+    {
+      "id": "yara_gen",
+      "cat": "15_yara",
+      "name": "YARA 规则生成",
+      "script": "15_yara/yara_gen.py",
+      "desc": "自动挑高区分度字符串生成规则",
+      "tool": "把这次的特征固化下来",
+      "params": [
+        {
+          "name": "--name",
+          "label": "规则名（字母数字下划线）",
+          "type": "text",
+          "required": true,
+          "placeholder": "Win_Relic_Reader"
+        },
+        {
+          "name": "--out",
+          "label": "写到该 .yar 文件",
+          "type": "text"
+        }
+      ],
+      "when": "把这次样本的特征固化成一条 YARA 规则",
+      "need": "一个样本文件",
+      "out": "可直接用的 .yar 规则文本（含哈希与特征串）"
+    },
+    {
+      "id": "rule_lint",
+      "cat": "15_yara",
+      "name": "规则自检",
+      "script": "15_yara/rule_lint.py",
+      "desc": "10 项检查：括号、名称、未定义 $、短串误报",
+      "tool": "规则编译不过时",
+      "params": [],
+      "when": "规则写完了，想自查语法和误报风险",
+      "need": "一条 YARA 规则文本",
+      "out": "语法问题 + 容易误报的写法提示"
+    },
+    {
+      "id": "hex_patch",
+      "cat": "16_patch",
+      "name": "字节级打补丁",
+      "script": "16_patch/hex_patch.py",
+      "desc": "按偏移或 RVA 改字节，自动备份与回读校验",
+      "tool": "把 je 改成 jne 验证猜想",
+      "params": [
+        {
+          "name": "--off",
+          "label": "文件偏移（如 0x1234）",
+          "type": "text"
+        },
+        {
+          "name": "--rva",
+          "label": "RVA（与 --off 二选一）",
+          "type": "text"
+        },
+        {
+          "name": "--hex",
+          "label": "写入的十六进制字节（如 90 90）",
+          "type": "text"
+        },
+        {
+          "name": "--ascii",
+          "label": "写入的文本",
+          "type": "text"
+        },
+        {
+          "name": "--dry-run",
+          "label": "只看不改",
+          "type": "bool",
+          "def": true
+        }
+      ],
+      "when": "要改几个字节（打补丁、跳过判断）",
+      "need": "一个文件 + 偏移 + 新字节",
+      "out": "改动前后对照；--dry-run 只看不改"
+    },
+    {
+      "id": "patch_diff",
+      "cat": "16_patch",
+      "name": "补丁比对与重放",
+      "script": "16_patch/patch_diff.py",
+      "desc": "列出两个文件的差异区段，可导出/重放补丁清单",
+      "tool": "确认「我只改了那一处」",
+      "params": [
+        {
+          "name": "--json",
+          "label": "补丁清单写到该 JSON",
+          "type": "text"
+        },
+        {
+          "name": "--replay",
+          "label": "按清单把原文件变成新文件",
+          "type": "bool"
+        }
+      ],
+      "sample2": true,
+      "when": "两个版本差在哪 / 想把补丁重放到另一个文件",
+      "need": "两个文件",
+      "out": "差异区段清单（偏移、原字节、新字节）"
+    },
+    {
+      "id": "report_html",
+      "cat": "17_report",
+      "name": "一键分析报告",
+      "script": "17_report/report_html.py",
+      "desc": "哈希/类型/熵/节区/可疑 API/文件头 → 单文件 HTML",
+      "tool": "分析完出交付物",
+      "params": [
+        {
+          "name": "--notes",
+          "label": "分析笔记 JSON（可空）",
+          "type": "text"
+        },
+        {
+          "name": "--out",
+          "label": "输出 html 路径",
+          "type": "text",
+          "placeholder": "report.html"
+        }
+      ],
+      "when": "分析完了，要交一份能看的报告",
+      "need": "一个样本文件",
+      "out": "一份 HTML 报告（哈希、结构、字符串、加壳结论一次给全）"
+    },
+    {
+      "id": "cheatsheet",
+      "cat": "17_report",
+      "name": "一页速查卡（打印）",
+      "script": "17_report/cheatsheet.html",
+      "desc": "魔数表/PE 偏移/调用约定/跳转对照/补丁片段",
+      "tool": "打印贴在桌边",
+      "params": [],
+      "doc": true,
+      "lang": "html",
+      "when": "想要一张能打印出来贴在桌上的速查表",
+      "need": "不需要任何输入",
+      "out": "一页 HTML 速查卡，浏览器打开直接打印"
+    }
+  ]
+}

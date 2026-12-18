@@ -1,0 +1,15 @@
+{
+ "name": "watch_full_triage",
+ "title": "URL 告警 + 响应体 diff + 状态快照（自动化）",
+ "desc": "对一个 URL 做三步体检：状态码/关键词告警 → 响应体文本 diff（首次建基线）→ 巡检状态与历史概览",
+ "category": "automation",
+ "vars": [
+  {"name": "url", "label": "目标 URL", "example": "http://127.0.0.1:8899/"}
+ ],
+ "steps": [
+  "auto_watch_alert --url {url} --expect-status 200 --json",
+  "auto_watch_diff --url {url} --store watch_body_triage.txt --json",
+  "auto_watch_snapshot --summary --state watch_triage_state.json --history watch_triage_history.jsonl --json"
+ ],
+ "notes": "首次跑 watch_diff 只记录响应体（first=true）；之后内容有变化会 exit 1 并给 diff_preview。想查关键词用 auto_watch_alert --keywords \"flag,admin\"；想挂到系统计划任务用 auto_watch_task --file watchlist.json。"
+}

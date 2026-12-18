@@ -1,0 +1,15 @@
+{
+ "name": "traffic_file_restore",
+ "title": "从流量包里还原传输文件（流量分析）",
+ "desc": "TCP 文件还原（魔数雕刻 PNG/JPG/GIF/PDF/ZIP/7z/ELF 并写盘到 out 目录）+ 列出 TCP 流概况",
+ "category": "traffic",
+ "vars": [
+  {"name": "file", "label": "pcap / pcapng 文件", "example": "samples/capture.pcap"},
+  {"name": "out", "label": "还原文件输出目录", "example": "restored/"}
+ ],
+ "steps": [
+  "traffic_file_restore --file {file} --out {out}",
+  "traffic_tcp_streams --file {file}"
+ ],
+ "notes": "还原出的文件在 out 目录里；如果魔数没命中（自定义协议/加密传输），用 traffic_tcp_streams --index N 逐条看流内容。"
+}

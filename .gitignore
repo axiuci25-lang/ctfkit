@@ -1,0 +1,17 @@
+# build & IDE
+.gradle/
+build/
+.kotlin/
+*.class
+*.log
+
+# python caches
+__pycache__/
+*.pyc
+
+# runtime state
+runs/
+lab_progress.json
+lab_flags.json
+tool_favorites.json
+tools/verify_timings.json

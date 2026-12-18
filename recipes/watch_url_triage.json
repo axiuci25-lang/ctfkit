@@ -1,0 +1,16 @@
+{
+ "name": "watch_url_triage",
+ "title": "URL 定时巡检四步（自动化）",
+ "desc": "给一个 URL：加进巡检清单 → 看谁到期 → 跑到期目标并写状态/历史 → 出报告",
+ "category": "automation",
+ "vars": [
+  {"name": "url", "label": "目标 URL", "example": "http://127.0.0.1:8899/"}
+ ],
+ "steps": [
+  "auto_watch_config --file watch_triage_list.json --add {url} --name 一键巡检 --interval 5 --json",
+  "auto_watch_due --file watch_triage_list.json --state watch_triage_state.json --json",
+  "auto_watch_run --file watch_triage_list.json --state watch_triage_state.json --history watch_triage_history.jsonl --due-only --json",
+  "auto_watch_report --history watch_triage_history.jsonl --json"
+ ],
+ "notes": "结果是首轮基线（first=true）；想再看内容哪变了用 auto_watch_diff --url {url} --store watch_body_triage.txt，想盯关键词/状态码用 auto_watch_alert；历史多了用 auto_watch_snapshot --summary/--reset/--prune-history 维护，趋势看 auto_watch_trend。"
+}

@@ -1,0 +1,12 @@
+{
+  "name": "crypto_auto_decode",
+  "title": "编码链自动剥 + 哈希识别（Crypto）",
+  "desc": "一串看不懂的编码：encoding_tool auto 自动剥层；顺手按长度/格式猜哈希类型",
+  "category": "crypto",
+  "vars": [{"name": "text", "label": "待识别文本", "example": "ZmxhZ3tyZWNpcGV9"}],
+  "steps": [
+    "crypto_encoding_tool --mode auto --input {text}",
+    "crypto_hash_id --hash {text}"
+  ],
+  "notes": "剥出明文后是古典密码再上 crypto_classical_cipher；RSA 上 crypto_rsa_basic。"
+}

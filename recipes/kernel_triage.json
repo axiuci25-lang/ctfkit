@@ -1,0 +1,17 @@
+{
+ "name": "kernel_triage",
+ "title": "内核模块/.ko 体检（内核）",
+ "desc": "modinfo 看模块信息 → 导入导出符号 → 重定位引用（调了哪些内核函数）→ ELF 段表与符号 → gadget 扫描",
+ "category": "kernel",
+ "vars": [
+  {"name": "file", "label": "vmlinux / .ko 内核文件", "example": "samples/vuln.ko"}
+ ],
+ "steps": [
+  "kernel_modinfo --file {file}",
+  "kernel_module_syms --file {file}",
+  "kernel_reloc_scan --file {file}",
+  "kernel_elf_sections --file {file}",
+  "kernel_gadget_scan --file {file}"
+ ],
+ "notes": "拿到驱动先跑这套了解结构；再用 kernel_protect_check 判保护，kernel_exploit_plan 选路线，kernel_chain_plan 拼 ROP 链布局。"
+}

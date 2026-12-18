@@ -1,0 +1,12 @@
+{
+  "name": "web_jwt_triage",
+  "title": "JWT 三步（解析 + alg=none 伪造）",
+  "desc": "拿到 JWT：先 decode 看 header/payload，再生成 alg=none 两版伪造 token 去试服务端",
+  "category": "web",
+  "vars": [{"name": "token", "label": "JWT 字符串", "example": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"}],
+  "steps": [
+    "web_jwt_attack --mode decode --token {token}",
+    "web_jwt_attack --mode none --token {token}"
+  ],
+  "notes": "怀疑弱密钥时加第三步：web_jwt_attack --mode brute --token {token} --secrets secret,password,123456。"
+}

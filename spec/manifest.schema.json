@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "ctfkit/manifest.schema.json",
+  "title": "CTFkit scripts/manifest.json",
+  "description": "CTFkit 的脚本总清单：由 tools/build_manifest.py 从 old catalogs + 计划条目生成。字段说明见 docs/manifest.md。",
+  "type": "object",
+  "required": ["schema", "app", "directions", "tools"],
+  "properties": {
+    "schema": { "const": 1 },
+    "app": {
+      "type": "object",
+      "required": ["name", "package", "author", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "package": { "type": "string", "minLength": 1 },
+        "author": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "directions": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "tagline", "kits"],
+        "properties": {
+          "id": { "enum": ["web", "reverse", "crypto", "pwn", "ai_security", "misc", "automation"] },
+          "name": { "type": "string", "minLength": 1 },
+          "tagline": { "type": "string", "minLength": 1 },
+          "kits": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id", "category", "kit", "group", "name", "desc", "when", "need", "got",
+          "entry", "status", "args", "deps", "source", "author", "license", "changes",
+          "risk", "network", "writes_files"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "description": "全局唯一 id" },
+          "category": { "enum": ["web", "reverse", "crypto", "pwn", "ai_security", "misc", "automation"] },
+          "kit": { "enum": ["sqli-kit", "reverse-kit", "ctfkit"] },
+          "group": { "type": "string" },
+          "name": { "type": "string", "minLength": 1 },
+          "desc": { "type": "string", "minLength": 1 },
+          "when": { "type": "string", "minLength": 1 },
+          "need": { "type": "string", "minLength": 1 },
+          "got": { "type": "string", "minLength": 1 },
+          "entry": { "type": ["string", "null"], "description": "相对 scripts/ 的路径；planned 时为 null" },
+          "status": { "enum": ["ready", "planned", "missing"] },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["key", "label", "type", "required", "advanced"],
+              "properties": {
+                "key": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "type": { "enum": ["text", "textarea", "select", "check", "number", "file", "filelist"] },
+                "required": { "type": "boolean" },
+                "default": { "type": ["string", "number", "boolean", "null"] },
+                "placeholder": { "type": ["string", "null"] },
+                "advanced": { "type": "boolean" },
+                "positional": { "type": "boolean", "description": "true = 位置参数（不带 --flag，按 args 顺序出现在命令行里）" },
+                "options": {
+                  "type": ["array", "null"],
+                  "items": {
+                    "type": "object",
+                    "required": ["value", "label"],
+                    "properties": { "value": { "type": "string" }, "label": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          },
+          "deps": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "source": { "type": "string", "minLength": 1, "description": "来源（必填，用户硬要求）" },
+          "author": { "type": "string", "minLength": 1 },
+          "license": { "type": "string", "minLength": 1 },
+          "changes": { "type": "string", "minLength": 1 },
+          "risk": { "enum": ["low", "medium", "high"] },
+          "network": { "type": "boolean" },
+          "writes_files": { "type": "boolean" },
+          "capabilities": { "type": "array", "items": { "type": "string" } },
+          "examples": { "type": "array" },
+          "checksum": { "type": ["string", "null"], "description": "entry 文件的 sha256；planned 为 null" }
+        }
+      }
+    }
+  }
+}

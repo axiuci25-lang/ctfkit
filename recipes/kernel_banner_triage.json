@@ -1,0 +1,15 @@
+{
+ "name": "kernel_banner_triage",
+ "title": "内核 banner + 保护配置体检（Kernel）",
+ "desc": "解析 dmesg/banner 拿到内核版本与发行版 → 读内核 config 检查 KASLR/SMEP/SMAP/KPTI 保护开关",
+ "category": "kernel",
+ "vars": [
+  {"name": "file", "label": "banner/dmesg 文本文件", "example": "samples/dmesg.txt"},
+  {"name": "config", "label": "内核 config 文件", "example": "samples/config"}
+ ],
+ "steps": [
+  "kernel_banner_parse --file {file}",
+  "kernel_protect_check --config {config}"
+ ],
+ "notes": "拿到保护结论后用 race_plan --bug uaf --primitive rip --mitigations ... 规划利用路线；符号反查用 system_map。"
+}

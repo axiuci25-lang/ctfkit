@@ -1,0 +1,12 @@
+{
+  "name": "misc_file_triage",
+  "title": "未知文件三步走（Misc）",
+  "desc": "拿到一个不知道是什么的文件：先 file magic 认类型，再 strings+熵看线索/是否加密压缩",
+  "category": "misc",
+  "vars": [{"name": "file", "label": "文件路径", "example": "samples/chal.bin"}],
+  "steps": [
+    "misc_file_magic --file {file}",
+    "misc_strings_entropy --file {file}"
+  ],
+  "notes": "认出类型后再上对应工具：PNG 用 misc_png_chunk --lsb；ZIP 用 misc_zip_probe；流量用 misc_pcap_prefilter。"
+}

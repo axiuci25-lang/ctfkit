@@ -1,0 +1,183 @@
+<div align="center">
+
+# 🛠️ CTFkit
+
+**把 321 个 CTF 工具、34 关本地靶场和 34 份新手题解，装进一个 Windows 桌面应用。**
+
+[![version](https://img.shields.io/badge/version-v1.8.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![tools](https://img.shields.io/badge/scripts-321-1f6feb?style=flat-square)](#-脚本库13-个方向-321-个原创脚本)
+[![lab](https://img.shields.io/badge/local_lab-34_levels-8957e5?style=flat-square)](#-本地靶场34-关新手村)
+[![tests](https://img.shields.io/badge/tests-64_suites_459_cases-brightgreen?style=flat-square)](#-质量保证)
+[![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
+[![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
+
+[功能速览](#-30-秒看懂它是什么) · [快速开始](#-30-秒上手) · [脚本库](#-脚本库13-个方向-321-个原创脚本) · [本地靶场](#-本地靶场34-关新手村) · [文档](#-文档导航)
+
+</div>
+
+![工作台](docs/screenshots/workbench.png)
+
+> 工作台：13 个方向一屏总览，321 个工具全部 ready，34 关靶场一键起停。
+
+---
+
+## 👀 30 秒看懂它是什么
+
+**CTFkit 是一个面向 CTF 新手和参赛选手的「一站式本地工具箱」**，解决三件事：
+
+| 你遇到的麻烦 | CTFkit 怎么解决 |
+|---|---|
+| 工具散落在各种网站/脚本/容器里，找不到、装不上 | **321 个纯 Python 标准库脚本**，零依赖，打开就能用，覆盖 Web / Reverse / Crypto / Misc / Pwn / AI Security / 流量 / 取证 / 内核 / 区块链 / 移动 / 云 / 自动化 13 个方向 |
+| 刚接触 CTF，不知道从哪学起 | 内置 **34 关本地靶场「CTF 新手村」**，每关有剧情 + 直白提示 + **分步题解**，还能提交 flag、记进度、推荐下一关 |
+| 命令行工具参数记不住、Windows 上不好用 | **Kotlin + Compose Multiplatform + Miuix 原生桌面 GUI**：填表就能跑脚本、文件拖进窗口、收藏常用工具、最近任务一键重跑 |
+
+> **一句话：打开 CTFkit → 选方向 → 填参数 → 运行；想练手就起靶场照着题解过 34 关。**
+
+---
+
+## 🖼️ 界面速览
+
+| 工具详情（321 个工具，参数表单化） | 学习模式（下一关推荐 + `/guide` 题解） |
+|---|---|
+| ![工具详情](docs/screenshots/tool-detail.png) | ![学习模式](docs/screenshots/learning-mode.png) |
+| **设置 / 关于**：主题三选、校验 64 套 459 条、开源许可汇总 | **本地靶场**：34 关 / 33 颗 flag / 34 份分步题解 |
+| ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
+
+---
+
+## 📦 30 秒上手
+
+**环境要求**：Windows 10/11 x64 · Python 3.10+ · JDK 21 · Gradle 9.5（只有启动 GUI 需要 JDK/Gradle，脚本本身只要有 Python）
+
+### 1）只跑脚本（无需安装任何依赖）
+
+```bash
+python scripts/pwn/pwn_checksec.py --file ./challenge
+python scripts/crypto/crypto_rsa_wiener.py --file ./rsa.txt
+python scripts/web/01_sqli/orderby_probe.py --url "http://127.0.0.1:8899/vuln/get?id=1" --param id
+# 全部脚本都在 scripts/manifest.json 里，统一支持 --json
+```
+
+### 2）启动本地靶场（34 关）
+
+```bash
+python scripts/web/lab/vuln_lab.py            # http://127.0.0.1:8899
+python scripts/web/lab/vuln_lab.py --list     # 列出 34 关剧情与提示
+python scripts/web/lab/vuln_lab.py --guide    # 离线打印分步题解
+python scripts/web/lab/vuln_lab.py --next     # 按进度推荐下一关
+```
+
+浏览器打开 `http://127.0.0.1:8899`：首页是故事化「新手村地图」，`/guide` 是题解目录，`/progress` 是学习进度板。
+
+### 3）启动桌面应用
+
+```bash
+# 需要 JDK 21（Miuix 0.9.4 要求 class 版本 65）和 Gradle 9.5
+gradle run          # 启动 CTFkit 桌面应用
+gradle selfTest     # Runner sidecar 自测
+gradle t07Test      # manifest / 表单→CLI / RunnerClient 端到端
+gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
+```
+
+> 应用内直接填参数运行脚本；工作台可一键起停本地靶场、提交 flag、看学习进度。
+
+---
+
+## 🧰 脚本库：13 个方向 321 个原创脚本
+
+**全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
+
+| 方向 | 数量 | 能做什么（举例） |
+|---|---:|---|
+| 🌐 **Web** | 48 | SQL 注入探测（ORDER BY / UNION / 布尔盲注 / 时间盲注）、JWT 攻击、PHP 反序列化、CORS / GraphQL / Host 头 / 参数污染、信息收集与报告 |
+| 🔍 **Reverse** | 49 | PE/ELF 解析、字符串与熵、去壳/反调试识别、Python `.pyc` / Java class / WASM / Mach-O / DEX / APK 分析、符号还原、二进制 diff |
+| 🔐 **Crypto** | 20 | 编码与古典密码、RSA（Wiener / Hastad / 共享素数）、AES-CBC 翻转、XOR 密钥流重用、LCG / MT19937 预测、SHA-256 长度扩展、哈希爆破 |
+| 🎭 **Misc** | 20 | 文件头/尾附检测、PNG/BMP/GIF 隐写、MP3/MP4 元数据、空白/零宽隐写、Brainfuck / 摩斯、二进制 hex 搜索 |
+| 💥 **Pwn** | 20 | checksec / cyclic / 栈溢出偏移、格式化串、ROP 链规划、GOT 劫持、libc 指纹、栈迁移、SROP / ret2csu / ret2dlresolve、canary 爆破计划 |
+| 🤖 **AI Security** | 20 | 提示注入 / 越狱模式库、系统提示词提取规划、间接注入扫描、PII 脱敏、Agent 权限矩阵、RAG 分块审计、模型哈希清单与漂移对比、提示词模板体检 |
+| 📡 **流量分析** | 20 | PCAP 总览/拆分、TCP 流重组、HTTP 对象提取与重放、DNS/ICMP/FTP/TLS 解析、文件还原、扫描/信标检测、密钥泄露扫描 |
+| 🕵️ **取证** | 20 | 归档体检、文件雕刻、浏览器历史、注册表 / LNK / 回收站 / USB 痕迹、文档元数据、日志分析、SQLite、git 恢复、时间线 |
+| ⚙️ **内核** | 20 | 模块/ELF 节区/BuildID 信息、保护检查、利用规划、seccomp 与系统调用号、符号与地址计算、gadget 扫描、ioctl 解码、内核 ROP / 提权路线 |
+| ⛓️ **区块链** | 16 | Keccak / RLP / ABI 编解码、地址与 ECDSA（nonce 重用）、BIP39/32、交易/字节码/事件解析、存储布局、Merkle、CREATE/CREATE2 |
+| 📱 **移动端** | 16 | AndroidManifest / APK 结构 / 签名方案、DEX 字符串与类名、smali 敏感 API、加固特征、so/Frida 模板、IPA / plist、adb backup、深链、logcat、SharedPreferences |
+| ☁️ **云安全** | 12 | 云凭证泄露扫描、S3/OSS 桶与策略审计、元数据 SSRF、Terraform 审计、IAM 信任策略、K8s RBAC / Pod / NetworkPolicy、Docker 镜像、CI 密钥扫描 |
+| 🤹 **自动化** | 40 | 流水线编排、批处理、HTTP 批量、桌面 RPA、报告对比、定时巡检（URL 指纹 / diff / 告警 / 趋势 / 定时任务）、学习计划 / 进度打卡 / 题解导出 / 抽认卡 |
+| **合计** | **321** | 另有 **23 个「一键做题」配方**（`recipes/`），按 JSON 串起多个工具自动跑完一条分析链 |
+
+### 脚本来源说明
+
+| 来源 | 数量 | 说明 |
+|---|---:|---|
+| CTFkit 内置原创 | 244 | 作者 axiuci 原创，纯标准库 |
+| `sqli-kit`（axiuci 原创） | 38 | Web/SQL 注入系列，已迁入 `scripts/web/` 并去掉 GUI |
+| `reverse-kit`（axiuci 原创） | 39 | Reverse 系列，已迁入 `scripts/reverse/` 并去掉 GUI |
+
+每条工具的来源、作者、许可都在 `scripts/manifest.json` 的 `kit` 字段与应用「设置 → 关于 → LICENSES」中注明；统一 **MIT** 许可（见 [LICENSE](LICENSE)）。
+
+---
+
+## 🏫 本地靶场：34 关新手村
+
+- **34 个关卡**分 5 类：SQL 注入 6 / 注入与绕过 8 / 信息泄露 7 / 编码与弱口令 6 / 逻辑与权限 7；难度分 入门 / 简单 / 进阶。
+- 每关都有 **有趣剧情 + 直白提示**，首页是故事化新手村地图；旧 14 个 `/vuln/*` 经典注入靶位全部保留并升级为 **两阶段 Boss 彩蛋**（共 33 颗 flag）。
+- **学习模式**：`/guide` 提供 34 份分步题解（知识点 → 步骤 → 命令 → 答案 → 常见坑），目录页不泄露答案；`/guide/<id>?format=json` 机读；`--guide` 离线打印。
+- **进度系统**：`POST /api/submit` 提交 flag 自动计入进度；`--progress-file` 原子落盘，重启不丢；`/progress` 进度板；`GET /api/next` 按难度自动推荐下一关（跳过已完成）+ 前 3 候选。
+- 靶场不涉及任何真实系统，只在本机 `127.0.0.1:8899` 运行，专为教学与练习设计。
+
+---
+
+## ✅ 质量保证
+
+```bash
+python tools/verify.py --tier smoke    # 约 2 秒：全脚本语法编译 + manifest 契约
+python tools/verify.py --tier fast     # 静态集 + 按历史耗时自适应补齐（预算 90 秒）
+python tools/verify.py                 # 默认 full：64 套 459 条 Python 断言 + 可选 Kotlin
+python tools/verify.py --kotlin        # 额外跑 3 个 Gradle 自测（19 + 41 + 21 条）
+python tools/verify.py --timings       # 查看每步历史耗时表
+python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对应测试
+```
+
+- **Python 侧 64 套 459 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 34 关、题解、进度持久化、下一关推荐、校验分层。
+- **Kotlin 侧 3 个 Gradle 自测**：`selfTest` 19 条、`t07Test` 41 条、`t08Test` 21 条。
+- **校验分层**：`smoke`（2 秒）/ `fast`（≤90 秒自适应）/ `full`（默认全量）；fast 是 full 的严格子集，同一步跨档位命令完全一致——防止「fast 绿、full 红」的假阴性。
+- 设计文档见 [`docs/design_test_layering.md`](docs/design_test_layering.md)。
+
+---
+
+## 🗂️ 项目结构
+
+```text
+ctfkit/
+├── src/main/kotlin/ctfkit/     # Compose Multiplatform + Miuix 桌面应用（App / Pages / Data / FlagStore / Runner ...）
+├── scripts/                    # 321 个原创脚本（13 个方向）+ 本地靶场
+│   ├── web/lab/vuln_lab.py     # 34 关本地靶场（含 /guide 题解、/api/submit、/api/next、/progress）
+│   ├── manifest.json           # 统一清单：工具 id / 参数 / 来源 / 分组 / 风险
+│   └── web/ reverse/ crypto/ misc/ pwn/ ai_security/ traffic/ forensics/ kernel/ blockchain/ mobile/ cloud/ automation/
+├── recipes/                    # 23 个「一键做题」JSON 配方
+├── tests/                      # 64 套 Python 测试（459 条）
+├── tools/                      # build_manifest.py · verify.py · compile_check.py · 图标生成
+├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
+├── build.gradle.kts / settings.gradle.kts / gradle.properties
+└── LICENSE                     # MIT
+```
+
+---
+
+## 📚 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：34 份题解、Flag 提交、进度同步与持久化、下一关推荐 |
+| [`docs/manifest.md`](docs/manifest.md) | 321 工具清单结构、逐轮演进记录与校验数字 |
+| [`docs/script_inventory_r32.md`](docs/script_inventory_r32.md) | 全量工具清单与方向缺口分析 |
+| [`docs/design_test_layering.md`](docs/design_test_layering.md) | 校验分层 smoke / fast / full 三档设计（含 --since-git） |
+| [`docs/qa_review_r30.md`](docs/qa_review_r30.md) | QA 工程师（网安大一新生视角）对靶场文案与题解的纠错评审 |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | 第 1–38 轮完整迭代记录（旧版 README 全文） |
+
+---
+
+## 📄 License
+
+[MIT](LICENSE) © 2026 axiuci · 作者：axiuci · 应用包名 `com.better.ctfkit`
+
+> 本项目仅用于 CTF 学习、教学与授权测试；请勿用于未授权的真实目标。
