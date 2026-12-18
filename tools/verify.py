@@ -3,7 +3,7 @@
 """verify.py — CTFkit 一键校验（T16）：把本机所有测试串起来跑一遍。
 
 用法（在 ctfkit 目录下）：
-    python tools/verify.py                 # 默认 full：Python 侧 64 套 459 条测试（65 步）
+    python tools/verify.py                 # 默认 full：Python 侧 65 套 465 条测试（66 步）
     python tools/verify.py --tier smoke     # 只跑契约（compileall + manifest，约 2 秒）
     python tools/verify.py --tier fast      # 静态集（契约+靶场+最近两轮）+ 按历史耗时自适应补齐不足 90 秒的步骤
     python tools/verify.py --timings        # 只打印历史耗时表（verify_timings.json），不执行
@@ -107,6 +107,7 @@ PY_STEPS = [
     ("r36 校验分层不变量（8）", ["tests/test_r36_verify_tiers.py"], 120, {"default"}),
     ("r37 S2 耗时自适应不变量（6）", ["tests/test_r37_verify_timings.py"], 120, {"default"}),
     ("r38 S3 --since-git 变更驱动（6）", ["tests/test_r38_verify_since_git.py"], 120, {"default"}),
+    ("r39 靶场错题本（6）", ["tests/test_r39_mistakes.py"], 180, {"lab"}),
 ]
 GRADLE_TASKS = [("Kotlin 自测 selfTest/t07Test/t08Test", ["--no-daemon", "--console=plain", "selfTest", "t07Test", "t08Test"], 1200)]
 

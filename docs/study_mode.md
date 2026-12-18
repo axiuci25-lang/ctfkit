@@ -50,3 +50,18 @@ python scripts/automation/study_quiz.py --count 5 --seed 42 --mode story
 python scripts/automation/study_progress.py --done robots,headers --url http://127.0.0.1:8899 --sync --json
 python scripts/automation/study_progress.py --reset --url http://127.0.0.1:8899 --sync --json
 ```
+
+## 5. 错题本（v1.9.0）
+
+靶场自动记录两类「卡关」信号，按 **错题 × 1 + 看题解 × 1** 同权计分，帮你找出「最常卡的 5 关」：
+
+| 信号 | 记录规则 |
+|---|---|
+| 错误提交 | `POST /api/submit {"flag":"...","challenge_id":"<关卡id>"}` 返回 wrong 时该关 `wrong +1`；不带 `challenge_id` 记入「未归因」总数（单列，不进关卡排行）；正确 flag / 空 flag / 非法 id 都不计 |
+| 查看题解 | 打开 `/guide/<id>` HTML 页时 `guide_views +1`，**同一关 5 分钟内重复刷新只计 1 次**；`?format=json`、404 页不计 |
+
+- **页面**：`/mistakes`（错题本完整页 + 「只清空错题本」按钮）、`/progress` 下方「📕 卡关排行（错题本 Top 5）」、`/api/mistakes` 机读 JSON。
+- **排序**：`score = wrong + guide_views` 降序 → `wrong` 多者优先 → `id` 升序；已过关的关卡会标记「已过关」。
+- **持久化**：`--mistakes-file`（默认 `lab_mistakes.json`，与 `lab_progress.json` 同目录，原子写）；坏 JSON / 类型错 / 缺失都回退空表不崩。
+- **清空语义**：`POST /api/progress {"done":[]}` 清空进度会同时清空错题本；`POST /api/mistakes/reset` 或页面按钮只清错题本、不影响进度。
+- **GUI**：工作台「Flag 提交（学习模式）」卡新增「所属关卡」下拉（从 `/challenges` 拉取 34 关）；提交错误时靶场据此记到对应关卡，不选则记「未归因」。

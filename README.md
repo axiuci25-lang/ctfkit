@@ -4,10 +4,10 @@
 
 **把 321 个 CTF 工具、34 关本地靶场和 34 份新手题解，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.8.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.9.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-321-1f6feb?style=flat-square)](#-脚本库13-个方向-321-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-34_levels-8957e5?style=flat-square)](#-本地靶场34-关新手村)
-[![tests](https://img.shields.io/badge/tests-64_suites_459_cases-brightgreen?style=flat-square)](#-质量保证)
+[![tests](https://img.shields.io/badge/tests-65_suites_465_cases-brightgreen?style=flat-square)](#-质量保证)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
 [![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -40,8 +40,12 @@
 | 工具详情（321 个工具，参数表单化） | 学习模式（下一关推荐 + `/guide` 题解） |
 |---|---|
 | ![工具详情](docs/screenshots/tool-detail.png) | ![学习模式](docs/screenshots/learning-mode.png) |
-| **设置 / 关于**：主题三选、校验 64 套 459 条、开源许可汇总 | **本地靶场**：34 关 / 33 颗 flag / 34 份分步题解 |
+| **设置 / 关于**：主题三选、校验 65 套 465 条、开源许可汇总 | **本地靶场**：34 关 / 33 颗 flag / 34 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
+
+| **Flag 提交卡（v1.9 关卡下拉：错误提交记入错题本）** |
+|---|
+| ![Flag 提交](docs/screenshots/flag-submit-dropdown.png) |
 
 ---
 
@@ -122,6 +126,7 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 - 每关都有 **有趣剧情 + 直白提示**，首页是故事化新手村地图；旧 14 个 `/vuln/*` 经典注入靶位全部保留并升级为 **两阶段 Boss 彩蛋**（共 33 颗 flag）。
 - **学习模式**：`/guide` 提供 34 份分步题解（知识点 → 步骤 → 命令 → 答案 → 常见坑），目录页不泄露答案；`/guide/<id>?format=json` 机读；`--guide` 离线打印。
 - **进度系统**：`POST /api/submit` 提交 flag 自动计入进度；`--progress-file` 原子落盘，重启不丢；`/progress` 进度板；`GET /api/next` 按难度自动推荐下一关（跳过已完成）+ 前 3 候选。
+- **错题本**（v1.9）：`/mistakes` 页面 + `/api/mistakes` JSON + `/progress` 下方「卡关排行 Top 5」；错误提交（带 `challenge_id` 记该关，不带记「未归因」）与打开题解页（同关 5 分钟冷却，`?format=json` 不计）**同权计分 `score = wrong + guide_views`**；`--mistakes-file` 原子持久化；清空进度同步清空错题本，另支持 `POST /api/mistakes/reset` 只清错题本。
 - 靶场不涉及任何真实系统，只在本机 `127.0.0.1:8899` 运行，专为教学与练习设计。
 
 ---
@@ -131,13 +136,13 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ```bash
 python tools/verify.py --tier smoke    # 约 2 秒：全脚本语法编译 + manifest 契约
 python tools/verify.py --tier fast     # 静态集 + 按历史耗时自适应补齐（预算 90 秒）
-python tools/verify.py                 # 默认 full：64 套 459 条 Python 断言 + 可选 Kotlin
+python tools/verify.py                 # 默认 full：65 套 465 条 Python 断言 + 可选 Kotlin
 python tools/verify.py --kotlin        # 额外跑 3 个 Gradle 自测（19 + 41 + 21 条）
 python tools/verify.py --timings       # 查看每步历史耗时表
 python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对应测试
 ```
 
-- **Python 侧 64 套 459 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 34 关、题解、进度持久化、下一关推荐、校验分层。
+- **Python 侧 65 套 465 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 34 关、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、校验分层。
 - **Kotlin 侧 3 个 Gradle 自测**：`selfTest` 19 条、`t07Test` 41 条、`t08Test` 21 条。
 - **校验分层**：`smoke`（2 秒）/ `fast`（≤90 秒自适应）/ `full`（默认全量）；fast 是 full 的严格子集，同一步跨档位命令完全一致——防止「fast 绿、full 红」的假阴性。
 - 设计文档见 [`docs/design_test_layering.md`](docs/design_test_layering.md)。
@@ -154,7 +159,7 @@ ctfkit/
 │   ├── manifest.json           # 统一清单：工具 id / 参数 / 来源 / 分组 / 风险
 │   └── web/ reverse/ crypto/ misc/ pwn/ ai_security/ traffic/ forensics/ kernel/ blockchain/ mobile/ cloud/ automation/
 ├── recipes/                    # 23 个「一键做题」JSON 配方
-├── tests/                      # 64 套 Python 测试（459 条）
+├── tests/                      # 65 套 Python 测试（465 条）
 ├── tools/                      # build_manifest.py · verify.py · compile_check.py · 图标生成
 ├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
 ├── build.gradle.kts / settings.gradle.kts / gradle.properties
@@ -167,7 +172,7 @@ ctfkit/
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：34 份题解、Flag 提交、进度同步与持久化、下一关推荐 |
+| [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：34 份题解、Flag 提交、进度同步与持久化、下一关推荐、错题本 |
 | [`docs/manifest.md`](docs/manifest.md) | 321 工具清单结构、逐轮演进记录与校验数字 |
 | [`docs/script_inventory_r32.md`](docs/script_inventory_r32.md) | 全量工具清单与方向缺口分析 |
 | [`docs/design_test_layering.md`](docs/design_test_layering.md) | 校验分层 smoke / fast / full 三档设计（含 --since-git） |

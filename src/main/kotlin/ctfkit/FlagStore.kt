@@ -63,8 +63,30 @@ fun saveFlagRecords(file: File, records: List<FlagRecord>) {
     runCatching { file.writeText(json, Charsets.UTF_8) }
 }
 
-/** 把 flag 提交给本地靶场校验（POST /api/submit）。失败/未启动都返回可读 message，不抛异常。 */
-fun submitFlagToLab(labUrl: String, flag: String): FlagSubmitResult {
+/** 第 39 轮（v1.9.0）：从本地靶场 GET /challenges 拉 34 关列表，供 Flag 提交卡「关卡下拉」使用；失败返回空列表。 */
+fun fetchChallengesFromLab(labUrl: String): List<ArgOption> {
+    return runCatching {
+        val conn = URL("${labUrl.trimEnd('/')}/challenges").openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 2500
+        conn.readTimeout = 4000
+        val code = conn.responseCode
+        if (code !in 200..299) return@runCatching emptyList()
+        val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val arr = parseJson(text).obj()?.get("challenges")?.arr() ?: return@runCatching emptyList()
+        arr.mapNotNull { e ->
+            val o = e.obj() ?: return@mapNotNull null
+            val id = o["id"].str() ?: return@mapNotNull null
+            val title = o["title"].str() ?: id
+            val diff = o["difficulty"].str() ?: ""
+            ArgOption(id, "【$diff】$title（$id）")
+        }
+    }.getOrDefault(emptyList())
+}
+
+/** 把 flag 提交给本地靶场校验（POST /api/submit）。失败/未启动都返回可读 message，不抛异常。
+ *  第 39 轮（v1.9.0）：可选 challengeId —— 错误提交时靶场据此把这次失败记到对应关卡的错题本；空串 = 记「未归因」。 */
+fun submitFlagToLab(labUrl: String, flag: String, challengeId: String = ""): FlagSubmitResult {
     return runCatching {
         val conn = URL("${labUrl.trimEnd('/')}/api/submit").openConnection() as HttpURLConnection
         conn.requestMethod = "POST"
@@ -72,7 +94,8 @@ fun submitFlagToLab(labUrl: String, flag: String): FlagSubmitResult {
         conn.readTimeout = 6000
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        val body = "{\"flag\":\"${jsonEsc(flag)}\"}"
+        val body = if (challengeId.isBlank()) "{\"flag\":\"${jsonEsc(flag)}\"}"
+                   else "{\"flag\":\"${jsonEsc(flag)}\",\"challenge_id\":\"${jsonEsc(challengeId)}\"}"
         conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream

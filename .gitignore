@@ -12,6 +12,7 @@ __pycache__/
 # runtime state
 runs/
 lab_progress.json
+lab_mistakes.json
 lab_flags.json
 tool_favorites.json
 tools/verify_timings.json

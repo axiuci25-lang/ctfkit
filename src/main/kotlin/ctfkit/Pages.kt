@@ -209,6 +209,18 @@ fun WorkbenchPage(
     var flagMsg by remember { mutableStateOf("") }
     var flagOk by remember { mutableStateOf(false) }
     var flagBusy by remember { mutableStateOf(false) }
+    // 第 39 轮（v1.9.0）：Flag 提交卡「所属关卡」下拉（错误提交时把失败记到该关错题本）
+    var challengeOptions by remember { mutableStateOf<List<ArgOption>>(emptyList()) }
+    var challengeSel by remember { mutableStateOf(-1) }
+    LaunchedEffect(labState.running, labState.url) {
+        if (labState.running) {
+            challengeOptions = withContext(Dispatchers.IO) { fetchChallengesFromLab(labState.url) }
+            if (challengeSel !in challengeOptions.indices) challengeSel = -1
+        } else {
+            challengeOptions = emptyList()
+            challengeSel = -1
+        }
+    }
     // 第 34 轮（v1.5.0）：工作台「学习模式」卡新增下一关推荐（GET /api/next）
     var nextMsg by remember { mutableStateOf("") }
     var nextBusy by remember { mutableStateOf(false) }
@@ -344,6 +356,16 @@ fun WorkbenchPage(
                     Text("· 已完成「${r.title}」（${r.challengeId}）· ${r.flag}")
                 }
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("所属关卡（提交错误时记入错题本）")
+                    SelectDropdown(
+                        options = challengeOptions,
+                        selectedIndex = challengeSel,
+                        onSelect = { challengeSel = it },
+                        defaultLabel = "不指定（未归因）",
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 InputField(value = flagInput, onValueChange = { flagInput = it }, placeholder = "flag{...}")
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -357,7 +379,8 @@ fun WorkbenchPage(
                         } else {
                             flagScope.launch {
                                 flagBusy = true
-                                val res = withContext(Dispatchers.IO) { submitFlagToLab(labState.url, txt) }
+                                val chosenCid = if (challengeSel in challengeOptions.indices) challengeOptions[challengeSel].value else ""
+                                val res = withContext(Dispatchers.IO) { submitFlagToLab(labState.url, txt, chosenCid) }
                                 flagBusy = false
                                 flagOk = res.ok
                                 if (res.ok) {
@@ -374,6 +397,7 @@ fun WorkbenchPage(
                                         flagMsg = "🎉 完成！「${res.title}」已提交，当前已完成 ${newRecs.size} 个 flag"
                                     }
                                     flagInput = ""
+                                    challengeSel = -1
                                 } else {
                                     flagMsg = res.message
                                 }
@@ -888,12 +912,13 @@ private fun SelectDropdown(
     options: List<ArgOption>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    defaultLabel: String = "默认（不传）",
 ) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     var open by remember { mutableStateOf(false) }
     val cur = if (selectedIndex in options.indices) selectedIndex else -1
-    val curLabel = if (cur >= 0) options[cur].label else "默认（不传）"
+    val curLabel = if (cur >= 0) options[cur].label else defaultLabel
     Box {
         Button(onClick = { open = !open }) { Text("$curLabel  ${if (open) "▴" else "▾"}") }
         if (open) {
@@ -915,7 +940,7 @@ private fun SelectDropdown(
                         .padding(vertical = 4.dp),
                 ) {
                     val items = ArrayList<Pair<Int, String>>(options.size + 1)
-                    items.add(-1 to "默认（不传）")
+                    items.add(-1 to defaultLabel)
                     options.forEachIndexed { i, o -> items.add(i to o.label) }
                     items.forEach { (idx, text) ->
                         val active = idx == cur
@@ -1298,10 +1323,10 @@ fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text("关于 CTFkit")
                     Spacer(Modifier.height(2.dp))
-                    Text("v1.8 · 作者 axiuci · © 2026 axiuci")
+                    Text("v1.9 · 作者 axiuci · © 2026 axiuci")
                     Spacer(Modifier.height(2.dp))
                     Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 321} 个（全部 ready） ｜ 配方：23 个")
-                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：64 套 459 条")
+                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：65 套 465 条")
                     Spacer(Modifier.height(6.dp))
                     Text("LICENSES 汇总（来自 manifest 的来源注明）")
                     if (manifest != null) {

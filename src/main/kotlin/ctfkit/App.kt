@@ -130,7 +130,7 @@ fun App() {
             }
             Scaffold(
                 topBar = {
-                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.8")
+                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.9")
                 }
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding)) {

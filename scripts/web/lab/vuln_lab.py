@@ -251,6 +251,187 @@ PROGRESS_LOCK = threading.Lock()
 PROGRESS_DONE = set()
 PROGRESS_FILE = "lab_progress.json"   # 第 33 轮（v1.4.0）：进度持久化文件（--progress-file 可改），重启不丢
 
+# ── 第 39 轮（v1.9.0）：错题本（错误提交 + 查看题解，同权 1+1；看题解 5 分钟冷却） ──────────────
+MISTAKES_LOCK = threading.Lock()
+MISTAKES = {}                     # cid -> {"wrong": int, "guide_views": int, "last_wrong_at": float, "last_guide_at": float}
+MISTAKES_UNATTRIBUTED = 0         # 没带 challenge_id 的错误提交次数（单列，不进关卡排行）
+MISTAKES_FILE = "lab_mistakes.json"
+GUIDE_COOLDOWN = 300              # 同一关 5 分钟内重复看题解只计 1 次
+
+
+def _load_mistakes_file(path):
+    """读错题本 JSON；缺失/坏 JSON/字段类型不对 一律容错回退为空，不抛异常。"""
+    global MISTAKES_UNATTRIBUTED
+    try:
+        if not os.path.isfile(path):
+            return 0
+        obj = json.loads(open(path, "r", encoding="utf-8").read())
+        if not isinstance(obj, dict):
+            return 0
+        items = obj.get("items") if isinstance(obj.get("items"), dict) else {}
+        un = obj.get("unattributed_wrong", 0)
+        try:
+            un = max(0, int(un))
+        except Exception:
+            un = 0
+        clean = {}
+        for cid, it in items.items():
+            if cid not in CHALLENGES_BY_ID or not isinstance(it, dict):
+                continue
+            def _num(k):
+                v = it.get(k, 0)
+                if isinstance(v, bool):
+                    return 0
+                if isinstance(v, (int, float)):
+                    return max(0, int(v)) if k in ("wrong", "guide_views") else max(0.0, float(v))
+                return 0
+            clean[cid] = {"wrong": _num("wrong"), "guide_views": _num("guide_views"),
+                          "last_wrong_at": _num("last_wrong_at"), "last_guide_at": _num("last_guide_at")}
+        with MISTAKES_LOCK:
+            MISTAKES.clear()
+            MISTAKES.update(clean)
+            MISTAKES_UNATTRIBUTED = un
+        return len(MISTAKES)
+    except Exception as e:
+        sys.stderr.write("[lab] 读取错题本失败（忽略并从空错题本开始）: %s\n" % e)
+        return 0
+
+
+def _save_mistakes_locked():
+    """调用方必须持有 MISTAKES_LOCK。原子写。"""
+    try:
+        tmp = MISTAKES_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"version": 1, "updated_at": int(time.time()),
+                       "unattributed_wrong": MISTAKES_UNATTRIBUTED, "items": MISTAKES},
+                      f, ensure_ascii=False, sort_keys=True)
+        os.replace(tmp, MISTAKES_FILE)
+    except Exception as e:
+        sys.stderr.write("[lab] 保存错题本失败: %s\n" % e)
+
+
+def _mistake_item_locked(cid):
+    return MISTAKES.setdefault(cid, {"wrong": 0, "guide_views": 0, "last_wrong_at": 0.0, "last_guide_at": 0.0})
+
+
+def _record_wrong(cid):
+    """带 challenge_id 的错误提交：对应关卡的 wrong +1。返回是否记录成功。"""
+    if cid not in CHALLENGES_BY_ID:
+        return False
+    with MISTAKES_LOCK:
+        it = _mistake_item_locked(cid)
+        it["wrong"] += 1
+        it["last_wrong_at"] = time.time()
+        _save_mistakes_locked()
+    return True
+
+
+def _record_unattributed():
+    """未带 challenge_id 的错误提交：记入未归因总数，不污染关卡排行。"""
+    global MISTAKES_UNATTRIBUTED
+    with MISTAKES_LOCK:
+        MISTAKES_UNATTRIBUTED += 1
+        _save_mistakes_locked()
+    return MISTAKES_UNATTRIBUTED
+
+
+def _record_guide_view(cid, now=None):
+    """查看题解：同一关 5 分钟内重复刷新只计 1 次。返回本次是否 +1。"""
+    if cid not in GUIDES or cid not in CHALLENGES_BY_ID:
+        return False
+    now = time.time() if now is None else now
+    with MISTAKES_LOCK:
+        it = _mistake_item_locked(cid)
+        if now - float(it.get("last_guide_at", 0) or 0) < GUIDE_COOLDOWN:
+            return False
+        it["guide_views"] += 1
+        it["last_guide_at"] = now
+        _save_mistakes_locked()
+    return True
+
+
+def _reset_mistakes():
+    global MISTAKES_UNATTRIBUTED
+    with MISTAKES_LOCK:
+        MISTAKES.clear()
+        MISTAKES_UNATTRIBUTED = 0
+        _save_mistakes_locked()
+
+
+def _mistakes_payload():
+    """错题本 JSON：score = wrong + guide_views（同权）；排序 (-score, -wrong, cid)。"""
+    with PROGRESS_LOCK:
+        done = set(PROGRESS_DONE)
+    with MISTAKES_LOCK:
+        snap = {k: dict(v) for k, v in MISTAKES.items()}
+        un = MISTAKES_UNATTRIBUTED
+    items = []
+    for cid, it in snap.items():
+        wrong = int(it.get("wrong", 0))
+        gv = int(it.get("guide_views", 0))
+        if wrong <= 0 and gv <= 0:
+            continue
+        c = CHALLENGES_BY_ID[cid]
+        items.append({"id": cid, "title": c[1], "category": c[2], "difficulty": c[3], "path": c[4],
+                      "guide": "/guide/%s" % cid, "wrong": wrong, "guide_views": gv,
+                      "score": wrong + gv, "done": cid in done,
+                      "last_wrong_at": it.get("last_wrong_at", 0), "last_guide_at": it.get("last_guide_at", 0)})
+    items.sort(key=lambda x: (-x["score"], -x["wrong"], x["id"]))
+    return {"ok": True, "rule": "score = wrong + guide_views（同权）；看题解 5 分钟冷却",
+            "total_challenges": len(CHALLENGES), "tracked": len(items),
+            "unattributed_wrong": un, "top": items[:5], "items": items}
+
+
+def render_mistakes():
+    m = _mistakes_payload()
+    rows = []
+    for i, it in enumerate(m["items"], 1):
+        done_tag = ' <span class="tag">已过关</span>' if it["done"] else ""
+        rows.append('<li>#%d <span class="tag">%s</span> <a href="/guide/%s">%s</a> <code>%s</code>%s'
+                    '<br>错题 <b>%d</b> × 1 + 看题解 <b>%d</b> × 1 = 得分 <b>%d</b></li>'
+                    % (i, html.escape(it["difficulty"]), urllib.parse.quote(it["id"]), html.escape(it["title"]),
+                       html.escape(it["id"]), done_tag, it["wrong"], it["guide_views"], it["score"]))
+    top = "".join(rows[:5]) if rows else '<li>还没有卡关记录：去 <a href="/">新手村地图</a> 挑战一关，提交错了或看题解都会自动记在这里。</li>'
+    rest = "".join('<li>%s <code>%s</code> 错题 %d · 题解 %d · 得分 %d</li>'
+                   % (html.escape(it["title"]), html.escape(it["id"]), it["wrong"], it["guide_views"], it["score"])
+                   for it in m["items"][5:])
+    un_line = ("<p>另有未归因错误提交 <b>%d</b> 次（提交时没选关卡，不进关卡排行）。</p>" % m["unattributed_wrong"]
+               if m["unattributed_wrong"] else "")
+    return ("""<!doctype html><meta charset=utf-8><title>VulnLab · 错题本</title><style>
+body{background:#090A0B;color:#e7e8ea;font:14px/1.75 ui-monospace,Consolas,monospace;padding:40px;max-width:980px;margin:auto}
+h1{color:#f97316;font-size:22px}h2{color:#38bdf8;font-size:17px;margin-top:24px}a{color:#38bdf8}
+code{background:#16171B;padding:1px 6px;border-radius:4px}li{margin:8px 0}
+.tag{display:inline-block;background:#16171B;border:1px solid #2a2c33;border-radius:6px;padding:0 6px;font-size:12px;color:#9aa4b2}
+blockquote{border-left:3px solid #f97316;margin:10px 0;padding:4px 12px;color:#cbd5e1}
+button{background:#16171B;color:#e7e8ea;border:1px solid #2a2c33;border-radius:6px;padding:6px 12px;cursor:pointer}</style>
+<h1>📕 VulnLab · 错题本</h1>
+<blockquote>规则：<b>错题 × 1 + 看题解 × 1</b> 同权计分；同一关 5 分钟内反复看题解只计 1 次（防 F5 灌水）。<br>
+只有<b>错误提交</b>和<b>打开题解页</b>会被记录；提交正确 flag 或看 <code>?format=json</code> 不计。</blockquote>
+<p>已记录 <b>%d</b> 关卡关；<a href="/progress">进度板</a> ｜ <a href="/guide">题解目录</a> ｜ <a href="/api/mistakes">/api/mistakes JSON</a> ｜ <a href="/">新手村地图</a></p>
+%s
+<h2>🔥 最常卡的 5 关</h2><ul>%s</ul>
+%s
+<form method="post" action="/mistakes/reset" onsubmit="return confirm('只清空错题本（不影响学习进度），确定？')"><button type="submit">只清空错题本</button></form>"""
+            % (m["tracked"], un_line, top,
+               ("<h2>其他卡关记录</h2><ul>%s</ul>" % rest) if rest else ""))
+
+
+def render_mistakes_card():
+    """给 /progress 进度板下方用的「卡关排行」HTML 片段。"""
+    m = _mistakes_payload()
+    if not m["items"]:
+        return ('<h2>📕 卡关排行（错题本）</h2><p>还没有卡关记录。做错提交或打开题解页后会自动记账，详见 '
+                '<a href="/mistakes">/mistakes 错题本</a>。</p>')
+    lis = "".join(
+        '<li>#%d <a href="/guide/%s">%s</a> <code>%s</code> · 错题 %d + 题解 %d = <b>%d</b></li>'
+        % (i, urllib.parse.quote(it["id"]), html.escape(it["title"]), html.escape(it["id"]),
+           it["wrong"], it["guide_views"], it["score"])
+        for i, it in enumerate(m["top"], 1))
+    un = ("<p>另有未归因错误提交 <b>%d</b> 次（提交时没选关卡）。</p>" % m["unattributed_wrong"]
+          if m["unattributed_wrong"] else "")
+    return ('<h2>📕 卡关排行（错题本 Top 5）</h2><p>按「错题 × 1 + 看题解 × 1」排序；'
+            '<a href="/mistakes">查看错题本</a> ｜ <a href="/api/mistakes">/api/mistakes JSON</a></p><ul>%s</ul>%s' % (lis, un))
+
 
 def _load_progress_file(path):
     try:
@@ -328,8 +509,8 @@ blockquote{border-left:3px solid #22c55e;margin:10px 0;padding:4px 12px;color:#c
 <h1>📊 VulnLab · 学习进度板</h1>
 <p>已完成 <b>%d</b> / %d 关（%.1f%%）</p><div class="bar"><div class="fill" style="width:%.1f%%"></div></div>
 <blockquote>进度来源：app「Flag 提交」成功后自动同步，或 <code>study_progress.py --sync</code> 批量同步；清空提交记录会用空进度覆盖这里。<br>
-<a href="/">新手村地图</a> ｜ <a href="/guide">学习模式题解</a> ｜ <a href="/api/progress">/api/progress JSON</a></blockquote><ul>%s</ul>"""
-            % (pl["count"], pl["total"], pct, pct, "".join(rows)))
+<a href="/">新手村地图</a> ｜ <a href="/guide">学习模式题解</a> ｜ <a href="/mistakes">错题本</a> ｜ <a href="/api/progress">/api/progress JSON</a></blockquote><ul>%s</ul>%s"""
+            % (pl["count"], pl["total"], pct, pct, "".join(rows), render_mistakes_card()))
 
 
 
@@ -686,6 +867,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(_next_payload(), ensure_ascii=False), "application/json; charset=utf-8")
         if p == "/progress":
             return self._send(200, render_progress())
+        if p == "/api/mistakes":
+            return self._send(200, json.dumps(_mistakes_payload(), ensure_ascii=False), "application/json; charset=utf-8")
+        if p == "/mistakes":
+            return self._send(200, render_mistakes())
         # ---------- 第 31 轮（v1.2.0）：学习模式（题解 / 学校模式） ----------
         if p == "/guide":
             return self._send(200, render_guide_index())
@@ -694,6 +879,7 @@ class H(BaseHTTPRequestHandler):
             if gid in CHALLENGES_BY_ID and gid in GUIDES:
                 if qs.get("format", ["html"])[0] == "json":
                     return self._send(200, json.dumps(guide_json(gid), ensure_ascii=False), "application/json; charset=utf-8")
+                _record_guide_view(gid)   # 第 39 轮（v1.9.0）：只看 HTML 题解页才记；5 分钟冷却；?format=json 不计
                 return self._send(200, render_guide(gid))
             return self._send(404, page("题解不存在", "你翻遍了学习模式的抽屉，没找到这份题解。",
                                         '<p>没有这个关卡 id：%s。回 <a href="/guide">学习模式目录</a> 看看吧。</p>' % html_mod.escape(gid[:40])))
@@ -906,6 +1092,11 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 return self._send(400, json.dumps({"ok": False, "status": "bad_json", "message": "请求体不是合法 JSON"}, ensure_ascii=False), "application/json; charset=utf-8")
             flag = str(obj.get("flag", "")).strip() if isinstance(obj, dict) else ""
+            cid_in = str(obj.get("challenge_id", "")).strip() if isinstance(obj, dict) else ""
+            if cid_in and cid_in not in CHALLENGES_BY_ID:
+                return self._send(400, json.dumps({"ok": False, "status": "bad_challenge_id",
+                    "message": "没有这个关卡 id：%s（请从 /challenges 或 GUI 下拉里选）" % cid_in[:40]},
+                    ensure_ascii=False), "application/json; charset=utf-8")
             if not flag:
                 return self._send(200, json.dumps({"ok": False, "status": "empty", "message": "flag 不能为空：把页面/题解里拿到的 flag 粘进来。"}, ensure_ascii=False), "application/json; charset=utf-8")
             info = FLAG_INDEX.get(flag)
@@ -918,8 +1109,24 @@ class H(BaseHTTPRequestHandler):
                     "difficulty": info["difficulty"],
                     "message": "🎉 完成！这是「%s」的 flag，已计入学习记录并同步进度。" % info["title"],
                     "progress": _progress_payload()}, ensure_ascii=False), "application/json; charset=utf-8")
+            # 第 39 轮（v1.9.0）：错误提交记错题本 —— 带 challenge_id 记到该关；不带则单列「未归因」
+            if cid_in:
+                _record_wrong(cid_in)
+                extra_msg = "（已记入「%s」错题本：错题 +1）" % CHALLENGES_BY_ID[cid_in][1]
+                rec = {"attributed": True, "challenge_id": cid_in}
+            else:
+                un = _record_unattributed()
+                extra_msg = "（未选关卡，已记入未归因错题：累计 %d 次）" % un
+                rec = {"attributed": False, "unattributed_wrong": un}
             return self._send(200, json.dumps({"ok": False, "status": "wrong",
-                "message": "❌ 不是这个村的 flag：检查空格/大小写，或者还有阶段 2 彩蛋没拿？"}, ensure_ascii=False), "application/json; charset=utf-8")
+                "mistake": rec,
+                "message": "❌ 不是这个村的 flag：检查空格/大小写，或者还有阶段 2 彩蛋没拿？" + extra_msg},
+                ensure_ascii=False), "application/json; charset=utf-8")
+        if p in ("/api/mistakes/reset", "/mistakes/reset"):
+            _reset_mistakes()
+            if p == "/mistakes/reset":
+                return self._send(200, render_mistakes())
+            return self._send(200, json.dumps(_mistakes_payload(), ensure_ascii=False), "application/json; charset=utf-8")
         if p == "/api/progress":
             try:
                 obj = json.loads(raw or "{}")
@@ -936,8 +1143,12 @@ class H(BaseHTTPRequestHandler):
                 PROGRESS_DONE.clear()
                 PROGRESS_DONE.update(set(clean))
                 _save_progress_locked()
+            if not clean:
+                # 第 39 轮（v1.9.0）：清空进度同时清空错题本（与 GUI「清空提交记录」语义一致）
+                _reset_mistakes()
             pl = _progress_payload()
             pl["unknown"] = sorted(set(unknown))
+            pl["mistakes_reset"] = not clean
             return self._send(200, json.dumps(pl, ensure_ascii=False), "application/json; charset=utf-8")
         if p == "/easy/method":
             return self._send(200, page("POST 成功！（从后门进来了）",
@@ -1000,9 +1211,12 @@ def main():
     ap.add_argument("--progress-file", default="lab_progress.json",
                     help="学习进度持久化 JSON（默认 lab_progress.json；重启后自动恢复）")
     ap.add_argument("--next", action="store_true", help="按当前进度文件推荐下一关（入门→简单→进阶）后退出")
+    ap.add_argument("--mistakes-file", default="lab_mistakes.json",
+                    help="错题本持久化 JSON（默认 lab_mistakes.json；重启不丢）")
     a = ap.parse_args()
-    global PROGRESS_FILE
+    global PROGRESS_FILE, MISTAKES_FILE
     PROGRESS_FILE = a.progress_file
+    MISTAKES_FILE = a.mistakes_file
     if a.next:
         _load_progress_file(PROGRESS_FILE)
         nx = _next_payload()
@@ -1046,12 +1260,15 @@ def main():
         print("共 %d 关（flag 统一为大括号格式；旧 14 关为两阶段，含 Boss 彩蛋）" % len(CHALLENGES))
         return
     loaded = _load_progress_file(PROGRESS_FILE)
+    mloaded = _load_mistakes_file(MISTAKES_FILE)
     srv = ThreadingHTTPServer((a.host, a.port), H)
-    print("[+] VulnLab v1.5（CTF 新手村靶场）已启动 http://%s:%d/  （共 %d 关：入门/简单/进阶，旧 14 关两阶段）" % (a.host, a.port, len(CHALLENGES)))
+    print("[+] VulnLab v1.9（CTF 新手村靶场 + 错题本）已启动 http://%s:%d/  （共 %d 关：入门/简单/进阶，旧 14 关两阶段）" % (a.host, a.port, len(CHALLENGES)))
     print("    首页是故事化新手村地图并列出全部关卡与直白提示；机器可读关卡表: /challenges")
     print("    学习模式（分步题解/答案，含剧透警告）: /guide（单关 /guide/<id>，?format=json 可机读）")
     print('    Flag 提交: POST /api/submit {"flag":"..."}；进度同步/查看: /api/progress、/progress；下一关推荐: /api/next（CLI --next）')
     print("    学习进度持久化: %s（已恢复 %d 关；--progress-file 可改）" % (PROGRESS_FILE, loaded))
+    print("    错题本: /mistakes、/api/mistakes（错题×1 + 看题解×1 同权；看题解 5 分钟冷却；持久化 %s 已恢复 %d 关；--mistakes-file 可改）" % (MISTAKES_FILE, mloaded))
+    print('    错误提交归属: POST /api/submit {"flag":"...","challenge_id":"<关卡id>"}（不带 challenge_id 记「未归因」）')
     print("    旧注入靶位仍可用（全部两阶段 Boss 彩蛋）: /vuln/get /vuln/err /vuln/bool /vuln/time /vuln/post /vuln/json /vuln/nosql")
     print("                                              /vuln/xss /vuln/cmd /vuln/path /vuln/ssrf /vuln/ssti /vuln/crlf /vuln/xxe")
     try:
