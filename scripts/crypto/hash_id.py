@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """hash_id.py — 哈希识别（CTFkit · Crypto 首批 5 个原创示范之一）
 
-按「长度 + 字符集 + 前缀」识别常见哈希类型，并可用 --wordlist 现场校验（本地字典比对，不联网）：
+按「长度 + 字符集 + 前缀」识别常见哈希类型，并可用 --wordlist 现场校验（本地字典比对，不联网；
+不传 --wordlist 时默认自动使用内置弱口令字典 scripts/dicts/passwords.txt，--no-builtin 可关闭）：
   MD5 / NTLM / MD4 / SHA1 / SHA224 / SHA256 / SHA384 / SHA512 / SHA3 系列 / BLAKE2s / BLAKE2b / RIPEMD160
   MySQL 4.1+（* 开头 41 位）/ md5crypt($1$) / sha256crypt($5$) / sha512crypt($6$) / bcrypt($2a$/$2b$/$2y$，只识别不校验）
   Base64 形态的 MD5 / SHA1 / SHA256（自动解码成 hex 再识别）
@@ -18,9 +19,13 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import _dicts
 
 FLAG_RE = re.compile(r"(flag|ctf|ctfshow|isctf|jxq|nssctf|hitcon|actf)\{[^}\r\n]{1,200}\}", re.I)
 
@@ -162,7 +167,8 @@ def main():
         epilog="示例: hash_id.py --hash 5f4dcc3b5aa765d61d8327deb882cf99 --wordlist password,admin",
     )
     ap.add_argument("--hash", required=True, help="待识别的哈希串")
-    ap.add_argument("--wordlist", default="", help="本地候选词表（逗号或空格分隔），给出后会逐个算法尝试匹配")
+    ap.add_argument("--wordlist", default="", help="本地候选词表（逗号或空格分隔）；不传时默认自动使用内置弱口令字典")
+    ap.add_argument("--no-builtin", action="store_true", help="禁用内置弱口令字典（只用心传入的 --wordlist，或只识别不校验）")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     a = ap.parse_args()
 
@@ -177,10 +183,17 @@ def main():
     for n in notes:
         lines.append("[注] " + n)
 
-    # 词表校验
+    # 词表校验：自定义 --wordlist 优先；没给时默认自动用内置弱口令字典（--no-builtin 可关闭）
     words = [w for w in re.split(r"[,\s]+", a.wordlist.strip()) if w]
+    dict_source = "custom" if words else "none"
+    if not words and not a.no_builtin and target_hex:
+        words = _dicts.load_passwords()
+        if words:
+            dict_source = "builtin"
+    payload["dict"] = {"source": dict_source, "words": len(words)}
     if words and target_hex:
-        lines.append("[校验] 词表 %d 个词 × 可校验算法 %d 个：" % (len(words), sum(1 for _, al, v in cands if v)))
+        lines.append("[校验] 词表 %d 个词（%s）× 可校验算法 %d 个：" % (
+            len(words), _dicts.source_label(dict_source), sum(1 for _, al, v in cands if v)))
         cracked = []
         for name, algo, can_verify in cands:
             if not can_verify or algo not in VERIFIABLE:
@@ -190,7 +203,7 @@ def main():
                     d = _digest(algo, w.encode("utf-8"))
                 except Exception:
                     continue
-                dhex = d.hex() if not d.startswith(b"*") else d.decode("ascii")
+                dhex = d.decode("ascii") if algo == "mysql5" else d.hex()
                 if dhex.lower() == target_hex.lower():
                     cracked.append({"algo": algo, "name": name, "word": w})
                     lines.append("  ✔ 命中：%s(%r) = %s" % (name, w, a.hash.strip()))
@@ -202,8 +215,12 @@ def main():
         payload["cracked"] = cracked
     elif words and not target_hex:
         lines.append("[校验] 这种格式本工具不做校验（见上方备注）")
-    elif not words:
-        lines.append("[提示] 想现场校验可加 --wordlist password,admin,123456（逗号分隔）")
+    elif a.no_builtin and target_hex:
+        _hint = "已禁用内置字典且没给 --wordlist，跳过现场校验"
+        lines.append("[提示] " + _hint)
+        payload["notes"].append(_hint)
+    else:
+        lines.append("[提示] 想现场校验可加 --wordlist password,admin,123456（逗号分隔）；不传则默认用内置弱口令字典")
 
     emit(a, payload, lines)
     return 0

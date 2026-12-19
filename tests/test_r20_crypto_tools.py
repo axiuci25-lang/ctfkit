@@ -126,7 +126,7 @@ def test_hash_crack():
     # 长度不合法 / 算法与长度不符
     assert run("crypto/hash_crack.py", "--hash", "xyz", "--wordlist", "a")[0] == 2
     assert run("crypto/hash_crack.py", "--hash", h, "--algo", "sha256", "--wordlist", "a")[0] == 2
-    assert run("crypto/hash_crack.py", "--hash", h)[0] == 2
+    assert run("crypto/hash_crack.py", "--hash", h, "--no-builtin")[0] == 2  # v1.9.1：缺词报错需显式禁用内置字典
 
 
 def test_mt19937_predict():

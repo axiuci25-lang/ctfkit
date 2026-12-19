@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.9.0"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.9.1"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
@@ -333,9 +333,9 @@ CRYPTO_TOOLS = [
     },
     {
         "tid": "hash_id", "name": "哈希识别", "entry": "crypto/hash_id.py",
-        "desc": "按长度/字符集/前缀识别哈希类型，可用本地词表现场校验（含 NTLM/MySQL/bcrypt 识别）",
-        "when": "拿到一串哈希（hex 或 Base64 形态），不确定是哪一种；或者想先用小词表碰碰运气。",
-        "need": "哈希串；可选候选词表（逗号分隔，如 password,admin,123456）。",
+        "desc": "按长度/字符集/前缀识别哈希类型，默认自动用内置弱口令字典校验（--wordlist 可给自定义候选）；含 NTLM/MySQL/bcrypt 识别",
+        "when": "拿到一串哈希（hex 或 Base64 形态），不确定是哪一种；或者想先用内置词表碰碰运气。",
+        "need": "哈希串；可选自定义候选词表（逗号分隔，如 password,admin,123456）；不填自动用内置弱口令字典。",
         "got": "可能的哈希类型列表；词表命中时给出「算法(明文)」。",
         "args": [
             _arg("hash", "待识别哈希", "text", required=True),
@@ -931,9 +931,9 @@ EXTRA_TOOLS = [
       _arg("timeout", "单请求超时秒数", "number", advanced=True, default="3"),
       _arg("json", "输出 JSON", "check")], False),
     ("automation", "dir_bust", "目录字典探测", "automation/dir_bust.py",
-     "给 base URL 和候选词/字典文件并发探测路径，状态码命中关注列表（200/301/302/401/403…）记 hit",
-     "找隐藏目录/接口/备份文件：给一串常见词（或字典文件）批量试。",
-     "--url base；--words 逗号分隔 或 --wordlist 字典文件；--status 关注状态码；--workers 并发。",
+     "给 base URL（和可选候选词/字典文件）并发探测路径，状态码命中关注列表（200/301/302/401/403…）记 hit；不传词表时自动用内置目录字典",
+     "找隐藏目录/接口/备份文件：直接跑（默认内置目录字典）或给自定义词批量试。",
+     "--url base；可选 --words 逗号分隔 或 --wordlist 字典文件（不传用内置目录字典）；--status 关注状态码；--workers 并发。",
      "命中列表（word/url/status/length）+ 扫描词数与耗时。",
      [_arg("url", "base URL", "text", required=True, placeholder="http://127.0.0.1:8899"),
       _arg("words", "候选词（逗号或换行分隔）", "textarea", placeholder="admin,robots.txt,vuln"),
@@ -1793,9 +1793,9 @@ R20_TOOLS = [
       _arg("rounds", "轮数（默认 32）", "number", advanced=True, default="32"),
       _arg("json", "输出 JSON", "check")], False),
     ("crypto", "hash_crack", "本地字典哈希爆破", "crypto/hash_crack.py",
-     "本地字典爆破 md5/sha1/sha256/sha512：auto 按哈希长度自动识别算法；候选词来自 --wordlist（逗号分隔）或 --file（每行一个）；返回命中明文与尝试次数",
-     "拿到一串哈希先认算法（hash_id）再拿小字典碰运气：CTF 常见几十~几千词的场景。",
-     "--hash 目标哈希；--wordlist 123456,password,admin 或 --file 字典。",
+     "本地字典爆破 md5/sha1/sha256/sha512：auto 按哈希长度自动识别算法；候选词来自 --wordlist / --file，不传时自动用内置弱口令字典；返回命中明文与尝试次数",
+     "拿到一串哈希先认算法（hash_id）再拿字典碰运气：不传词表会默认用内置 700 条弱口令，也可给自定义字典。",
+     "--hash 目标哈希；可选 --wordlist 123456,password,admin 或 --file 字典（不传用内置弱口令字典）。",
      "algo、found、plaintext、tried/total。",
      [_arg("hash", "目标哈希（hex，忽略大小写）", "text", required=True),
       _arg("algo", "算法（auto 按长度识别）", "select", default="auto", options=[("auto", "auto 自动"), ("md5", "md5"), ("sha1", "sha1"), ("sha256", "sha256"), ("sha512", "sha512")]),

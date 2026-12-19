@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from vuln_common import *   # 复用 http_noredirect（不跟随跳转）/ Resp / 输出
+import _dicts
 """
 目录扫描 —— 先把"这站有哪些路径"摸出来
 ------------------------------------------------------------------
@@ -16,7 +18,7 @@ from vuln_common import *   # 复用 http_noredirect（不跟随跳转）/ Resp 
 """
 import argparse, concurrent.futures, difflib, random, string, threading, time, urllib.parse
 
-# 内置词表：先扫这些，命中率最高也最不吵。想扫全就自己给 --wordlist。
+# 内置词表兜底（v1.9.1 起默认从 scripts/dicts/dirs.txt 读取 600+ 条内置目录字典；字典文件缺失时才用这份小表）
 BUILTIN = [
     # 后台 / 登录
     "admin", "admin/", "administrator", "manage", "manager", "login", "signin",
@@ -93,7 +95,8 @@ def main():
         description="目录扫描：拿词表逐个 GET，按状态码筛出存在的路径（自动过滤软 404）。",
         epilog="例：python 00_recon/dir_scan.py --url http://127.0.0.1:8899 --ext php,txt")
     ap.add_argument("--url", required=True, help="目标 URL（当目录前缀用）。这是唯一必填项")
-    ap.add_argument("--wordlist", help="自定义词表文件，一行一个词；不给就用内置词表")
+    ap.add_argument("--wordlist", help="自定义词表文件，一行一个词；不给就用内置目录字典（scripts/dicts/dirs.txt）")
+    ap.add_argument("--no-builtin", action="store_true", help="禁用内置目录字典（此时必须给 --wordlist）")
     ap.add_argument("--ext", help="给没有扩展名的词补这些扩展名，逗号分隔，如 php,bak,txt")
     ap.add_argument("--status", default=DEFAULT_STATUS,
                     help="哪些状态码算发现，默认 " + DEFAULT_STATUS)
@@ -125,17 +128,24 @@ def main():
             die("词表文件不存在: " + a.wordlist)
         with open(a.wordlist, encoding="utf-8", errors="replace") as f:
             words = f.read().splitlines()
+        dict_source = "custom"
     else:
-        words = BUILTIN
+        if a.no_builtin:
+            die("没给 --wordlist，且指定了 --no-builtin（禁用内置目录字典）")
+        words = _dicts.load_dirs()
+        if not words:
+            words = BUILTIN
+        dict_source = "builtin"
     exts = [e.strip().lstrip(".") for e in (a.ext or "").split(",") if e.strip()]
     paths = build_paths(words, exts)
     if a.max and a.max > 0:
         paths = paths[:a.max]
 
     base_url = norm_base(a.url)
-    info("目标 %s" % base_url)
-    info("词表 %d 条（%s）· 并发 %d · 认 %s" % (
-        len(paths), a.wordlist or "内置", a.threads, ",".join(str(x) for x in sorted(want))))
+    if not a.json:
+        info("目标 %s" % base_url)
+        info("词表 %d 条（%s）· 并发 %d · 认 %s" % (
+            len(paths), _dicts.source_label(dict_source) if dict_source == "builtin" else "自定义词表", a.threads, ",".join(str(x) for x in sorted(want))))
 
     def get(path):
         if a.delay:
@@ -147,10 +157,12 @@ def main():
     rnd = "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(12))
     base = get("__nope_%s__" % rnd)
     if base.status:
-        info("基线（不存在的路径）%d / %dB —— 状态码和它一样、长度也差不多的会被当软 404 丢掉"
-             % (base.status, base.length))
+        if not a.json:
+            info("基线（不存在的路径）%d / %dB —— 状态码和它一样、长度也差不多的会被当软 404 丢掉"
+                 % (base.status, base.length))
     else:
-        warn("基线请求没拿到响应（%s），后面不做软 404 过滤" % (base.text[:80] or "连接失败"))
+        if not a.json:
+            warn("基线请求没拿到响应（%s），后面不做软 404 过滤" % (base.text[:80] or "连接失败"))
 
     found, done = [], [0]
     lock = threading.Lock()
@@ -180,6 +192,8 @@ def main():
         json_out({"url": base_url,
                   "base": {"status": base.status, "len": base.length},
                   "requests": done[0] + 1,
+                  "dict_source": dict_source,
+                  "words": len(words),
                   "found": found})
         return
 

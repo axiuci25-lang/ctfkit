@@ -46,7 +46,7 @@ enum class ThemeMode(val label: String) {
     }
 }
 
-/** 脚本目录：-Dctfkit.scripts=... → ./scripts → $PWD/scripts 中第一个含 manifest.json 的。 */
+/** 脚本目录：-Dctfkit.scripts=... → 安装包 resources/scripts → ./scripts → $PWD/scripts 中第一个含 manifest.json 的。 */
 fun resolveScriptsDir(): File {
     val resDir = System.getProperty("compose.application.resources.dir")
     val cands = listOfNotNull(
@@ -132,7 +132,7 @@ fun App() {
             }
             Scaffold(
                 topBar = {
-                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.9")
+                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.9.1")
                 }
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding)) {

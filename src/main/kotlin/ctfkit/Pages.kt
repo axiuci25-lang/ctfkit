@@ -1323,10 +1323,10 @@ fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text("关于 CTFkit")
                     Spacer(Modifier.height(2.dp))
-                    Text("v1.9 · 作者 axiuci · © 2026 axiuci")
+                    Text("v1.9.1 · 作者 axiuci · © 2026 axiuci")
                     Spacer(Modifier.height(2.dp))
                     Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 321} 个（全部 ready） ｜ 配方：23 个")
-                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：65 套 465 条")
+                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：66 套 471 条")
                     Spacer(Modifier.height(6.dp))
                     Text("LICENSES 汇总（来自 manifest 的来源注明）")
                     if (manifest != null) {

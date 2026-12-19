@@ -4,10 +4,10 @@
 
 **把 321 个 CTF 工具、34 关本地靶场和 34 份新手题解，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.9.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.9.1-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-321-1f6feb?style=flat-square)](#-脚本库13-个方向-321-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-34_levels-8957e5?style=flat-square)](#-本地靶场34-关新手村)
-[![tests](https://img.shields.io/badge/tests-65_suites_465_cases-brightgreen?style=flat-square)](#-质量保证)
+[![tests](https://img.shields.io/badge/tests-66_suites_471_cases-brightgreen?style=flat-square)](#-质量保证)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
 [![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -40,7 +40,7 @@
 | 工具详情（321 个工具，参数表单化） | 学习模式（下一关推荐 + `/guide` 题解） |
 |---|---|
 | ![工具详情](docs/screenshots/tool-detail.png) | ![学习模式](docs/screenshots/learning-mode.png) |
-| **设置 / 关于**：主题三选、校验 65 套 465 条、开源许可汇总 | **本地靶场**：34 关 / 33 颗 flag / 34 份分步题解 / 错题本 |
+| **设置 / 关于**：主题三选、校验 66 套 471 条、开源许可汇总 | **本地靶场**：34 关 / 33 颗 flag / 34 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
 | **Flag 提交卡（v1.9 关卡下拉：错误提交记入错题本）** |
@@ -51,9 +51,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.9.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.9.0/CTFkit-1.9.0.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.9.1.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.9.1/CTFkit-1.9.1.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.9.0.msi`**（约 70 MB，已内置 Java 21 运行时 + 321 个脚本 + 34 关靶场 + 23 个配方，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.9.1.msi`**（约 70 MB，已内置 Java 21 运行时 + 321 个脚本 + 34 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -101,6 +101,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
 
+> **内置字典（v1.9.1）**：`scripts/dicts/passwords.txt`（700 条弱口令）与 `scripts/dicts/dirs.txt`（647 条目录/备份/API 路径）随仓库与安装包一起分发。`hash_id` / `hash_crack` / `dir_scan` / `dir_bust` 不传 `--wordlist/--file/--words` 时自动启用内置字典；自定义词表优先；`--no-builtin` 可关闭。
+
 | 方向 | 数量 | 能做什么（举例） |
 |---|---:|---|
 | 🌐 **Web** | 48 | SQL 注入探测（ORDER BY / UNION / 布尔盲注 / 时间盲注）、JWT 攻击、PHP 反序列化、CORS / GraphQL / Host 头 / 参数污染、信息收集与报告 |
@@ -146,13 +148,13 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ```bash
 python tools/verify.py --tier smoke    # 约 2 秒：全脚本语法编译 + manifest 契约
 python tools/verify.py --tier fast     # 静态集 + 按历史耗时自适应补齐（预算 90 秒）
-python tools/verify.py                 # 默认 full：65 套 465 条 Python 断言 + 可选 Kotlin
+python tools/verify.py                 # 默认 full：66 套 471 条 Python 断言 + 可选 Kotlin
 python tools/verify.py --kotlin        # 额外跑 3 个 Gradle 自测（19 + 41 + 21 条）
 python tools/verify.py --timings       # 查看每步历史耗时表
 python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对应测试
 ```
 
-- **Python 侧 65 套 465 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 34 关、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、校验分层。
+- **Python 侧 66 套 471 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 34 关、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、内置字典（哈希识别/爆破 + 目录探测默认字典/自定义优先/--no-builtin）、校验分层。
 - **Kotlin 侧 3 个 Gradle 自测**：`selfTest` 19 条、`t07Test` 41 条、`t08Test` 21 条。
 - **校验分层**：`smoke`（2 秒）/ `fast`（≤90 秒自适应）/ `full`（默认全量）；fast 是 full 的严格子集，同一步跨档位命令完全一致——防止「fast 绿、full 红」的假阴性。
 - 设计文档见 [`docs/design_test_layering.md`](docs/design_test_layering.md)。
@@ -165,11 +167,12 @@ python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对
 ctfkit/
 ├── src/main/kotlin/ctfkit/     # Compose Multiplatform + Miuix 桌面应用（App / Pages / Data / FlagStore / Runner ...）
 ├── scripts/                    # 321 个原创脚本（13 个方向）+ 本地靶场
+│   ├── dicts/                  # 内置字典：passwords.txt（700 弱口令）+ dirs.txt（647 目录词）
 │   ├── web/lab/vuln_lab.py     # 34 关本地靶场（含 /guide 题解、/api/submit、/api/next、/progress）
 │   ├── manifest.json           # 统一清单：工具 id / 参数 / 来源 / 分组 / 风险
 │   └── web/ reverse/ crypto/ misc/ pwn/ ai_security/ traffic/ forensics/ kernel/ blockchain/ mobile/ cloud/ automation/
 ├── recipes/                    # 23 个「一键做题」JSON 配方
-├── tests/                      # 65 套 Python 测试（465 条）
+├── tests/                      # 66 套 Python 测试（471 条）
 ├── tools/                      # build_manifest.py · verify.py · compile_check.py · 图标生成
 ├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
 ├── build.gradle.kts / settings.gradle.kts / gradle.properties
@@ -183,6 +186,7 @@ ctfkit/
 | 文档 | 内容 |
 |---|---|
 | [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：34 份题解、Flag 提交、进度同步与持久化、下一关推荐、错题本 |
+| [`docs/packaging.md`](docs/packaging.md) | Windows MSI 打包说明：jpackage / WiX、内置资源与运行时脚本定位 |
 | [`docs/manifest.md`](docs/manifest.md) | 321 工具清单结构、逐轮演进记录与校验数字 |
 | [`docs/script_inventory_r32.md`](docs/script_inventory_r32.md) | 全量工具清单与方向缺口分析 |
 | [`docs/design_test_layering.md`](docs/design_test_layering.md) | 校验分层 smoke / fast / full 三档设计（含 --since-git） |

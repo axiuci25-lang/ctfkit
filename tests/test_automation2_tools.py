@@ -134,7 +134,7 @@ def test_auto2_dir_bust():
         j2 = run_json("automation/dir_bust.py", "--url", base, "--wordlist", wl)
         assert j2["scanned"] == 3 and j2["hit_count"] == 2, j2
         assert sorted(h["word"] for h in j2["hits"]) == ["admin", "secret"], j2["hits"]
-        code, out, _ = run("automation/dir_bust.py", "--url", base, "--json")
+        code, out, _ = run("automation/dir_bust.py", "--url", base, "--json", "--no-builtin")
         assert code == 2 and json.loads(out)["ok"] is False
     finally:
         srv.shutdown()

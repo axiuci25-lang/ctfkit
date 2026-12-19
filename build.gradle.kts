@@ -23,11 +23,11 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "ctfkit.MainKt"
-        // 第 40 轮：把 scripts/ 与 recipes/ 打进安装包 resources，安装后无需在源码目录启动。
+        // 第 40 轮（v1.9.1）：把 scripts/ 与 recipes/ 打进安装包 resources，安装后无需在源码目录启动。
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "CTFkit"
-            packageVersion = "1.9.0"
+            packageVersion = "1.9.1"
             description = "CTFkit — 321 个纯 Python 标准库 CTF 工具 + 34 关本地靶场 + 34 份新手题解"
             vendor = "axiuci"
             copyright = "© 2026 axiuci"
