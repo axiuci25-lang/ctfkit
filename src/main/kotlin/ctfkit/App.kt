@@ -1,6 +1,7 @@
 package ctfkit
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import ctfkit.runner.LabManager
 import ctfkit.runner.RunnerServer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -167,6 +170,21 @@ fun App() {
             var tab by remember { mutableStateOf(Tab.Workbench) }
             // 第 45 轮（v1.11.0）：工作台内二级页「新手学院」（不新增侧栏 Tab，保持工作台入口的唯一性）
             var showAcademy by remember { mutableStateOf(false) }
+            // 第 46 轮（v1.12.0）：学院六步打卡进度（academy_progress.json 持久化）+ 底部轻提示
+            val academyProgressFile = remember { AcademyProgress.resolveFile() }
+            var academyDone by remember { mutableStateOf(AcademyProgress.load(academyProgressFile)) }
+            var toastMsg by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(toastMsg) {
+                if (toastMsg != null) {
+                    delay(1900)
+                    toastMsg = null
+                }
+            }
+            val academyStepKeys = academy?.directions
+                ?.filter { it.status == "ready" }
+                ?.flatMap { d -> d.steps.map { "${d.id}:${it.n}" } }
+                ?.toSet() ?: emptySet()
+            val academyDoneCount = academyStepKeys.count { it in academyDone }
             var selectedToolId by remember { mutableStateOf<String?>(null) }
             var toolboxFilter by remember { mutableStateOf<String?>(null) }
             var toolboxSearch by remember { mutableStateOf<String?>(null) }
@@ -183,6 +201,7 @@ fun App() {
                 }
             }
             AppBackground {
+              Box(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxSize()) {
                     AppSidebar(
                         tab = tab,
@@ -196,7 +215,7 @@ fun App() {
                         },
                         runnerUp = runnerUp,
                         labRunning = labState.running,
-                        version = "v1.11.0",
+                        version = "v1.12.0",
                     )
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         AppTopBar(tab = tab, inAcademy = showAcademy, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
@@ -228,6 +247,15 @@ fun App() {
                                         if (labState.running) {
                                             runCatching { uriHandler.openUri("${labState.url.trimEnd('/')}/challenge/$cid") }
                                         }
+                                    },
+                                    doneSteps = academyDone,
+                                    onToggleStep = { key ->
+                                        val wasDone = key in academyDone
+                                        val next = if (wasDone) academyDone - key else academyDone + key
+                                        academyDone = next
+                                        AcademyProgress.save(academyProgressFile, next)
+                                        toastMsg = if (wasDone) "已取消这一步的完成标记"
+                                        else "完成一步！学院进度 ${next.count { it in academyStepKeys }} / ${academyStepKeys.size}"
                                     },
                                 )
                               } else when (Tab.valueOf(currentKey)) {
@@ -268,6 +296,8 @@ fun App() {
                                         },
                                         onOpenDirections = { tab = Tab.Directions },
                                         onOpenAcademy = { showAcademy = true },
+                                        academyDone = academyDoneCount,
+                                        academyTotal = academyStepKeys.size,
                                     )
                                     Tab.Directions -> DirectionsPage(
                                         manifest = manifest,
@@ -321,6 +351,15 @@ fun App() {
                         }
                     }
                 }
+                AnimatedVisibility(
+                    visible = toastMsg != null,
+                    enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+                    exit = fadeOut(tween(160)),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+                ) {
+                    toastMsg?.let { ToastBanner(it) }
+                }
+              }
             }
         }
     }

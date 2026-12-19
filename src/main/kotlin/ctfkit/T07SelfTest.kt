@@ -31,7 +31,7 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.11.0", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.12.0", "${m.appName}/${m.author}/${m.appVersion}")
     check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
     // 第 45 轮（v1.11.0）：新手学院唯一数据源 scripts/academy/academy.json 可加载（6 方向 / 新篇 10 关）
     val ac = AcademyLoader.load(resolveAcademyFile(scripts))
@@ -42,6 +42,19 @@ fun main() {
             ac.arenaOf("reverse").size == 5 && ac.arenaOf("misc").size == 5,
         "dirs=${ac?.directions?.size} arena=${ac?.arena?.size}",
     )
+    // 第 46 轮（v1.12.0）：学院六步打卡持久化（academy_progress.json 读写/坏文件容错）
+    val pf = File.createTempFile("ctfkit-academy-progress-", ".json")
+    runCatching {
+        val sample = setOf("reverse:1", "reverse:2", "misc:5")
+        AcademyProgress.save(pf, sample)
+        val loaded = AcademyProgress.load(pf)
+        val badFile = File.createTempFile("ctfkit-academy-progress-bad-", ".json")
+        badFile.writeText("{not-json")
+        val badLoaded = AcademyProgress.load(badFile)
+        badFile.delete()
+        val missingLoaded = AcademyProgress.load(File(pf.parentFile, "no-such-academy-progress.json"))
+        check("academy-progress-roundtrip", loaded == sample && badLoaded.isEmpty() && missingLoaded.isEmpty(), "$loaded / $badLoaded / $missingLoaded")
+    }.also { pf.delete() }
     // 方向落地会让 ready/planned 变动（T10 后 82/15），这里只钉住不变量，不写死数字：
     check(
         "manifest-ready-planned-partition",

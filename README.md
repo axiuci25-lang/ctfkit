@@ -4,7 +4,7 @@
 
 **把 331 个 CTF 工具、44 关本地靶场、44 份新手题解和多方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.11.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.12.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-44_levels-8957e5?style=flat-square)](#-本地靶场44-关新手村)
 [![tests](https://img.shields.io/badge/tests-68_suites_486_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -55,9 +55,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.11.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.11.0/CTFkit-1.11.0.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.12.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.12.0/CTFkit-1.12.0.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.11.0.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 44 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.12.0.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 44 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -104,6 +104,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ## 🧰 脚本库：13 个方向 331 个原创脚本
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
+
+> **v1.12.0 次版本（学院六步打卡进度 + 骨架屏 shimmer + 底部轻提示 Toast）**：新手学院六步卡新增「标记完成 / ✓ 已完成」打卡按钮（每方向头部显示已完成 X / 6，工作台学院卡显示总进度 N / 24 步），进度持久化到 `academy_progress.json`（`-Dctfkit.academyProgress` 可覆盖，坏文件/缺失自动容错）；新增 `ShimmerBox` 骨架屏（工具清单未就绪时占位）与 `ToastBanner` 底部轻提示（打卡反馈 1.9s 自动淡出，导航切换/页面切换动效保持克制）；无新增工具（331），测试口径 69 步 / 68 套 486 条不变，Kotlin 自测 19/43/21（T07 增 `academy-progress-roundtrip`）；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.12.0)。
 
 > **v1.11.0 次版本（靶场新篇试点 + App 新手学院 + 动效增强）**：本地靶场新增 **Reverse 5 关 + Misc 5 关**（异或门禁 / pyc 字节码 / RC4 密码本 / 迷宫路径 / Base64 套娃；PNG 尾附 / 零宽字符 / Brainfuck / 音频摩斯 / ZIP 注释），纯 Python 生成附件、下载解题、提交校验，共 **44 关 / 43 颗 flag / 44 份题解**；App 内新增「新手学院」页（`scripts/academy/academy.json` 唯一源头，二级菜单 总览/Web/Reverse/Misc/Crypto/Pwn，就绪方向 6 步 + 工具直链 + 配套练习，Crypto/Pwn 标规划中），工作台入口卡同步替换旧 Web 六步；动效增强（按钮按压回弹、工具详情切换淡入上滑、导航指示点弹入、学院方向切换）；无新增工具（331），测试 **68 套 486 条**；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.11.0)。
 

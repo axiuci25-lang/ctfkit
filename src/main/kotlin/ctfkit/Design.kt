@@ -486,3 +486,42 @@ fun HoverBox(
     val clickMod = if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick) else Modifier
     Box(modifier.clip(shape).background(bg).then(clickMod), content = content)
 }
+
+/** 第 46 轮（v1.12.0）动效：骨架屏 shimmer（manifest 未就绪时占位，线性高光 1.3s 循环）。 */
+@Composable
+fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
+    val p = LocalPalette.current
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val x by transition.animateFloat(
+        initialValue = -380f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "shimmerX",
+    )
+    val base = if (p.dark) p.surfaceHigh else p.surfaceHigh.copy(alpha = 0.9f)
+    val brush = Brush.linearGradient(
+        colors = listOf(base.copy(alpha = 0.45f), p.surfaceHover.copy(alpha = 0.95f), base.copy(alpha = 0.45f)),
+        start = Offset(x, 0f),
+        end = Offset(x + 240f, 0f),
+    )
+    Box(modifier.clip(shape).background(brush))
+}
+
+/** 第 46 轮（v1.12.0）动效：底部轻提示（学院打卡等操作反馈，1.9s 自动淡出）。 */
+@Composable
+fun ToastBanner(message: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(p.surfaceHigh)
+            .border(1.dp, p.accent.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.accent))
+        Spacer(Modifier.width(8.dp))
+        BasicText(message, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp))
+    }
+}

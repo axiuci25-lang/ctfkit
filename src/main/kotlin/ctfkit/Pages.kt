@@ -229,6 +229,8 @@ fun WorkbenchPage(
     onOpenTool: (String) -> Unit,
     onOpenDirections: () -> Unit,
     onOpenAcademy: () -> Unit,
+    academyDone: Int = 0,
+    academyTotal: Int = 24,
 ) {
     val p = LocalPalette.current
     var clearNote by remember { mutableStateOf("") }
@@ -723,7 +725,7 @@ fun WorkbenchPage(
                 Pill("Crypto · 规划中", p.placeholder)
                 Pill("Pwn · 规划中", p.placeholder)
                 Spacer(Modifier.weight(1f))
-                BasicText("总览页含新手误区", style = TextStyle(color = p.placeholder, fontSize = 10.sp))
+                BasicText("已完成 $academyDone / $academyTotal 步", style = TextStyle(color = p.placeholder, fontSize = 10.sp))
             }
         }
     }
@@ -1153,9 +1155,25 @@ fun ToolboxPage(
 ) {
     val p = LocalPalette.current
     if (manifest == null) {
+        // 第 46 轮（v1.12.0）：manifest 未就绪时显示骨架屏 shimmer，而不是一行硬邦邦的错误字
         PageScroll {
             PageTitle("工具")
-            BasicText("manifest 未加载。", style = TextStyle(color = p.subText, fontSize = 13.sp))
+            Spacer(Modifier.height(12.dp))
+            TechCard(Modifier.fillMaxWidth()) {
+                BasicText("正在读取工具清单…", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                Spacer(Modifier.height(16.dp))
+                repeat(5) { i ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ShimmerBox(Modifier.size(34.dp), RoundedCornerShape(9.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            ShimmerBox(Modifier.fillMaxWidth(if (i % 2 == 0) 0.40f else 0.55f).height(13.dp))
+                            Spacer(Modifier.height(7.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(if (i % 2 == 0) 0.72f else 0.60f).height(10.dp))
+                        }
+                    }
+                }
+            }
         }
         return
     }
@@ -2204,7 +2222,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.11.0 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.12.0 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }

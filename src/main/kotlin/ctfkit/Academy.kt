@@ -117,6 +117,27 @@ object AcademyLoader {
 
 fun resolveAcademyFile(scriptsDir: File): File = File(scriptsDir, "academy/academy.json")
 
+/** 第 46 轮（v1.12.0）：新手学院六步打卡持久化（academy_progress.json，-Dctfkit.academyProgress 可覆盖）。 */
+object AcademyProgress {
+    fun resolveFile(): File =
+        System.getProperty("ctfkit.academyProgress")?.let { File(it) } ?: File("academy_progress.json")
+
+    fun load(file: File): Set<String> = runCatching {
+        if (!file.isFile) return emptySet()
+        val root = parseJson(file.readText(Charsets.UTF_8)).obj() ?: return emptySet()
+        root["done"].arr()?.mapNotNull { it.str() }?.filter { it.contains(":") }?.toSet() ?: emptySet()
+    }.getOrDefault(emptySet())
+
+    fun save(file: File, done: Set<String>) {
+        runCatching {
+            val arr = done.sorted().joinToString(",", "[", "]") { k ->
+                "\"" + k.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+            }
+            file.writeText("{\n  \"done\": $arr\n}\n", Charsets.UTF_8)
+        }
+    }
+}
+
 @Composable
 fun AcademyPage(
     academy: AcademyData?,
@@ -125,6 +146,8 @@ fun AcademyPage(
     onBack: () -> Unit,
     onOpenTool: (String) -> Unit,
     onOpenChallenge: (String) -> Unit,
+    doneSteps: Set<String> = emptySet(),
+    onToggleStep: (String) -> Unit = {},
 ) {
     val p = LocalPalette.current
     var selectedId by remember { mutableStateOf("overview") }
@@ -214,7 +237,11 @@ fun AcademyPage(
                             BasicText(dir.tagline, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
                         }
                         Spacer(Modifier.width(12.dp))
-                        Pill("6 STEPS", p.accent)
+                        val dirDone = dir.steps.count { "${dir.id}:${it.n}" in doneSteps }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Pill("已完成 $dirDone / ${dir.steps.size}", if (dirDone == dir.steps.size) p.accent2 else p.accent)
+                            Pill("6 STEPS", p.accent)
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -225,11 +252,14 @@ fun AcademyPage(
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         pair.forEachIndexed { i, step ->
                                             AnimatedEntrance(rowIdx * 2 + i, Modifier.weight(1f)) {
+                                                val stepKey = "${dir.id}:${step.n}"
                                                 AcademyStepCard(
                                                     step = step,
                                                     directionId = dir.id,
                                                     manifest = manifest,
                                                     onOpenTool = onOpenTool,
+                                                    done = stepKey in doneSteps,
+                                                    onToggleDone = { onToggleStep(stepKey) },
                                                 )
                                             }
                                         }
@@ -311,21 +341,23 @@ private fun AcademyStepCard(
     directionId: String,
     manifest: ManifestData?,
     onOpenTool: (String) -> Unit,
+    done: Boolean = false,
+    onToggleDone: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     TechCard(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 206.dp),
         padding = PaddingValues(16.dp),
-        borderAccent = false,
+        borderAccent = done,
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(p.accent.copy(alpha = 0.15f)),
+                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (done) p.accent2.copy(alpha = 0.18f) else p.accent.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
-                    "${step.n}",
-                    style = TextStyle(color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    if (done) "✓" else "${step.n}",
+                    style = TextStyle(color = if (done) p.accent2 else p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -357,8 +389,34 @@ private fun AcademyStepCard(
                 val nm = manifest?.toolById(tid)?.name ?: tid
                 AcademyToolChip(label = nm, onClick = { onOpenTool(tid) })
             }
+        }
+        Spacer(Modifier.height(8.dp))
+        // 第 46 轮（v1.12.0）：六步打卡按钮单独占一行（避免和两个工具 chip 挤在一起被截断），写入 academy_progress.json
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                if (done) "这一步已打卡" else "学完可以打卡",
+                style = TextStyle(color = p.placeholder, fontSize = 10.sp),
+            )
             Spacer(Modifier.weight(1f))
-            BasicText("→", style = TextStyle(color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+            val chipShape = RoundedCornerShape(7.dp)
+            Box(
+                modifier = Modifier
+                    .clip(chipShape)
+                    .background(if (done) p.accent2.copy(alpha = 0.16f) else Color.Transparent)
+                    .border(1.dp, if (done) p.accent2.copy(alpha = 0.55f) else p.cardBorder, chipShape)
+                    .clickable(onClick = onToggleDone)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                BasicText(
+                    if (done) "✓ 已完成" else "标记完成",
+                    style = TextStyle(
+                        color = if (done) p.accent2 else p.subText,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (done) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
