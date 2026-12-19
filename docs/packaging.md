@@ -72,3 +72,9 @@ gradle packageMsi
 - 次版本内容：靶场新篇试点 10 关（Reverse 5 + Misc 5，纯 Python 附件/判题，34→44 关 / 43 颗 flag / 44 份题解）+ App 内「新手学院」页（唯一数据源 `scripts/academy/academy.json`，二级菜单 总览/Web/Reverse/Misc/Crypto/Pwn，就绪方向六步 + 工具直链 + 配套练习 5 关；Crypto/Pwn 规划中）+ 动效增强（按钮按压回弹 / 工具详情切换 / 导航指示点弹入 / 学院方向切换）；无新增工具（331 工具 / 13 方向 / 23 配方 / automation 50）；测试 **69 步 / 68 套 486 条**（Kotlin 自测 19/42/21）。
 - 同步 `packaging/resources/scripts/` 新增 `academy/academy.json` + `web/lab/_arena.py`，更新 `web/lab/vuln_lab.py`、`_lab_guides.py` 与 manifest；`make_msi_wxs.py` 版本 1.10.2→1.11.0（Product Id uuid5 `ctfkit:product:1.11.0`、ARPCOMMENTS 331 tools, 44-level lab, 44 guides）；安装包文件数 633→635。
 - v1.11.0 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.11.0`，`msiextract` 635 文件，解出 manifest v1.11.0 / 331 工具；`CTFkit-1.11.0.msi` 70,658,560 字节，SHA-256 `ec4e36242ec008bfecaf685c11246283471f29789c3208e14289d927a8e50e06`；Release 名称「CTFkit v1.11.0（次版本：靶场新篇 Reverse/Misc 10 关 + App 新手学院 + 动效增强）」并注明次版本（minor）；release id 488843816，asset id 904749039，下载 range 206。
+
+## v1.12.0 说明（次版本 minor）
+
+- 次版本内容：新手学院六步打卡进度（`academy_progress.json` 持久化、节点完成按钮/方向已完成 X/6/工作台学院卡 N/24、缺文件/坏 JSON 容错）+ `ShimmerBox` 骨架屏（工具清单未就绪时 5 行占位）+ `ToastBanner` 底部轻提示（打卡反馈 1.9s 自动淡出）；无新增工具（331 工具 / 13 方向 / 23 配方 / automation 50）；Python 测试口径保持 **69 步 / 68 套 486 条**，Kotlin 自测 **19/43/21**（T07 增 `academy-progress-roundtrip`）。
+- 同步 `packaging/resources/scripts/manifest.json`（版本 1.12.0）；`make_msi_wxs.py` 版本 1.11.0→1.12.0（Product Id uuid5 `ctfkit:product:1.12.0`）；安装包文件数保持 635。
+- v1.12.0 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.12.0`，`msiextract` 635 文件，解出 manifest v1.12.0 / 331 工具；`CTFkit-1.12.0.msi` 70,677,504 字节，SHA-256 `b592231f1ec4324e6911188138f50d138b5f04592a4035fe26ef2b3984c6711d`；Release 名称「CTFkit v1.12.0（次版本：学院六步打卡进度 + 骨架屏 shimmer + 底部轻提示 Toast）」并注明次版本（minor）；release id 488852380，asset id 904793673，下载 range 206。
