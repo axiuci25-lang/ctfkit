@@ -138,3 +138,4 @@
   - 根因：`make_msi_wxs.py` 生成的快捷方式 `-cp "[INSTALLFOLDER]app\*"` 只扫描 `app\` 目录，而 Compose 依赖 jar 位于 `app\lib\*`，桌面快捷方式用 `javaw.exe` 启动时静默失败（控制台 `java.exe` 可见 `NoClassDefFoundError: kotlin/jvm/functions/Function3`）。
   - 修复：`make_msi_wxs.py` classpath 改 `[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；版本 1.13.2→1.13.3（`build.gradle.kts` / `tools/build_manifest.py` / manifest / packaging manifest / `Data.kt` fallback / `App.kt` 侧栏 / `Pages.kt` 关于 / `T07SelfTest` / 版本断言测试 / `test_r47_ui_polish`）；README 补 v1.13.3 说明与下载链接；测试口径不变 72 步 / 71 套 499 条。
   - 已在用户本机实测：修正后的快捷方式启动出 `CTFkit` 窗口（`javaw` 进程响应正常）；VM 重新编译 jar 19/43/21 通过并重打 `CTFkit-1.13.3.msi`。
+- 第 50 轮追加（同 v1.13.3，不迭代版本号）：安装包补上自定义安装目录能力——WiX 3.14 + WixUI_InstallDir 向导（含 InstallDirDlg/BrowseDlg，共 24 个 Dialog），Finish 页可选启动应用；同 Release 资产已替换为 70,155,250 字节 / SHA-256 `d1c34afd…`，验证 635 文件、Shortcut 参数含 `app\ctfkit.jar;app\lib\*`、WIXUI_INSTALLDIR=INSTALLFOLDER、ProductVersion=1.13.3。
