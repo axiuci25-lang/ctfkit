@@ -2,22 +2,22 @@
 
 # 🛠️ CTFkit
 
-**把 331 个 CTF 工具、44 关本地靶场、44 份新手题解和多方向「新手学院」，装进一个 Windows 桌面应用。**
+**把 331 个 CTF 工具、54 关本地靶场、54 份新手题解和六方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.12.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.13.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
-[![lab](https://img.shields.io/badge/local_lab-44_levels-8957e5?style=flat-square)](#-本地靶场44-关新手村)
-[![tests](https://img.shields.io/badge/tests-68_suites_486_cases-brightgreen?style=flat-square)](#-质量保证)
+[![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
+[![tests](https://img.shields.io/badge/tests-69_suites_490_cases-brightgreen?style=flat-square)](#-质量保证)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
 [![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
-[功能速览](#-30-秒看懂它是什么) · [快速开始](#-30-秒上手) · [脚本库](#-脚本库13-个方向-331-个原创脚本) · [本地靶场](#-本地靶场44-关新手村) · [文档](#-文档导航)
+[功能速览](#-30-秒看懂它是什么) · [快速开始](#-30-秒上手) · [脚本库](#-脚本库13-个方向-331-个原创脚本) · [本地靶场](#-本地靶场54-关新手村) · [文档](#-文档导航)
 
 </div>
 
 ![工作台](docs/screenshots/workbench.png)
 
-> 工作台：13 个方向一屏总览，331 个工具全部 ready，44 关靶场一键起停，新手学院入口常驻。
+> 工作台：13 个方向一屏总览，331 个工具全部 ready，54 关靶场一键起停，新手学院入口常驻。
 
 ---
 
@@ -28,10 +28,10 @@
 | 你遇到的麻烦 | CTFkit 怎么解决 |
 |---|---|
 | 工具散落在各种网站/脚本/容器里，找不到、装不上 | **331 个纯 Python 标准库脚本**，零依赖，打开就能用，覆盖 Web / Reverse / Crypto / Misc / Pwn / AI Security / 流量 / 取证 / 内核 / 区块链 / 移动 / 云 / 自动化 13 个方向 |
-| 刚接触 CTF，不知道从哪学起 | 内置 **44 关本地靶场「CTF 新手村」**（含 Reverse / Misc 新篇 10 关），每关有剧情 + 直白提示 + **分步题解**，还能提交 flag、记进度、推荐下一关；App 内「新手学院」按方向给六步入门 + 工具直链 |
+| 刚接触 CTF，不知道从哪学起 | 内置 **54 关本地靶场「CTF 新手村」**（含 Reverse / Misc / Crypto / Pwn 新篇 20 关），每关有剧情 + 直白提示 + **分步题解**，还能提交 flag、记进度、推荐下一关；App 内「新手学院」6 方向全部就绪，每方向六步入门 + 工具直链 + 配套新题 |
 | 命令行工具参数记不住、Windows 上不好用 | **Kotlin + Compose Multiplatform + Miuix 原生桌面 GUI**：填表就能跑脚本、文件拖进窗口、收藏常用工具、最近任务一键重跑 |
 
-> **一句话：打开 CTFkit → 选方向 → 填参数 → 运行；想练手就起靶场照着题解过 44 关，或进「新手学院」选方向入门。**
+> **一句话：打开 CTFkit → 选方向 → 填参数 → 运行；想练手就起靶场照着题解过 54 关，或进「新手学院」选方向入门。**
 
 ---
 
@@ -40,12 +40,16 @@
 | 工具详情（331 个工具，参数表单化） | 学习模式（下一关推荐 + `/guide` 题解） |
 |---|---|
 | ![工具详情](docs/screenshots/tool-detail.png) | ![学习模式](docs/screenshots/learning-mode.png) |
-| **设置 / 关于**：主题三选、校验 68 套 486 条、开源许可汇总 | **本地靶场**：44 关 / 43 颗 flag / 44 份分步题解 / 错题本 |
+| **设置 / 关于**：主题三选、校验 69 套 490 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **新手学院（v1.12.0）**：二级菜单 6 方向 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 X / 6 + 进度 1 / 24 |
+| **新手学院（v1.13.0）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 X / 6 + 进度 2 / 36 |
 |---|---|
 | ![新手学院](docs/screenshots/academy.png) | ![学院打卡](docs/screenshots/academy-progress.png) |
+
+| **学院 · Crypto 六步入门（v1.13.0 新增）** | **学院 · Pwn 配套练习 5 关（ret2win / Canary / fmt / ROP / ret2libc）** |
+|---|---|
+| ![学院 Crypto](docs/screenshots/academy-crypto.png) | ![学院 Pwn 练习](docs/screenshots/academy-pwn-arena.png) |
 
 | **Flag 提交卡（v1.9 关卡下拉：错误提交记入错题本）** | **方向页与浅色主题** |
 |---|---|
@@ -55,9 +59,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.12.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.12.0/CTFkit-1.12.0.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.0/CTFkit-1.13.0.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.12.0.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 44 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.0.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -76,11 +80,11 @@ python scripts/web/01_sqli/orderby_probe.py --url "http://127.0.0.1:8899/vuln/ge
 # 全部脚本都在 scripts/manifest.json 里，统一支持 --json
 ```
 
-### 2）启动本地靶场（44 关）
+### 2）启动本地靶场（54 关）
 
 ```bash
 python scripts/web/lab/vuln_lab.py            # http://127.0.0.1:8899
-python scripts/web/lab/vuln_lab.py --list     # 列出 44 关剧情与提示
+python scripts/web/lab/vuln_lab.py --list     # 列出 54 关剧情与提示
 python scripts/web/lab/vuln_lab.py --guide    # 离线打印分步题解
 python scripts/web/lab/vuln_lab.py --next     # 按进度推荐下一关
 ```
@@ -104,6 +108,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ## 🧰 脚本库：13 个方向 331 个原创脚本
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
+
+> **v1.13.0 次版本（Crypto/Pwn 新篇 10 关 + 六方向新手学院全部就绪）**：靶场新增 **Crypto 5 关**（凯撒位移 / 4 字节循环 XOR 已知明文 / e=3 低指数 RSA / MD5 弱口令字典 / RSA 共享素数 gcd）+ **Pwn 5 关**（纯 Python 模拟判题：ret2win 偏移 40 / Canary 前缀 oracle 逐字节爆破 / 格式化串第 7 槽 / ROP 链 pop rdi→binsh→system / ret2libc puts 泄漏算基址，覆盖栈溢出/Canary/格式化串/ROP/ret2libc）；新篇凑齐 Reverse/Misc/Crypto/Pwn 各 5 = 20 关，总口径 **54 关 / 53 颗唯一 flag / 54 份题解**；新手学院 Crypto/Pwn 转 ready 并补 6 步 + 工具直链 + 配套题，六方向全部就绪（36 步打卡总进度）；无新增工具（331），Python 测试 **70 步 / 69 套 490 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.0)。
 
 > **v1.12.0 次版本（学院六步打卡进度 + 骨架屏 shimmer + 底部轻提示 Toast）**：新手学院六步卡新增「标记完成 / ✓ 已完成」打卡按钮（每方向头部显示已完成 X / 6，工作台学院卡显示总进度 N / 24 步），进度持久化到 `academy_progress.json`（`-Dctfkit.academyProgress` 可覆盖，坏文件/缺失自动容错）；新增 `ShimmerBox` 骨架屏（工具清单未就绪时占位）与 `ToastBanner` 底部轻提示（打卡反馈 1.9s 自动淡出，导航切换/页面切换动效保持克制）；无新增工具（331），测试口径 69 步 / 68 套 486 条不变，Kotlin 自测 19/43/21（T07 增 `academy-progress-roundtrip`）；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.12.0)。
 
@@ -148,12 +154,12 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 ---
 
-## 🏫 本地靶场：44 关新手村
+## 🏫 本地靶场：54 关新手村
 
-- **44 个关卡**分 7 类：SQL 注入 6 / 注入与绕过 8 / 信息泄露 7 / 编码与弱口令 6 / 逻辑与权限 7，以及 v1.11.0 新篇 **Reverse 5 / Misc 5**（`/challenge/<id>`，纯 Python 生成附件、下载解题、提交 flag）；难度分 入门 / 简单 / 进阶。
-- 每关都有 **有趣剧情 + 直白提示**，首页是故事化新手村地图；旧 14 个 `/vuln/*` 经典注入靶位全部保留并升级为 **两阶段 Boss 彩蛋**（共 43 颗 flag，其中新篇 10 颗）。
-- **学习模式**：`/guide` 提供 44 份分步题解（知识点 → 步骤 → 命令 → 答案 → 常见坑），目录页不泄露答案；`/guide/<id>?format=json` 机读；`--guide` 离线打印。
-- **新手学院（App 内页）**：唯一数据源 `scripts/academy/academy.json`，二级菜单 `总览 / Web / Reverse / Misc / Crypto / Pwn`；就绪方向各 6 步入门（正文 + 常见坑 + 工具直链跳转工具库 + 配套靶场新题），Crypto / Pwn 暂标「规划中」；打开安装包或源码运行均可离线使用。
+- **54 个关卡**分 9 类：SQL 注入 6 / 注入与绕过 8 / 信息泄露 7 / 编码与弱口令 6 / 逻辑与权限 7，以及新篇 **Reverse 5 / Misc 5 / Crypto 5 / Pwn 5**（`/challenge/<id>`，纯 Python 附件与判题；Pwn 用纯 Python 模拟栈帧、Canary、格式化串、ROP 与 ret2libc）；难度分 入门 / 简单 / 进阶。
+- 每关都有 **有趣剧情 + 直白提示**，首页是故事化新手村地图；旧 14 个 `/vuln/*` 经典注入靶位全部保留并升级为 **两阶段 Boss 彩蛋**（共 53 颗 flag，其中新篇 20 颗）。
+- **学习模式**：`/guide` 提供 54 份分步题解（知识点 → 步骤 → 命令 → 答案 → 常见坑），目录页不泄露答案；`/guide/<id>?format=json` 机读；`--guide` 离线打印。
+- **新手学院（App 内页）**：唯一数据源 `scripts/academy/academy.json`，二级菜单 `总览 / Web / Reverse / Misc / Crypto / Pwn`；6 个方向全部就绪、各 6 步入门（正文 + 常见坑 + 工具直链跳转工具库 + 配套靶场新题，Crypto/Pwn 于 v1.13.0 转正）；打开安装包或源码运行均可离线使用。
 - **进度系统**：`POST /api/submit` 提交 flag 自动计入进度；`--progress-file` 原子落盘，重启不丢；`/progress` 进度板；`GET /api/next` 按难度自动推荐下一关（跳过已完成）+ 前 3 候选。
 - **错题本**（v1.9）：`/mistakes` 页面 + `/api/mistakes` JSON + `/progress` 下方「卡关排行 Top 5」；错误提交（带 `challenge_id` 记该关，不带记「未归因」）与打开题解页（同关 5 分钟冷却，`?format=json` 不计）**同权计分 `score = wrong + guide_views`**；`--mistakes-file` 原子持久化；清空进度同步清空错题本，另支持 `POST /api/mistakes/reset` 只清错题本。
 - 靶场不涉及任何真实系统，只在本机 `127.0.0.1:8899` 运行，专为教学与练习设计。
@@ -165,13 +171,13 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ```bash
 python tools/verify.py --tier smoke    # 约 2 秒：全脚本语法编译 + manifest 契约
 python tools/verify.py --tier fast     # 静态集 + 按历史耗时自适应补齐（预算 90 秒）
-python tools/verify.py                 # 默认 full：68 套 486 条 Python 断言 + 可选 Kotlin
+python tools/verify.py                 # 默认 full：69 套 490 条 Python 断言 + 可选 Kotlin
 python tools/verify.py --kotlin        # 额外跑 3 个 Gradle 自测（19 + 41 + 21 条）
 python tools/verify.py --timings       # 查看每步历史耗时表
 python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对应测试
 ```
 
-- **Python 侧 68 套 486 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 44 关（含新篇 10 关只用附件端到端解题）、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、内置字典（哈希识别/爆破 + 目录探测默认字典/自定义优先/--no-builtin）、校验分层、新手学院数据源契约。
+- **Python 侧 69 套 490 条**测试（纯标准库）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 54 关（含新篇 20 关只用附件端到端解题，覆盖 Crypto 数学攻击与 Pwn 模拟判题）、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、内置字典（哈希识别/爆破 + 目录探测默认字典/自定义优先/--no-builtin）、校验分层、新手学院数据源契约。
 - **Kotlin 侧 3 个 Gradle 自测**：`selfTest` 19 条、`t07Test` 41 条、`t08Test` 21 条。
 - **校验分层**：`smoke`（2 秒）/ `fast`（≤90 秒自适应）/ `full`（默认全量）；fast 是 full 的严格子集，同一步跨档位命令完全一致——防止「fast 绿、full 红」的假阴性。
 - 设计文档见 [`docs/design_test_layering.md`](docs/design_test_layering.md)。
@@ -186,12 +192,12 @@ ctfkit/
 ├── scripts/                    # 331 个原创脚本（13 个方向）+ 本地靶场
 │   ├── dicts/                  # 内置字典：passwords.txt（700 弱口令）+ dirs.txt（647 目录词）
 │   ├── academy/academy.json    # 新手学院唯一数据源（6 方向 × 六步 + 配套新题）
-│   ├── web/lab/vuln_lab.py     # 44 关本地靶场（含 /challenge/<id>、/lab/file、/guide 题解、/api/submit、/api/next、/progress）
-│   ├── web/lab/_arena.py       # 新篇 Reverse 5 + Misc 5 的附件生成与挑战页面（内部模块）
+│   ├── web/lab/vuln_lab.py     # 54 关本地靶场（含 /challenge/<id>、/lab/file、/guide 题解、/api/submit、/api/next、/progress）
+│   ├── web/lab/_arena.py       # 新篇 Reverse/Misc/Crypto/Pwn 各 5 关的附件生成与挑战页面（内部模块）
 │   ├── manifest.json           # 统一清单：工具 id / 参数 / 来源 / 分组 / 风险
 │   └── web/ reverse/ crypto/ misc/ pwn/ ai_security/ traffic/ forensics/ kernel/ blockchain/ mobile/ cloud/ automation/
 ├── recipes/                    # 23 个「一键做题」JSON 配方
-├── tests/                      # 68 套 Python 测试（486 条）
+├── tests/                      # 69 套 Python 测试（490 条）
 ├── tools/                      # build_manifest.py · verify.py · compile_check.py · 图标生成
 ├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
 ├── build.gradle.kts / settings.gradle.kts / gradle.properties
@@ -204,7 +210,7 @@ ctfkit/
 
 | 文档 | 内容 |
 |---|---|
-| [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：44 份题解、Flag 提交、进度同步与持久化、下一关推荐、错题本 |
+| [`docs/study_mode.md`](docs/study_mode.md) | 靶场学习模式：54 份题解、Flag 提交、进度同步与持久化、下一关推荐、错题本 |
 | [`docs/packaging.md`](docs/packaging.md) | Windows MSI 打包说明：jpackage / WiX、内置资源与运行时脚本定位 |
 | [`docs/manifest.md`](docs/manifest.md) | 331 工具清单结构、逐轮演进记录与校验数字 |
 | [`docs/script_inventory_r32.md`](docs/script_inventory_r32.md) | 全量工具清单与方向缺口分析 |

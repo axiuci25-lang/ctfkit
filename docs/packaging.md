@@ -78,3 +78,10 @@ gradle packageMsi
 - 次版本内容：新手学院六步打卡进度（`academy_progress.json` 持久化、节点完成按钮/方向已完成 X/6/工作台学院卡 N/24、缺文件/坏 JSON 容错）+ `ShimmerBox` 骨架屏（工具清单未就绪时 5 行占位）+ `ToastBanner` 底部轻提示（打卡反馈 1.9s 自动淡出）；无新增工具（331 工具 / 13 方向 / 23 配方 / automation 50）；Python 测试口径保持 **69 步 / 68 套 486 条**，Kotlin 自测 **19/43/21**（T07 增 `academy-progress-roundtrip`）。
 - 同步 `packaging/resources/scripts/manifest.json`（版本 1.12.0）；`make_msi_wxs.py` 版本 1.11.0→1.12.0（Product Id uuid5 `ctfkit:product:1.12.0`）；安装包文件数保持 635。
 - v1.12.0 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.12.0`，`msiextract` 635 文件，解出 manifest v1.12.0 / 331 工具；`CTFkit-1.12.0.msi` 70,677,504 字节，SHA-256 `b592231f1ec4324e6911188138f50d138b5f04592a4035fe26ef2b3984c6711d`；Release 名称「CTFkit v1.12.0（次版本：学院六步打卡进度 + 骨架屏 shimmer + 底部轻提示 Toast）」并注明次版本（minor）；release id 488852380，asset id 904793673，下载 range 206。
+
+
+## v1.13.0 说明（次版本 minor）
+
+- 次版本内容：靶场新篇再补 **Crypto 5 关 + Pwn 5 关**（纯 Python 附件/判题；Pwn 覆盖栈溢出 ret2win / Canary 前缀 oracle / 格式化串偏移 / ROP 链 / ret2libc 泄漏），新篇凑齐 Reverse/Misc/Crypto/Pwn 各 5 = 20 关，总口径 **54 关 / 53 颗唯一 flag / 54 份题解**（Web 34 + 四新篇各 5；难度 入门 22 / 简单 20 / 进阶 12）；App 内「新手学院」Crypto/Pwn 由规划中转 ready 并各补 6 步 + 工具直链 + 配套新题，六方向全部就绪（36 步打卡总进度）；无新增工具（331 工具 / 13 方向 / 23 配方 / automation 50）；Python 测试 **70 步 / 69 套 490 条**（新增 `test_r46_arena_crypto_pwn.py` 4 条），Kotlin 自测 **19/43/21**（T07 `academy-source-6dirs-20arena` 更新）。
+- 同步 `packaging/resources/scripts/` 更新 `web/lab/_arena.py`（20 关）、`vuln_lab.py`（54 关 + Crypto/Pwn 故事）、`_lab_guides.py`（54 题解 / 53 flag）、`academy/academy.json`（6 方向全 ready + arena 20）与 manifest（版本 1.13.0）；`make_msi_wxs.py` 版本 1.12.0→1.13.0（Product Id uuid5 `ctfkit:product:1.13.0`、ARPCOMMENTS「CTFkit - 331 tools, 54-level lab, 54 guides」）；安装包文件数保持 635。
+- v1.13.0 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.13.0`，`msiextract` 635 文件，解出 manifest v1.13.0 / 331 工具、academy 6 方向均 ready / arena 20；`CTFkit-1.13.0.msi` 70,690,304 字节，SHA-256 `63c8063730fc0bb7d286bfd40c66fd7b73880c7b4db49869ab12099774f4bced`；Release 名称「CTFkit v1.13.0（次版本：Crypto/Pwn 新篇 10 关 + 六方向新手学院全部就绪）」并注明次版本（minor）；release id 488865625，asset id 904858424，下载 range 206。
