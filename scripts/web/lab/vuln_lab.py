@@ -100,7 +100,7 @@ try:
 except Exception:
     GUIDES = {}
 
-# 第 45 轮（v1.11.0）：靶场新篇试点（Reverse 5 + Misc 5，内部模块 _arena.py 生成附件与页面）
+# 第 45/46 轮（v1.11.0/v1.13.0）：靶场新篇（Reverse/Misc/Crypto/Pwn 各 5 关，内部模块 _arena.py 生成附件与页面）
 try:
     import _arena as _ARENA
     ARENA_CHALLENGES = _ARENA.ARENA_CHALLENGES
@@ -245,6 +245,8 @@ REGION_STORY = {
     "逻辑与权限": "🎭 身份迷宫：Cookie、UID、WAF、请求头和请求方法，每个门卫都有自己的小毛病。",
     "Reverse": "🧩 逆向工坊：门禁脚本、字节码、RC4 密码本和迷宫——把程序读回它本来的意思。",
     "Misc": "🔍 杂项集市：图片尾巴、看不见的字符、外星咒语、收音机摩斯和压缩包备注，眼力与脑洞都要。",
+    "Crypto": "🔐 密码茶摊：凯撒位移、双胞胎异或、小指数 RSA、弱口令哈希和共用素数的保险柜——数学比撬锁快。",
+    "Pwn": "💥 栈上竞技场：纯 Python 模拟判题——ret2win 偏移、Canary 逐字节、格式化串、ROP 链和 ret2libc 泄漏。",
 }
 
 
@@ -613,7 +615,7 @@ li{margin:8px 0}.tag{display:inline-block;background:#16171B;border:1px solid #2
                        % (html.escape(diff), stage_badge, html.escape(path if path.startswith("/") else "/vuln/get"),
                           html.escape(title), html.escape(path), html.escape(story), html.escape(hint)))
         out.append("</ul>")
-    out.append('<p class="hint">建议顺序：入门（信息泄露/编码/Reverse/Misc）→ 简单（逻辑与权限）→ 进阶（SQL 注入/XXE，两阶段彩蛋；新篇 Reverse/Misc 5+5 关）。<br>📖 卡住了想对答案/看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a>；命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。</p>')
+    out.append('<p class="hint">建议顺序：入门（信息泄露/编码/Reverse/Misc/Crypto/Pwn）→ 简单（逻辑与权限）→ 进阶（SQL 注入/XXE，两阶段彩蛋；新篇 Reverse/Misc/Crypto/Pwn 各 5 关共 20 关）。<br>📖 卡住了想对答案/看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a>；命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。</p>')
     return "".join(out)
 
 # 入门关卡的编码文本（运行时计算好，页面直接嵌入；源码中不出现编码关 flag 明文）

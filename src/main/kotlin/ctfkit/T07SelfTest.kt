@@ -31,15 +31,15 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.12.0", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.13.0", "${m.appName}/${m.author}/${m.appVersion}")
     check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
     // 第 45 轮（v1.11.0）：新手学院唯一数据源 scripts/academy/academy.json 可加载（6 方向 / 新篇 10 关）
     val ac = AcademyLoader.load(resolveAcademyFile(scripts))
+    // 第 46 轮（v1.13.0）：6 方向全部 ready 各 6 步；arena 20 条（Reverse/Misc/Crypto/Pwn 各 5）
     check(
-        "academy-source-6dirs-10arena",
-        ac != null && ac.directions.size == 6 && ac.direction("reverse")?.steps?.size == 6 && ac.direction("misc")?.steps?.size == 6 &&
-            ac.direction("crypto")?.status == "planned" && ac.direction("pwn")?.steps?.isEmpty() == true &&
-            ac.arenaOf("reverse").size == 5 && ac.arenaOf("misc").size == 5,
+        "academy-source-6dirs-20arena",
+        ac != null && ac.directions.size == 6 && ac.directions.all { it.status == "ready" && it.steps.size == 6 } &&
+            listOf("reverse", "misc", "crypto", "pwn").all { ac.arenaOf(it).size == 5 } && ac.arena.size == 20,
         "dirs=${ac?.directions?.size} arena=${ac?.arena?.size}",
     )
     // 第 46 轮（v1.12.0）：学院六步打卡持久化（academy_progress.json 读写/坏文件容错）

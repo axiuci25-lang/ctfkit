@@ -88,14 +88,13 @@ def test_academy_json_schema_and_links():
     manifest = json.load(open(MANIFEST, encoding="utf-8"))
     tool_ids = {t["id"] for t in manifest["tools"]}
     arena_ids = {a["id"] for a in data["arena"]}
-    assert len(data["arena"]) == 10 and set(NEW_IDS) <= arena_ids
+    assert len(data["arena"]) == 20 and set(NEW_IDS) <= arena_ids
     assert sum(1 for a in data["arena"] if a["direction"] == "reverse") == 5
     assert sum(1 for a in data["arena"] if a["direction"] == "misc") == 5
+    for direction in ("reverse", "misc", "crypto", "pwn"):
+        assert sum(1 for a in data["arena"] if a["direction"] == direction) == 5
     for d in dirs:
-        assert d["name"] and d["tagline"] and d["status"] in ("ready", "planned"), d["id"]
-        if d["status"] == "planned":
-            assert d["steps"] == [], d["id"]
-            continue
+        assert d["name"] and d["tagline"] and d["status"] == "ready", d["id"]
         assert len(d["steps"]) == 6, (d["id"], len(d["steps"]))
         for i, st in enumerate(d["steps"], 1):
             assert st["n"] == i and len(st["title"]) >= 4 and len(st["body"]) >= 10, (d["id"], i)
@@ -114,11 +113,11 @@ def test_academy_json_schema_and_links():
     assert set(NEW_IDS) <= referenced, sorted(set(NEW_IDS) - referenced)
 
 
-def test_lab_metadata_44_and_new_categories():
+def test_lab_metadata_54_and_new_categories():
     st, hd, body = fetch("/challenges")
     assert st == 200 and "application/json" in hd.get("Content-Type", "")
     j = json.loads(body)
-    assert j["count"] == 44 and len(j["challenges"]) == 44, j["count"]
+    assert j["count"] == 54 and len(j["challenges"]) == 54, j["count"]
     by_id = {c["id"]: c for c in j["challenges"]}
     for cid in NEW_IDS:
         assert cid in by_id, cid
@@ -128,7 +127,7 @@ def test_lab_metadata_44_and_new_categories():
         assert len(c["story"]) >= 12 and len(c["hint"]) >= 8 and c["guide"] == "/guide/%s" % cid
     assert "flag{" not in body
     home = fetch("/")[2]
-    assert "共 <b>44</b> 个关卡" in home and "Reverse" in home and "Misc" in home
+    assert "共 <b>54</b> 个关卡" in home and "Reverse" in home and "Misc" in home
     assert "flag{" not in home
 
 
@@ -277,9 +276,9 @@ def test_solve_all_new_challenges_end_to_end():
         accepted += 1
         assert j["progress"]["count"] == accepted, (cid, j["progress"])
     prog = json.loads(fetch("/api/progress")[2])
-    assert prog["count"] == 10 and prog["total"] == 44, prog
+    assert prog["count"] == 10 and prog["total"] == 54, prog
     nxt = json.loads(fetch("/api/next")[2])
-    assert nxt["remaining"] == 44 - 10 and nxt["progress"]["total"] == 44, nxt
+    assert nxt["remaining"] == 54 - 10 and nxt["progress"]["total"] == 54, nxt
     # 新篇题解全部 200 且含正确答案
     for cid in NEW_IDS:
         st, _, body = fetch("/guide/%s" % cid)

@@ -66,7 +66,7 @@ def run_json(script, args, expect=0):
 def test_manifest_registration_and_network_flags():
     m = json.load(open(MANIFEST, encoding="utf-8"))
     ts = m["tools"]
-    assert len(ts) == 331 and m["app"]["version"] == "1.12.0"
+    assert len(ts) == 331 and m["app"]["version"] == "1.13.0"
     auto = [t for t in ts if t["category"] == "automation"]
     assert len(auto) == 50
     study = [t for t in auto if t["group"] == "14_automation_study"]
@@ -82,13 +82,13 @@ def test_manifest_registration_and_network_flags():
 
 def test_study_plan_json_markdown_and_errors():
     j = run_json("study_plan.py", ["--url", BASE])
-    assert j["ok"] is True and j["total"] == 44, j
-    assert j["by_difficulty"] == {"入门": 19, "简单": 16, "进阶": 9}, j["by_difficulty"]
+    assert j["ok"] is True and j["total"] == 54, j
+    assert j["by_difficulty"] == {"入门": 22, "简单": 20, "进阶": 12}, j["by_difficulty"]
     assert j["stages2"] == 14
     plan = j["plan"]
-    assert len(plan) == 44 and [p["order"] for p in plan] == list(range(1, 45))
+    assert len(plan) == 54 and [p["order"] for p in plan] == list(range(1, 55))
     rank = {"入门": 0, "简单": 1, "进阶": 2}
-    assert all(rank[plan[i]["difficulty"]] <= rank[plan[i + 1]["difficulty"]] for i in range(43)), "必须按入门→简单→进阶排序"
+    assert all(rank[plan[i]["difficulty"]] <= rank[plan[i + 1]["difficulty"]] for i in range(53)), "必须按入门→简单→进阶排序"
     assert plan[0]["difficulty"] == "入门" and plan[-1]["difficulty"] == "进阶"
     for p in plan:
         assert p["story"] and p["hint"] and p["guide"] == "/guide/%s" % p["id"], p
@@ -96,7 +96,7 @@ def test_study_plan_json_markdown_and_errors():
     j2 = run_json("study_plan.py", ["--url", BASE, "--out", md_path])
     assert j2["saved_to"] == md_path and j2.get("bytes", 0) > 2000
     md = open(md_path, encoding="utf-8").read()
-    assert md.count("- [ ]") == 44 and "## 入门（19 关）" in md and "## 进阶（9 关）" in md
+    assert md.count("- [ ]") == 54 and "## 入门（22 关）" in md and "## 进阶（12 关）" in md
     assert "/guide/sqli_union" in md and "两阶段" in md
     # 坏 URL → 友好 JSON 错误 rc2
     bad = run_json("study_plan.py", ["--url", "http://127.0.0.1:1"], expect=2)
@@ -107,11 +107,11 @@ def test_study_progress_lifecycle_and_errors():
     f = os.path.join(TMP, "progress.json")
     j0 = run_json("study_progress.py", ["--file", f])
     assert j0["ok"] and j0["action"] == "status" and j0["count"] == 0 and j0["percent"] is None
-    j1 = run_json("study_progress.py", ["--file", f, "--done", "robots,headers", "--total", "44"])
-    assert j1["newly_done"] == ["robots", "headers"] and j1["count"] == 2 and j1["percent"] == 4.5, j1
+    j1 = run_json("study_progress.py", ["--file", f, "--done", "robots,headers", "--total", "54"])
+    assert j1["newly_done"] == ["robots", "headers"] and j1["count"] == 2 and j1["percent"] == 3.7, j1
     # 幂等：再打卡 robots 不改变 count，保留首次时间戳
     first = json.load(open(f, encoding="utf-8"))["done"]["robots"]["at"]
-    j2 = run_json("study_progress.py", ["--file", f, "--done", "robots", "--total", "44"])
+    j2 = run_json("study_progress.py", ["--file", f, "--done", "robots", "--total", "54"])
     assert j2["newly_done"] == [] and j2["already_done"] == ["robots"] and j2["count"] == 2, j2
     assert json.load(open(f, encoding="utf-8"))["done"]["robots"]["at"] == first
     # --plan 计算总关卡与百分比 + 计划外 id 拒绝
@@ -119,7 +119,7 @@ def test_study_progress_lifecycle_and_errors():
     plan_file = os.path.join(TMP, "plan.json")
     json.dump(planj, open(plan_file, "w", encoding="utf-8"), ensure_ascii=False)
     j3 = run_json("study_progress.py", ["--file", f, "--plan", plan_file])
-    assert j3["total"] == 44 and j3["percent"] == 4.5, j3
+    assert j3["total"] == 54 and j3["percent"] == 3.7, j3
     bad = run_json("study_progress.py", ["--file", f, "--done", "not_a_level", "--plan", plan_file], expect=2)
     assert bad["ok"] is False and "不在学习计划" in bad["error"], bad
     bad2 = run_json("study_progress.py", ["--file", f, "--done", "BAD ID!"], expect=2)
@@ -145,10 +145,10 @@ def test_study_progress_lifecycle_and_errors():
 
 def test_guide_export_full_single_out_and_errors():
     j = run_json("guide_export.py", ["--url", BASE])
-    assert j["ok"] is True and j["total"] == 44 and len(j["ids"]) == 44, j
-    assert j["answer_count"] >= 44 and j["markdown_len"] > 10000
+    assert j["ok"] is True and j["total"] == 54 and len(j["ids"]) == 54, j
+    assert j["answer_count"] >= 54 and j["markdown_len"] > 10000
     md = j["markdown"]
-    assert md.count("\n## ") == 44 and "### 知识点" in md and "### 分步思路" in md and "### 常见坑" in md
+    assert md.count("\n## ") == 54 and "### 知识点" in md and "### 分步思路" in md and "### 常见坑" in md
     for f in ("flag{s2_sql_boss_box}", "flag{robots_txt_is_easy}", "flag{hex_encode_is_easy}"):
         assert f in md, f
     # 单关
@@ -171,7 +171,7 @@ def test_study_quiz_deterministic_modes_and_errors():
     j2 = run_json("study_quiz.py", ["--url", BASE, "--count", "5", "--seed", "42"])
     assert j1 == j2, "同 seed 必须完全可复现"
     assert j1["ok"] and j1["count"] == 5 and len(j1["cards"]) == 5
-    assert j1["total_challenges"] == 44
+    assert j1["total_challenges"] == 54
     meta = json.loads(urllib.request.urlopen(BASE + "/challenges", timeout=5).read().decode("utf-8"))["challenges"]
     by = {c["id"]: c for c in meta}
     for i, c in enumerate(j1["cards"], 1):
@@ -181,11 +181,11 @@ def test_study_quiz_deterministic_modes_and_errors():
     # hint 模式
     jh = run_json("study_quiz.py", ["--url", BASE, "--count", "3", "--seed", "7", "--mode", "hint"])
     assert jh["mode"] == "hint" and all(c["question"] == by[c["answer_id"]]["hint"] for c in jh["cards"]), jh
-    # 全抽 44 关，无重复
-    ja = run_json("study_quiz.py", ["--url", BASE, "--count", "44", "--seed", "1"])
-    assert len({c["answer_id"] for c in ja["cards"]}) == 44
+    # 全抽 54 关，无重复
+    ja = run_json("study_quiz.py", ["--url", BASE, "--count", "54", "--seed", "1"])
+    assert len({c["answer_id"] for c in ja["cards"]}) == 54
     # 边界/非法参数
-    for args in (["--count", "0"], ["--count", "45"], ["--count", "x"], ["--mode", "bad"]):
+    for args in (["--count", "0"], ["--count", "55"], ["--count", "x"], ["--mode", "bad"]):
         bad = run_json("study_quiz.py", ["--url", BASE] + args, expect=2)
         assert bad["ok"] is False, args
     b2 = run_json("study_quiz.py", ["--url", "http://127.0.0.1:1"], expect=2)

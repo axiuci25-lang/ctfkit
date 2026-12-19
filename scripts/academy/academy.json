@@ -14,39 +14,62 @@
           "title": "CTF 是什么：一场开卷的解题比赛",
           "body": "给你一个网页、一段密文、一个文件或一段程序，找出藏在里面的 flag。它不考背诵，考的是拆问题和查资料。",
           "pitfall": "别一上来就找工具；先读懂题面在问什么。",
-          "tools": ["auto_recipe_list"],
+          "tools": [
+            "auto_recipe_list"
+          ],
           "challenges": []
         },
         {
           "n": 2,
           "title": "先选方向：Web / Reverse / Crypto / Misc / Pwn",
-          "body": "新手最稳的是从 Web 或 Misc 入门，再挑一个方向深挖；每个方向都有固定套路，先学套路再刷题。",
+          "body": "新手最稳的是从 Web 或 Misc 入门，再挑 Reverse / Crypto / Pwn 深挖；每个方向都有固定套路，先学套路再刷题。",
           "pitfall": "一次只学一个方向，别五个方向同时开坑。",
-          "tools": ["auto_study_plan"],
-          "challenges": ["robots", "rev_xor_gate", "misc_png_tail"]
+          "tools": [
+            "auto_study_plan"
+          ],
+          "challenges": [
+            "robots",
+            "rev_xor_gate",
+            "misc_png_tail",
+            "crypto_caesar_tea",
+            "pwn_ret2win_mock"
+          ]
         },
         {
           "n": 3,
           "title": "工具怎么用：点直链 → 填参数 → 看等价命令",
           "body": "学院每一步都列出配套工具，点击会跳到工具库并自动选中；对照「等价命令行」还能顺手学会脚本用法。",
           "pitfall": "先看默认参数再点运行，不确定时别关掉只读/dry-run。",
-          "tools": ["auto_study_progress"],
+          "tools": [
+            "auto_study_progress"
+          ],
           "challenges": []
         },
         {
           "n": 4,
           "title": "靶场怎么用：从入门题按难度推进",
-          "body": "本地靶场现在有 44 关：先做入门题熟悉提交流程，再按「下一关推荐」推进；卡住 15 分钟再看题解。",
+          "body": "本地靶场现在有 54 关（Web 34 + Reverse/Misc/Crypto/Pwn 各 5）：先做入门题熟悉提交流程，再按「下一关推荐」推进；卡住 15 分钟再看题解。",
           "pitfall": "提交前复制粘贴 flag，别手打；大小写和空格要原样。",
-          "tools": ["auto_lab_patrol"],
-          "challenges": ["base64", "rev_base64_loop", "misc_zero_width"]
+          "tools": [
+            "auto_lab_patrol"
+          ],
+          "challenges": [
+            "base64",
+            "rev_base64_loop",
+            "misc_zero_width",
+            "crypto_hash_weakpass",
+            "pwn_fmt_whisper"
+          ]
         },
         {
           "n": 5,
           "title": "怎么记笔记：一题三行",
           "body": "每题只记三行：考点是什么、关键 payload/命令是什么、下次怎么更快认出来；题解导出工具能直接生成 Markdown。",
           "pitfall": "不要抄整个题解，只记「下次怎么想到」。",
-          "tools": ["auto_guide_export", "auto_study_quiz"],
+          "tools": [
+            "auto_guide_export",
+            "auto_study_quiz"
+          ],
           "challenges": []
         },
         {
@@ -54,7 +77,9 @@
           "title": "常见坑与比赛礼仪",
           "body": "别死磕一题先拿稳分题；只在自己的靶场和授权目标上练习；做出题后把思路写清楚，比只交 flag 更值钱。",
           "pitfall": "不要对未授权网站扫目录或注入，那叫违法不叫刷题。",
-          "tools": ["auto_report_compare"],
+          "tools": [
+            "auto_report_compare"
+          ],
           "challenges": []
         }
       ]
@@ -70,48 +95,84 @@
           "title": "判类型：给参数加个单引号",
           "body": "先看报错认出数据库和闭合符；没有报错就换布尔或时间判据，别只盯着回显。",
           "pitfall": "报错被吞不代表没注入，只代表回显方式不同。",
-          "tools": ["param_scan", "err_payload"],
-          "challenges": ["sqli_union", "sqli_err"]
+          "tools": [
+            "param_scan",
+            "err_payload"
+          ],
+          "challenges": [
+            "sqli_union",
+            "sqli_err"
+          ]
         },
         {
           "n": 2,
           "title": "找注入点：让参数探针自动打分",
           "body": "同一页可能有很多参数，用 param_scan 自动测一遍，挑分数最高、回显变化最明显的那个。",
           "pitfall": "别只看 URL 参数，Cookie、Header、JSON 字段也可能被拼进查询。",
-          "tools": ["param_scan", "auto_scan"],
-          "challenges": ["sqli_post", "sqli_json"]
+          "tools": [
+            "param_scan",
+            "auto_scan"
+          ],
+          "challenges": [
+            "sqli_post",
+            "sqli_json"
+          ]
         },
         {
           "n": 3,
           "title": "定列数：ORDER BY 二分",
           "body": "ORDER BY 1..N 二分，第一次报错的 n 减 1 就是列数；有报错提示时更快。",
           "pitfall": "UNION 两侧列数必须一致，注释符要跟闭合方式配套。",
-          "tools": ["orderby_probe"],
-          "challenges": ["sqli_union"]
+          "tools": [
+            "orderby_probe"
+          ],
+          "challenges": [
+            "sqli_union"
+          ]
         },
         {
           "n": 4,
           "title": "找回显：清空左查询再 UNION",
           "body": "用 -1 或 AND 1=2 让原查询为空，再 UNION SELECT 1,2,3 看哪一列会显示到页面上。",
           "pitfall": "页面只显示一行时记得给子查询加 LIMIT 1。",
-          "tools": ["union_probe", "union_extract"],
-          "challenges": ["sqli_union"]
+          "tools": [
+            "union_probe",
+            "union_extract"
+          ],
+          "challenges": [
+            "sqli_union"
+          ]
         },
         {
           "n": 5,
           "title": "换判据：报错 / 布尔 / 时间盲注",
           "body": "不回显就依次试报错注入、布尔盲注、时间盲注；三种判据早晚有一种能在页面上留下痕迹。",
           "pitfall": "时间盲注先校准延迟，sleep 必须和条件绑定。",
-          "tools": ["bool_compare", "bool_engine", "time_calibrate", "time_engine"],
-          "challenges": ["sqli_bool", "sqli_time"]
+          "tools": [
+            "bool_compare",
+            "bool_engine",
+            "time_calibrate",
+            "time_engine"
+          ],
+          "challenges": [
+            "sqli_bool",
+            "sqli_time"
+          ]
         },
         {
           "n": 6,
           "title": "出数据：表名 → 列名 → 拼 flag",
           "body": "先查库名/表名，再查列名，最后用 group_concat 把结果拼成一行拉出来，顺手保存成报告。",
           "pitfall": "查不到时检查数据库名大小写和引号，别急着重写 payload。",
-          "tools": ["schema_dump", "data_export", "flag_hunt"],
-          "challenges": ["sqli_union", "sqli_err"]
+          "tools": [
+            "schema_dump",
+            "data_export",
+            "flag_hunt"
+          ],
+          "challenges": [
+            "sqli_union",
+            "sqli_err"
+          ]
         }
       ]
     },
@@ -126,48 +187,87 @@
           "title": "先认文件：别急着双击",
           "body": "先看魔数、文件头与真实类型，扩展名只是化妆品；认错文件格式，后面全白费。",
           "pitfall": "扩展名可以随便改，魔数不会骗人。",
-          "tools": ["magic_sniff", "fileheader_dump"],
-          "challenges": ["rev_xor_gate", "rev_pyc_whisper"]
+          "tools": [
+            "magic_sniff",
+            "fileheader_dump"
+          ],
+          "challenges": [
+            "rev_xor_gate",
+            "rev_pyc_whisper"
+          ]
         },
         {
           "n": 2,
           "title": "找线索：字符串会说话",
           "body": "strings、敏感串与宽字符先扫一遍；flag、密码、提示语经常直接躺在字符串里。",
           "pitfall": "中文和 UTF-16 字符串要切换编码扫，别只跑默认 ASCII。",
-          "tools": ["strings_scan", "secret_scan"],
-          "challenges": ["rev_pyc_whisper", "rev_base64_loop"]
+          "tools": [
+            "strings_scan",
+            "secret_scan"
+          ],
+          "challenges": [
+            "rev_pyc_whisper",
+            "rev_base64_loop"
+          ]
         },
         {
           "n": 3,
           "title": "看结构：PE / ELF / PYC / Wasm",
           "body": "认出节区、导入表、符号或字节码头部，给程序画一张地图，知道逻辑大概在哪个区域。",
           "pitfall": ".pyc 要用与生成时相同的大版本 Python 读，头部 16 字节不是代码。",
-          "tools": ["rev_pyc_info", "pe_parse", "elf_parse"],
-          "challenges": ["rev_pyc_whisper"]
+          "tools": [
+            "rev_pyc_info",
+            "pe_parse",
+            "elf_parse"
+          ],
+          "challenges": [
+            "rev_pyc_whisper"
+          ]
         },
         {
           "n": 4,
           "title": "静态读逻辑：它在校验什么",
           "body": "反汇编看关键比较与跳转：它在比什么、和谁比、目标值是常量还是算出来的。",
           "pitfall": "先找「成功/失败」分支，再往回倒推条件，比从头读快得多。",
-          "tools": ["capstone_dump", "xor_brute"],
-          "challenges": ["rev_xor_gate", "rev_rc4_notebook"]
+          "tools": [
+            "capstone_dump",
+            "xor_brute"
+          ],
+          "challenges": [
+            "rev_xor_gate",
+            "rev_rc4_notebook"
+          ]
         },
         {
           "n": 5,
           "title": "动态验证与打补丁",
           "body": "把程序跑起来验证猜想；关键比较可以写脚本逆推，或者用 hex_patch 改掉跳转直接看结果。",
           "pitfall": "改文件前先备份；算出来的中间值记得转成字符串再对照。",
-          "tools": ["hex_patch", "rev_compiler_id"],
-          "challenges": ["rev_maze_key", "rev_rc4_notebook"]
+          "tools": [
+            "hex_patch",
+            "rev_compiler_id"
+          ],
+          "challenges": [
+            "rev_maze_key",
+            "rev_rc4_notebook"
+          ]
         },
         {
           "n": 6,
           "title": "写题解与复盘",
           "body": "把思路、关键常量和脚本写成报告；下次看到同类题（异或、编码套娃、脚本校验）三分钟就能认出来。",
           "pitfall": "不要只记答案，要记「从哪条线索突破的」。",
-          "tools": ["rev_report_html", "cheatsheet"],
-          "challenges": ["rev_xor_gate", "rev_pyc_whisper", "rev_rc4_notebook", "rev_maze_key", "rev_base64_loop"]
+          "tools": [
+            "rev_report_html",
+            "cheatsheet"
+          ],
+          "challenges": [
+            "rev_xor_gate",
+            "rev_pyc_whisper",
+            "rev_rc4_notebook",
+            "rev_maze_key",
+            "rev_base64_loop"
+          ]
         }
       ]
     },
@@ -182,48 +282,86 @@
           "title": "先看文件头与基本信息",
           "body": "拿到任何文件先看魔数、大小和类型；一句 file 命令或魔数速探就能排除一半误判。",
           "pitfall": "图片打不开不一定是坏了，也可能里面藏着别的东西。",
-          "tools": ["misc_file_magic", "misc_bin_grep"],
-          "challenges": ["misc_png_tail"]
+          "tools": [
+            "misc_file_magic",
+            "misc_bin_grep"
+          ],
+          "challenges": [
+            "misc_png_tail"
+          ]
         },
         {
           "n": 2,
           "title": "查尾附与分块：文件真的结束了吗",
           "body": "看 EOF 之后有没有多出来的字节，PNG 看 IEND 后面的尾巴，压缩包看注释与目录。",
           "pitfall": "记事本和图片查看器会自动忽略尾随数据，别被它们骗了。",
-          "tools": ["misc_eof_scan", "misc_png_chunk", "misc_zip_probe"],
-          "challenges": ["misc_png_tail", "misc_zip_note"]
+          "tools": [
+            "misc_eof_scan",
+            "misc_png_chunk",
+            "misc_zip_probe"
+          ],
+          "challenges": [
+            "misc_png_tail",
+            "misc_zip_note"
+          ]
         },
         {
           "n": 3,
           "title": "隐写抽取：看不见的字符",
           "body": "检查零宽字符、行尾空白、位平面（LSB）；肉眼看不见的地方，脚本一跑就原形毕露。",
           "pitfall": "解码前先确认是 0/1 映射还是分隔符，别急着换工具。",
-          "tools": ["misc_whitespace_stego", "misc_stego_bits"],
-          "challenges": ["misc_zero_width"]
+          "tools": [
+            "misc_whitespace_stego",
+            "misc_stego_bits"
+          ],
+          "challenges": [
+            "misc_zero_width"
+          ]
         },
         {
           "n": 4,
           "title": "音视频与文本编码",
           "body": "摩斯、Brainfuck、WAV LSB、MP3/MP4 元数据都是常见藏法；先听/看/扫，再决定用哪个工具。",
           "pitfall": "音频摩斯先看包络图或跑解码器，别靠耳朵硬猜。",
-          "tools": ["misc_morse_audio", "misc_brainfuck", "misc_wav_lsb"],
-          "challenges": ["misc_brainfuck", "misc_morse_audio"]
+          "tools": [
+            "misc_morse_audio",
+            "misc_brainfuck",
+            "misc_wav_lsb"
+          ],
+          "challenges": [
+            "misc_brainfuck",
+            "misc_morse_audio"
+          ]
         },
         {
           "n": 5,
           "title": "流量 / 归档 / 邮件",
           "body": "流量包先预筛协议与对象，归档文件先看目录和注释，邮件看源码与附件；大文件先缩小范围。",
           "pitfall": "别一上来就 strings 整个流量包，先看统计信息。",
-          "tools": ["misc_pcap_prefilter", "archive_probe"],
-          "challenges": ["misc_zip_note"]
+          "tools": [
+            "misc_pcap_prefilter",
+            "archive_probe"
+          ],
+          "challenges": [
+            "misc_zip_note"
+          ]
         },
         {
           "n": 6,
           "title": "综合练习与复盘",
           "body": "把五道 Misc 试点题串起来做一遍，记下每种隐写的识别特征；写出自己的「一眼判断表」。",
           "pitfall": "别在一种隐写上死磕超过 15 分钟，换视角再看。",
-          "tools": ["misc_strings_entropy", "rev_report_html"],
-          "challenges": ["misc_png_tail", "misc_zero_width", "misc_brainfuck", "misc_morse_audio", "misc_zip_note"]
+          "tools": [
+            "misc_strings_entropy",
+            "rev_report_html"
+          ],
+          "challenges": [
+            "misc_png_tail",
+            "misc_zero_width",
+            "misc_brainfuck",
+            "misc_morse_audio",
+            "misc_zip_note"
+          ]
         }
       ]
     },
@@ -231,27 +369,321 @@
       "id": "crypto",
       "name": "Crypto",
       "tagline": "把数学题看出它可爱的一面。",
-      "status": "planned",
-      "steps": []
+      "status": "ready",
+      "steps": [
+        {
+          "n": 1,
+          "title": "认类型：编码 / 古典 / 现代",
+          "body": "先看字符集与长度：只含字母像凯撒/仿射，等长 hex 可能是 XOR 或密文，超长整数是 RSA 参数。",
+          "pitfall": "别一上来求逆元，先确认它是不是只是编码。",
+          "tools": [
+            "crypto_encoding_tool",
+            "crypto_classical_cipher"
+          ],
+          "challenges": [
+            "crypto_caesar_tea"
+          ]
+        },
+        {
+          "n": 2,
+          "title": "古典与编码：穷举比硬推快",
+          "body": "凯撒只有 25 种位移，Base/Hex/URL 直接解码；把候选明文打印出来肉眼对照 flag 格式。",
+          "pitfall": "位移方向和是否保留大小写要写清楚。",
+          "tools": [
+            "crypto_classical_cipher",
+            "crypto_base_variants"
+          ],
+          "challenges": [
+            "crypto_caesar_tea"
+          ]
+        },
+        {
+          "n": 3,
+          "title": "异或与密钥流：找已知明文",
+          "body": "单字节 XOR 直接爆破；多字节或流密码重用，用已知明文/日志异或出钥匙再解目标密文。",
+          "pitfall": "密钥循环使用，解之前先确认 KEY_LEN。",
+          "tools": [
+            "crypto_xor_brute",
+            "crypto_keystream_reuse"
+          ],
+          "challenges": [
+            "crypto_xor_twin"
+          ]
+        },
+        {
+          "n": 4,
+          "title": "RSA 基础：把参数读全",
+          "body": "先抄下 n/e/c 和位数：e 很小试低指数开方，n 有公因子试 gcd/共享素数，d 很小试 Wiener，多组同广播试 Hastad。",
+          "pitfall": "直接开方只在 m^e < n 时成立，否则会得到错误明文。",
+          "tools": [
+            "crypto_rsa_basic",
+            "crypto_rsa_shared_prime",
+            "crypto_rsa_hastad"
+          ],
+          "challenges": [
+            "crypto_rsa_small_e",
+            "crypto_rsa_shared_prime"
+          ]
+        },
+        {
+          "n": 5,
+          "title": "哈希与口令：字典先上",
+          "body": "32 位 hex 先识别 MD5；用内置弱口令字典爆破/查彩虹表；哈希不可逆但弱口令可猜。",
+          "pitfall": "提交的是题目 flag，不是爆破出来的明文口令。",
+          "tools": [
+            "crypto_hash_id",
+            "crypto_hash_crack"
+          ],
+          "challenges": [
+            "crypto_hash_weakpass"
+          ]
+        },
+        {
+          "n": 6,
+          "title": "写脚本复盘：用工具验证",
+          "body": "把脚本和数学过程写成可复现命令；导出题解时记录参数与公式，下次同类题三分钟解决。",
+          "pitfall": "不要只抄答案，记住「为什么这个攻击成立」。",
+          "tools": [
+            "auto_guide_export",
+            "crypto_rsa_extra"
+          ],
+          "challenges": [
+            "crypto_xor_twin",
+            "crypto_rsa_shared_prime"
+          ]
+        }
+      ]
     },
     {
       "id": "pwn",
       "name": "Pwn",
       "tagline": "在纸面上把栈和寄存器拼起来。",
-      "status": "planned",
-      "steps": []
+      "status": "ready",
+      "steps": [
+        {
+          "n": 1,
+          "title": "看保护：先 checksec 再动手",
+          "body": "看架构、PIE/NX/Canary/RELRO；本学院用纯 Python 模拟器，思路与真实二进制完全一致。",
+          "pitfall": "别看到溢出就写脚本，先确认保护决定打法。",
+          "tools": [
+            "pwn_elf_checksec",
+            "pwn_elf_got_symbols"
+          ],
+          "challenges": [
+            "pwn_ret2win_mock"
+          ]
+        },
+        {
+          "n": 2,
+          "title": "找偏移：cyclic 一把梭",
+          "body": "用 cyclic 生成模式串定位覆盖到返回地址的距离：缓冲区大小 + 保存的 rbp（64 位 8 字节）。",
+          "pitfall": "offset 算错一字节就会崩溃或跳到错误地址。",
+          "tools": [
+            "pwn_cyclic_tool",
+            "pwn_overflow_template"
+          ],
+          "challenges": [
+            "pwn_ret2win_mock"
+          ]
+        },
+        {
+          "n": 3,
+          "title": "Canary：逐字节听响",
+          "body": "栈保护会放 8 字节 canary；如果程序能区分前缀对错，就能逐位枚举字符构造完整 canary。",
+          "pitfall": "每个进程 canary 可能随机；模拟器只按前缀 oracle 判断。",
+          "tools": [
+            "pwn_canary_bruteforce"
+          ],
+          "challenges": [
+            "pwn_canary_guard"
+          ]
+        },
+        {
+          "n": 4,
+          "title": "格式化字符串：数偏移",
+          "body": "printf 的 %N$p 能读第 N 个栈槽；逐个偏移试到出现可控/flag 内容，再用 %n 写目标地址。",
+          "pitfall": "槽位从 1 开始，真实程序前几格常是寄存器残值。",
+          "tools": [
+            "pwn_fmt_offset",
+            "pwn_fmt_write_template"
+          ],
+          "challenges": [
+            "pwn_fmt_whisper"
+          ]
+        },
+        {
+          "n": 5,
+          "title": "ROP 与 ret2libc：拼链算地址",
+          "body": "用 pop rdi; ret 传参调 system；有 libc 泄漏时先减 puts 偏移得基址，再加 system/binsh 偏移；注意栈对齐。",
+          "pitfall": "链顺序写反（system 在参数前）必失败；libc 基址通常页对齐。",
+          "tools": [
+            "pwn_rop_find",
+            "pwn_rop_chain_builder",
+            "pwn_ret2libc_helper"
+          ],
+          "challenges": [
+            "pwn_rop_paper",
+            "pwn_ret2libc_leak"
+          ]
+        },
+        {
+          "n": 6,
+          "title": "写脚本复盘：把 payload 变成模板",
+          "body": "把偏移计算、地址组装、对齐补丁写成脚本；用文档/题解导出记录每一步，下次换题只改参数。",
+          "pitfall": "不要硬编码地址不写注释，换环境立刻失效。",
+          "tools": [
+            "pwn_rop_planner",
+            "pwn_stack_align",
+            "auto_guide_export"
+          ],
+          "challenges": [
+            "pwn_rop_paper",
+            "pwn_ret2libc_leak"
+          ]
+        }
+      ]
     }
   ],
   "arena": [
-    {"id": "rev_xor_gate", "direction": "reverse", "title": "异或门禁：门卫只认一把钥匙", "difficulty": "入门", "tag": "下载 gate.py"},
-    {"id": "rev_pyc_whisper", "direction": "reverse", "title": "字节码里的悄悄话", "difficulty": "简单", "tag": "下载 checker.pyc"},
-    {"id": "rev_rc4_notebook", "direction": "reverse", "title": "旋转密码本", "difficulty": "进阶", "tag": "脚本 + 密文"},
-    {"id": "rev_maze_key", "direction": "reverse", "title": "迷宫走到头才有钥匙", "difficulty": "进阶", "tag": "下载 maze.py"},
-    {"id": "rev_base64_loop", "direction": "reverse", "title": "套娃的密码信", "difficulty": "入门", "tag": "下载 layer.py"},
-    {"id": "misc_png_tail", "direction": "misc", "title": "图片减肥失败", "difficulty": "入门", "tag": "下载 photo.png"},
-    {"id": "misc_zero_width", "direction": "misc", "title": "看不见的留言", "difficulty": "简单", "tag": "下载 notice.txt"},
-    {"id": "misc_brainfuck", "direction": "misc", "title": "会念咒的符号", "difficulty": "简单", "tag": "下载 spell.bf"},
-    {"id": "misc_morse_audio", "direction": "misc", "title": "收音机里的摩斯", "difficulty": "简单", "tag": "下载 radio.wav"},
-    {"id": "misc_zip_note", "direction": "misc", "title": "压缩包里的备注", "difficulty": "入门", "tag": "下载 secret.zip"}
+    {
+      "id": "rev_xor_gate",
+      "direction": "reverse",
+      "title": "异或门禁：门卫只认一把钥匙",
+      "difficulty": "入门",
+      "tag": "下载 gate.py"
+    },
+    {
+      "id": "rev_pyc_whisper",
+      "direction": "reverse",
+      "title": "字节码里的悄悄话",
+      "difficulty": "简单",
+      "tag": "下载 checker.pyc"
+    },
+    {
+      "id": "rev_rc4_notebook",
+      "direction": "reverse",
+      "title": "旋转密码本",
+      "difficulty": "进阶",
+      "tag": "脚本 + 密文"
+    },
+    {
+      "id": "rev_maze_key",
+      "direction": "reverse",
+      "title": "迷宫走到头才有钥匙",
+      "difficulty": "进阶",
+      "tag": "下载 maze.py"
+    },
+    {
+      "id": "rev_base64_loop",
+      "direction": "reverse",
+      "title": "套娃的密码信",
+      "difficulty": "入门",
+      "tag": "下载 layer.py"
+    },
+    {
+      "id": "misc_png_tail",
+      "direction": "misc",
+      "title": "图片减肥失败",
+      "difficulty": "入门",
+      "tag": "下载 photo.png"
+    },
+    {
+      "id": "misc_zero_width",
+      "direction": "misc",
+      "title": "看不见的留言",
+      "difficulty": "简单",
+      "tag": "下载 notice.txt"
+    },
+    {
+      "id": "misc_brainfuck",
+      "direction": "misc",
+      "title": "会念咒的符号",
+      "difficulty": "简单",
+      "tag": "下载 spell.bf"
+    },
+    {
+      "id": "misc_morse_audio",
+      "direction": "misc",
+      "title": "收音机里的摩斯",
+      "difficulty": "简单",
+      "tag": "下载 radio.wav"
+    },
+    {
+      "id": "misc_zip_note",
+      "direction": "misc",
+      "title": "压缩包里的备注",
+      "difficulty": "入门",
+      "tag": "下载 secret.zip"
+    },
+    {
+      "id": "crypto_caesar_tea",
+      "direction": "crypto",
+      "title": "凯撒茶摊的暗号",
+      "difficulty": "入门",
+      "tag": "下载 cipher.txt"
+    },
+    {
+      "id": "crypto_xor_twin",
+      "direction": "crypto",
+      "title": "双胞胎钥匙",
+      "difficulty": "简单",
+      "tag": "下载 known.txt + twin.txt"
+    },
+    {
+      "id": "crypto_rsa_small_e",
+      "direction": "crypto",
+      "title": "小指数的坏习惯",
+      "difficulty": "简单",
+      "tag": "下载 rsa.txt"
+    },
+    {
+      "id": "crypto_hash_weakpass",
+      "direction": "crypto",
+      "title": "老茶壶的哈希",
+      "difficulty": "入门",
+      "tag": "下载 hash.txt"
+    },
+    {
+      "id": "crypto_rsa_shared_prime",
+      "direction": "crypto",
+      "title": "共用的那块素数",
+      "difficulty": "进阶",
+      "tag": "下载 rsa_shared.txt"
+    },
+    {
+      "id": "pwn_ret2win_mock",
+      "direction": "pwn",
+      "title": "第一个偏移",
+      "difficulty": "入门",
+      "tag": "下载 ret2win.py"
+    },
+    {
+      "id": "pwn_canary_guard",
+      "direction": "pwn",
+      "title": "猜中那一位",
+      "difficulty": "简单",
+      "tag": "下载 canary.py"
+    },
+    {
+      "id": "pwn_fmt_whisper",
+      "direction": "pwn",
+      "title": "让 printf 开口",
+      "difficulty": "简单",
+      "tag": "下载 fmt.py"
+    },
+    {
+      "id": "pwn_rop_paper",
+      "direction": "pwn",
+      "title": "纸上的 ROP",
+      "difficulty": "进阶",
+      "tag": "下载 rop.py"
+    },
+    {
+      "id": "pwn_ret2libc_leak",
+      "direction": "pwn",
+      "title": "泄漏出来的 libc",
+      "difficulty": "进阶",
+      "tag": "下载 ret2libc.py"
+    }
   ]
 }

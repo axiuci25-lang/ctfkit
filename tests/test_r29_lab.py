@@ -86,14 +86,14 @@ def run_json(script, *args, expect=0, timeout=60):
 # ── 首页 / 关卡表 ────────────────────────────────────────────────────────────
 def test_lab_homepage_and_challenges_no_flag_leak():
     st, hd, body = fetch("/")
-    assert st == 200 and "CTF 新手村靶场" in body and "共 <b>44</b> 个关卡" in body, body[:300]
+    assert st == 200 and "CTF 新手村靶场" in body and "共 <b>54</b> 个关卡" in body, body[:300]
     for kw in ("SQL 注入", "信息泄露", "编码与弱口令", "逻辑与权限", "/easy/robots.txt" if False else "/robots.txt", "/easy/base64", "/easy/idor?uid=1"):
         assert kw in body, kw
     assert "X-Lab" in hget(hd, "X-Lab") or hget(hd, "X-Lab") == "vuln", hd
     st2, hd2, cbody = fetch("/challenges")
     assert st2 == 200 and "application/json" in hget(hd2, "Content-Type"), hd2
     j = json.loads(cbody)
-    assert j["lab"] == "VulnLab" and j["version"] == "1.1" and j["count"] == 44 and len(j["challenges"]) == 44, j["count"]
+    assert j["lab"] == "VulnLab" and j["version"] == "1.1" and j["count"] == 54 and len(j["challenges"]) == 54, j["count"]
     cats = {c["category"] for c in j["challenges"]}
     assert {"SQL 注入", "注入与绕过", "信息泄露", "编码与弱口令", "逻辑与权限"} <= cats, cats
     diffs = {c["difficulty"] for c in j["challenges"]}

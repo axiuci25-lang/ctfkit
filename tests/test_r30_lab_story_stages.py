@@ -85,7 +85,7 @@ def test_story_metadata_and_storybook_homepage():
     assert "<script>" not in body and "&lt;script&gt;" in body
     assert "flag{" not in body
     j = json.loads(fetch("/challenges")[2])
-    assert j["count"] == 44 and len(j["challenges"]) == 44
+    assert j["count"] == 54 and len(j["challenges"]) == 54
     assert j["version"] == "1.1"
     staged = []
     for c in j["challenges"]:
@@ -232,7 +232,7 @@ def test_list_cli_and_patrol():
     p = subprocess.run([sys.executable, LAB, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert p.returncode == 0
     out = p.stdout
-    assert "剧情：" in out and "提示：" in out and "共 44 关" in out and "两阶段" in out
+    assert "剧情：" in out and "提示：" in out and "共 54 关" in out and "两阶段" in out
     assert out.count("[两阶段]") == 14, out.count("[两阶段]")
     assert "flag{" not in out, "--list 关卡表不应泄露答案"
     # lab_patrol 默认 9 端点在新版本上仍全绿

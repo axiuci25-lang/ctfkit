@@ -48,6 +48,16 @@ ALL_FLAGS = [
     "flag{brainfuck_0k}",
     "flag{morse0k}",
     "flag{zip_c0mm3nt_0k}",
+    "flag{c43s4r_t34_t1m3}",
+    "flag{x0r_tw1n_k3y_0k}",
+    "flag{rs4_sm4ll_e_0k}",
+    "flag{iloveyou}",
+    "flag{sh4r3d_pr1m3_gcd_0k}",
+    "flag{r3t2w1n_0ffs3t_0k}",
+    "flag{c4n4ry_byt3_by_byt3}",
+    "flag{f0rm4t_str1ng_0ffs3t}",
+    "flag{r0p_ch41n_plann3r}",
+    "flag{r3t2l1bc_l34k_0k}",
 ]
 
 
@@ -111,13 +121,13 @@ def test_submit_all_33_flags_and_invalid_cases():
         assert j["challenge_id"] and j["title"] and "完成" in j["message"], j
         assert j["progress"]["count"] >= 1
         owners.setdefault(j["challenge_id"], []).append(f)
-    assert len(owners) == 43, "43 个 flag 应归属 43 个不同关卡: %d" % len(owners)
+    assert len(owners) == 53, "53 个 flag 应归属 53 个不同关卡: %d" % len(owners)
     meta_ids = {c["id"] for c in json.loads(http("/challenges")[1])["challenges"]}
     assert set(owners) <= meta_ids, set(owners) - meta_ids
     # 进度累计到 33/34
     prog = json.loads(http("/api/progress")[1])
-    assert prog["ok"] and prog["count"] == 43 and prog["total"] == 44 and len(prog["done_titles"]) == 43, prog["count"]
-    assert abs(prog["percent"] - 97.7) < 0.05, prog["percent"]
+    assert prog["ok"] and prog["count"] == 53 and prog["total"] == 54 and len(prog["done_titles"]) == 53, prog["count"]
+    assert abs(prog["percent"] - 98.1) < 0.05, prog["percent"]
     # 错误 / 空 / 空白 / 大小写错 / 带空格：错误的不污染进度，带空格 trim 后可接受
     before = prog["count"]
     bad = json.loads(post_json("/api/submit", {"flag": "flag{wrong_one}"})[1])
@@ -137,14 +147,14 @@ def test_progress_api_sync_page_and_no_flag_leak():
     # 重置为 2 关 + 1 个未知 id
     st, body = post_json("/api/progress", {"done": ["robots", "headers", "not_a_level"]})
     j = json.loads(body)
-    assert st == 200 and j["ok"] and j["count"] == 2 and j["total"] == 44 and j["unknown"] == ["not_a_level"], j
+    assert st == 200 and j["ok"] and j["count"] == 2 and j["total"] == 54 and j["unknown"] == ["not_a_level"], j
     assert j["done"] == ["headers", "robots"], j["done"]
-    assert len(j["done_titles"]) == 2 and abs(j["percent"] - 4.5) < 0.05, j
+    assert len(j["done_titles"]) == 2 and abs(j["percent"] - 3.7) < 0.05, j
     g = json.loads(http("/api/progress")[1])
     assert g["count"] == 2 and g["done"] == ["headers", "robots"], g
     # 进度板 HTML
     st, page = http("/progress")
-    assert st == 200 and "学习进度板" in page and "已完成 <b>2</b> / 44 关（4.5%）" in page, page[:300]
+    assert st == 200 and "学习进度板" in page and "已完成 <b>2</b> / 54 关（3.7%）" in page, page[:300]
     assert page.count("✅") == 2 and "flag{" not in page, "进度板不应泄露 flag"
     assert "/guide/robots" in page and "/api/progress" in page
     # 坏载荷 400
@@ -156,17 +166,17 @@ def test_progress_api_sync_page_and_no_flag_leak():
     j0 = json.loads(post_json("/api/progress", {"done": []})[1])
     assert j0["count"] == 0 and j0["percent"] == 0.0, j0
     page0 = http("/progress")[1]
-    assert "已完成 <b>0</b> / 44 关（0.0%）" in page0 and "✅" not in page0
+    assert "已完成 <b>0</b> / 54 关（0.0%）" in page0 and "✅" not in page0
 
 
 def test_study_progress_script_sync_and_clear():
     f = os.path.join(TMP, "progress.json")
     post_json("/api/progress", {"done": []})
-    code, out, err = run_script("study_progress.py", ["--file", f, "--done", "robots,headers", "--total", "44",
+    code, out, err = run_script("study_progress.py", ["--file", f, "--done", "robots,headers", "--total", "54",
                                                       "--url", BASE, "--sync", "--json"])
     assert code == 0, (code, out, err)
     j = json.loads(out)
-    assert j["ok"] and j["synced"] is True and j["count"] == 2 and j["percent"] == 4.5, j
+    assert j["ok"] and j["synced"] is True and j["count"] == 2 and j["percent"] == 3.7, j
     assert j["server_progress"]["count"] == 2 and sorted(j["server_progress"]["done"]) == ["headers", "robots"], j
     srv = json.loads(http("/api/progress")[1])
     assert srv["count"] == 2 and srv["done"] == ["headers", "robots"]
@@ -185,7 +195,7 @@ def test_study_progress_script_sync_and_clear():
 
 
 def test_flag_index_matches_guides_and_metadata_no_leak():
-    # 源码里的全部答案 flag 与 ALL_FLAGS 一致（43 颗）
+    # 源码里的全部答案 flag 与 ALL_FLAGS 一致（53 颗）
     src = open(GUIDES, encoding="utf-8").read()
     guide_flags = set(re.findall(r"flag\{[a-z0-9_]+\}", src))
     assert guide_flags == set(ALL_FLAGS), (sorted(set(ALL_FLAGS) - guide_flags), sorted(guide_flags - set(ALL_FLAGS)))

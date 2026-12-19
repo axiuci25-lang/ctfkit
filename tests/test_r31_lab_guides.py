@@ -5,7 +5,7 @@
 覆盖：
   * 44 关每关都有题解（knowledge / steps / commands / answers / pitfalls），与 /challenges 元数据一致；
   * /guide 目录 44 个链接、不泄露任何 flag；/guide/<id> 页面完整且答案正确（含 14 关两阶段 Boss 提示）；
-  * 所有 43 颗唯一 flag（原 33 + 新篇 10）都出现在题解答案里，没有遗漏；
+  * 所有 53 颗唯一 flag（原 33 + 新篇 20）都出现在题解答案里，没有遗漏；
   * xss 题解页的剧情 `<script>` 被 HTML 转义（不破坏页面）；未知 id 返回 404 友好页；
   * ?format=json 机读结构正确；首页含 /guide 入口且仍不泄露 flag；
   * CLI `--guide`（全部 44 份 / 单关 / 不存在 id 退出 2）。
@@ -43,6 +43,16 @@ EXPECTED_FLAGS = {
     "flag{brainfuck_0k}",
     "flag{morse0k}",
     "flag{zip_c0mm3nt_0k}",
+    "flag{c43s4r_t34_t1m3}",
+    "flag{x0r_tw1n_k3y_0k}",
+    "flag{rs4_sm4ll_e_0k}",
+    "flag{iloveyou}",
+    "flag{sh4r3d_pr1m3_gcd_0k}",
+    "flag{r3t2w1n_0ffs3t_0k}",
+    "flag{c4n4ry_byt3_by_byt3}",
+    "flag{f0rm4t_str1ng_0ffs3t}",
+    "flag{r0p_ch41n_plann3r}",
+    "flag{r3t2l1bc_l34k_0k}",
 }
 
 
@@ -85,7 +95,7 @@ def test_guide_index_and_metadata_links():
     assert "flag{" not in body, "学习模式目录不应直接泄露答案"
     st2, _, cbody = fetch("/challenges")
     meta = json.loads(cbody)
-    assert meta["count"] == 44 and "flag{" not in cbody
+    assert meta["count"] == 54 and "flag{" not in cbody
     for c in meta["challenges"]:
         assert c.get("guide") == "/guide/%s" % c["id"], c
         assert ('href="/guide/%s"' % c["id"]) in body, c["id"]
@@ -160,7 +170,7 @@ def test_unknown_guide_and_friendly_404():
 
 def test_cli_guide_all_single_and_unknown():
     p = subprocess.run([sys.executable, LAB, "--guide"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-    assert p.returncode == 0 and "共 44 份题解" in p.stdout and p.stdout.count("知识点：") == 44, p.stdout[-300:]
+    assert p.returncode == 0 and "共 54 份题解" in p.stdout and p.stdout.count("知识点：") == 54, p.stdout[-300:]
     for kw in ("## ", "分步思路", "命令/载荷", "答案：", "常见坑："):
         assert kw in p.stdout, kw
     p2 = subprocess.run([sys.executable, LAB, "--guide", "sqli_union"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)

@@ -82,7 +82,7 @@ def test_progress_persists_across_restart_and_submit():
         assert saved["done"] == ["robots"] and "updated_at" in saved, saved
         assert not os.path.exists(pf + ".tmp"), "原子写不应残留 .tmp"
         page = lab.get("/progress")[1]
-        assert "已完成 <b>1</b> / 44 关（2.3%）" in page and "flag{" not in page
+        assert "已完成 <b>1</b> / 54 关（1.9%）" in page and "flag{" not in page
     finally:
         lab.stop()
     # 重启（新进程新端口）后仍在，再提交一个 flag 再重启
@@ -101,7 +101,7 @@ def test_progress_persists_across_restart_and_submit():
         p3 = json.loads(lab3.get("/api/progress")[1])
         assert p3["count"] == 2 and p3["done"] == ["headers", "robots"], p3
         page = lab3.get("/progress")[1]
-        assert "已完成 <b>2</b> / 44 关（4.5%）" in page
+        assert "已完成 <b>2</b> / 54 关（3.7%）" in page
     finally:
         lab3.stop()
 
@@ -120,7 +120,7 @@ def test_clear_persists_across_restart():
     try:
         p = json.loads(lab2.get("/api/progress")[1])
         assert p["count"] == 0 and p["done"] == [] and p["percent"] == 0.0, p
-        assert "已完成 <b>0</b> / 44 关（0.0%）" in lab2.get("/progress")[1]
+        assert "已完成 <b>0</b> / 54 关（0.0%）" in lab2.get("/progress")[1]
     finally:
         lab2.stop()
 
