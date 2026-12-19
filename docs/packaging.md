@@ -103,3 +103,10 @@ gradle packageMsi
   - **修错**：r24 步骤标签写 `（10）` 实际 11 条测试 → 改 `（11）`；README Kotlin 自测旧写法 `19 + 41 + 21` → `19 + 43 + 21`。
   - **回归安全网**：新增 `tests/test_r49_selfcheck_audit.py`（5 条：CLI clean、登记表结构、标签与 LabMeta 真实计数、5 对打包镜像逐字节一致、反例注入缺失文件/重复步骤/错误标签必须被 audit 抓出）；`verify.py` 登记 r49（default 档）→ **72 步 / 71 套 499 条**；`LabMeta.TEST_SUITES` 70→71、`TEST_CASES` 494→499；`test_r36` 步数 71→72；版本 1.13.1→**1.13.2**（`build.gradle.kts`、`tools/build_manifest.py`、重建 manifest + packaging manifest、`Data.kt` fallback、`App.kt` 侧栏、`Pages.kt` 关于、`T07SelfTest`、`test_manifest`/`test_r31_study_tools`/`test_r35_pwn_tools`/`test_r42_automation_ops`/`test_r47_ui_polish`）。
 - v1.13.2 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.13.2`，`msiextract` 635 文件，解出 manifest v1.13.2 / 331 工具，内置 `app/ctfkit.jar` 690,150 字节；`CTFkit-1.13.2.msi` 70,703,616 字节，SHA-256 `093e98adcfcd7aac9755acd96e0822478ffc4b2ad3ed4094ba19a26db4ab6387`；Release 名称「CTFkit v1.13.2（补丁版 patch：verify --audit 自检门禁 + 回归不变量增强）」并注明「版本类型：补丁版（patch）」；release id 488978051，asset id 905437313，下载 range 206。
+
+
+## v1.13.3 说明（补丁版 patch）
+
+- 补丁内容：修复安装包快捷方式启动参数 classpath 只写 `[INSTALLFOLDER]app\*` 导致安装后双击无窗口、stderr 报 `NoClassDefFoundError: kotlin/jvm/functions/Function3`（依赖 jar 实际在 `app\lib\*`）；`make_msi_wxs.py` 改为 `-cp "[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*"`，桌面/开始菜单快捷方式同步修正。
+- 无新增工具 / 无新关卡：331 工具 / 13 方向 / 54 关 / 53 颗唯一 flag / 54 份题解 / 23 配方；Python 测试口径保持 **72 步 / 71 套 499 条**，Kotlin 自测 **19/43/21**；版本号 1.13.2→**1.13.3** 仅用于区分修复后的安装包。
+- v1.13.3 实测：`final_b.wxs` 确认 Shortcut Arguments 含 `app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；`CTFkit-1.13.3.msi` 文件数 635 / ProductVersion 1.13.3；Release 标题注明「补丁版 patch：修复 MSI 快捷方式 classpath」。

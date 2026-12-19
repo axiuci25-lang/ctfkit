@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.13.2"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.13.3"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
