@@ -1,8 +1,8 @@
-# Windows MSI 打包说明（v1.9.1）
+# Windows MSI 打包说明（v1.9.2）
 
 ## 产物
 
-`CTFkit-1.9.1.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
+`CTFkit-1.9.2.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
 
 - `runtime/`：jlink 裁剪的 Java 21 Windows 运行时（无需另装 JDK）
 - `app/ctfkit.jar` + `app/lib/*.jar`（Compose Desktop / Miuix / Windows skiko）
@@ -20,9 +20,9 @@
 gradle packageMsi
 ```
 
-产物位于 `build/compose/binaries/main/msi/CTFkit-1.9.1.msi`。
+产物位于 `build/compose/binaries/main/msi/CTFkit-1.9.2.msi`。
 
-`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.9.1`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
+`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.9.2`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
 
 ## 运行时如何找到脚本
 
@@ -41,3 +41,9 @@ gradle packageMsi
 - `hash_id.py` / `hash_crack.py` / `dir_scan.py` / `dir_bust.py` 默认自动使用内置字典，支持 `--no-builtin`；安装包必须同步这四个脚本 + `_dicts.py` + `dicts/` 目录。
 - MSI 内所有字符串保持 ASCII（wixl 0.100/0.101 对非 ASCII 会崩溃），4 个中文文档文件名在打包副本中映射为 ASCII 文件名。
 - 校验（v1.9.1 实测）：`msiinfo` 检查 622 文件 / 98 组件 / 105 目录 / 2 快捷方式 / 1 图标，外键无悬挂；`msiextract` RC=0 解出全部 622 个文件，布局为 `app/`、`runtime/`、`resources/`；解出的 `resources/scripts/manifest.json` 为 v1.9.1 / 321 工具，`dicts/` 含 passwords.txt 700 条 + dirs.txt 647 条。
+
+## v1.9.2 说明（补丁版）
+
+- 补丁内容为 GUI 体验打磨 + 修 bug（无新工具、字典与测试计数不变：321 工具、67 步 / 66 套 471 条、Kotlin 19/41/21）；Release 文案需明确注明「补丁版 / GUI 打磨 / 修 bug」。
+- 打包内容与 v1.9.1 同为 622 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.9.2`）。
+- 校验口径同 v1.9.1：`msiinfo` 外键无悬挂，`msiextract` 完整解出 622 文件。

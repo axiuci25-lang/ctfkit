@@ -4,7 +4,7 @@
 
 **把 321 个 CTF 工具、34 关本地靶场和 34 份新手题解，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.9.1-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.9.2-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-321-1f6feb?style=flat-square)](#-脚本库13-个方向-321-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-34_levels-8957e5?style=flat-square)](#-本地靶场34-关新手村)
 [![tests](https://img.shields.io/badge/tests-66_suites_471_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -51,9 +51,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.9.1.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.9.1/CTFkit-1.9.1.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.9.2.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.9.2/CTFkit-1.9.2.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.9.1.msi`**（约 70 MB，已内置 Java 21 运行时 + 321 个脚本 + 34 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.9.2.msi`**（约 70 MB，已内置 Java 21 运行时 + 321 个脚本 + 34 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -100,6 +100,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ## 🧰 脚本库：13 个方向 321 个原创脚本
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
+
+> **v1.9.2 补丁版（GUI 体验打磨）**：修 Flag 提交状态图标重复、下一关推荐阻塞界面/写死端口、设置页 Python 探测卡界面、等价命令行不随参数刷新、搜索清空跳回旧工具、清空记录误触等；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.9.2)。
 
 > **内置字典（v1.9.1）**：`scripts/dicts/passwords.txt`（700 条弱口令）与 `scripts/dicts/dirs.txt`（647 条目录/备份/API 路径）随仓库与安装包一起分发。`hash_id` / `hash_crack` / `dir_scan` / `dir_bust` 不传 `--wordlist/--file/--words` 时自动启用内置字典；自定义词表优先；`--no-builtin` 可关闭。
 

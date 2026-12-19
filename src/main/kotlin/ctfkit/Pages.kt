@@ -58,6 +58,7 @@ import ctfkit.runner.RunOutcome
 import ctfkit.runner.RunnerClient
 import ctfkit.runner.RunsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
@@ -81,6 +82,14 @@ private fun PageTitle(text: String) {
 @Composable
 private fun PageScroll(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
+}
+
+/** 统一 Flag 提交/清空反馈文案的状态图标：服务端文案已带 🎉/❌ 时不重复叠加图标。 */
+private fun withStatusIcon(ok: Boolean, raw: String): String {
+    val m = raw.trim()
+    if (m.isEmpty()) return if (ok) "✅ 操作完成" else "❌ 操作失败"
+    val hasIcon = m.startsWith("✅") || m.startsWith("❌") || m.startsWith("🎉") || m.startsWith("🧹")
+    return if (hasIcon) m else (if (ok) "✅ " else "❌ ") + m
 }
 
 /** 等宽文本（脚本输出 / 命令行预览）：颜色随主题（浅色主题下用深色字，之前写死浅灰在浅底上看不清）。 */
@@ -207,12 +216,13 @@ fun WorkbenchPage(
     val flagScope = rememberCoroutineScope()
     var flagInput by remember { mutableStateOf("") }
     var flagMsg by remember { mutableStateOf("") }
-    var flagOk by remember { mutableStateOf(false) }
     var flagBusy by remember { mutableStateOf(false) }
+    var confirmClearFlags by remember { mutableStateOf(false) }
     // 第 39 轮（v1.9.0）：Flag 提交卡「所属关卡」下拉（错误提交时把失败记到该关错题本）
     var challengeOptions by remember { mutableStateOf<List<ArgOption>>(emptyList()) }
     var challengeSel by remember { mutableStateOf(-1) }
-    LaunchedEffect(labState.running, labState.url) {
+    var challengeRefresh by remember { mutableStateOf(0) }
+    LaunchedEffect(labState.running, labState.url, challengeRefresh) {
         if (labState.running) {
             challengeOptions = withContext(Dispatchers.IO) { fetchChallengesFromLab(labState.url) }
             if (challengeSel !in challengeOptions.indices) challengeSel = -1
@@ -329,7 +339,7 @@ fun WorkbenchPage(
                         } else if (!nextBusy) {
                             nextBusy = true
                             flagScope.launch {
-                                val r = fetchNextFromLab("http://127.0.0.1:8899")
+                                val r = withContext(Dispatchers.IO) { fetchNextFromLab(labState.url) }
                                 nextMsg = r.message
                                 nextBusy = false
                             }
@@ -364,6 +374,11 @@ fun WorkbenchPage(
                         onSelect = { challengeSel = it },
                         defaultLabel = "不指定（未归因）",
                     )
+                    Button(onClick = { challengeRefresh++ }) { Text("刷新关卡") }
+                }
+                if (labState.running && challengeOptions.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("关卡列表还没加载出来：点「刷新关卡」重试（不影响提交，只是错题归属下拉暂空）。")
                 }
                 Spacer(Modifier.height(6.dp))
                 InputField(value = flagInput, onValueChange = { flagInput = it }, placeholder = "flag{...}")
@@ -373,16 +388,15 @@ fun WorkbenchPage(
                         val txt = flagInput.trim()
                         if (flagBusy) return@Button
                         if (txt.isEmpty()) {
-                            flagOk = false; flagMsg = "请先输入 flag"
+                            flagMsg = withStatusIcon(false, "请先输入 flag")
                         } else if (!labState.running) {
-                            flagOk = false; flagMsg = "本地靶场未启动：先点上方「启动本地靶场」再提交"
+                            flagMsg = withStatusIcon(false, "本地靶场未启动：先点上方「启动本地靶场」再提交")
                         } else {
                             flagScope.launch {
                                 flagBusy = true
                                 val chosenCid = if (challengeSel in challengeOptions.indices) challengeOptions[challengeSel].value else ""
                                 val res = withContext(Dispatchers.IO) { submitFlagToLab(labState.url, txt, chosenCid) }
                                 flagBusy = false
-                                flagOk = res.ok
                                 if (res.ok) {
                                     val exists = flagRecords.any { it.flag == txt || it.challengeId == res.challengeId }
                                     if (exists) {
@@ -399,25 +413,37 @@ fun WorkbenchPage(
                                     flagInput = ""
                                     challengeSel = -1
                                 } else {
-                                    flagMsg = res.message
+                                    flagMsg = withStatusIcon(false, res.message)
                                 }
                             }
                         }
                     }) { Text(if (flagBusy) "提交中…" else "提交 Flag") }
                     Button(onClick = {
-                        val old = flagRecords.size
-                        onFlagRecordsChange(emptyList())
-                        runCatching { saveFlagRecords(flagsFile, emptyList()) }
-                        if (labState.running) {
-                            flagScope.launch { withContext(Dispatchers.IO) { syncProgressToLab(labState.url, emptyList()) } }
+                        if (!confirmClearFlags) {
+                            confirmClearFlags = true
+                        } else {
+                            confirmClearFlags = false
+                            val old = flagRecords.size
+                            onFlagRecordsChange(emptyList())
+                            runCatching { saveFlagRecords(flagsFile, emptyList()) }
+                            if (labState.running) {
+                                flagScope.launch { withContext(Dispatchers.IO) { syncProgressToLab(labState.url, emptyList()) } }
+                            }
+                            flagMsg = "🧹 已清空提交记录（原 $old 条" +
+                                if (labState.running) "，靶场进度已归零）" else "；靶场未启动，未同步进度）"
                         }
-                        flagOk = true
-                        flagMsg = "🧹 已清空提交记录（原 $old 条，靶场进度已归零）"
-                    }) { Text("清空提交记录") }
+                    }) { Text(if (confirmClearFlags) "再点一次确认清空" else "清空提交记录") }
+                    if (confirmClearFlags) {
+                        Button(onClick = { confirmClearFlags = false }) { Text("取消") }
+                    }
+                }
+                if (confirmClearFlags) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("⚠ 再次点击「再点一次确认清空」将清空本地 flag 记录，并同步把靶场进度归零（不可撤销）。")
                 }
                 if (flagMsg.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(if (flagOk) "✅ $flagMsg" else "❌ $flagMsg")
+                    Text(flagMsg)
                 }
             }
         }
@@ -777,10 +803,16 @@ fun ToolboxPage(
         out
     }
     var selectedId by remember { mutableStateOf(initialToolId ?: filtered.firstOrNull()?.id ?: "") }
-    LaunchedEffect(initialToolId, categoryFilter, query) {
-        if (initialToolId != null && query.isBlank()) {
+    LaunchedEffect(initialToolId, categoryFilter) {
+        if (initialToolId != null && filtered.any { it.id == initialToolId }) {
             selectedId = initialToolId
         } else if (filtered.none { it.id == selectedId }) {
+            selectedId = filtered.firstOrNull()?.id ?: ""
+        }
+    }
+    // 只做修正：搜索词变化把当前选中项过滤掉时改选第一个；清空搜索后不强行跳回最初工具
+    LaunchedEffect(query, filtered) {
+        if (filtered.none { it.id == selectedId }) {
             selectedId = filtered.firstOrNull()?.id ?: ""
         }
     }
@@ -996,7 +1028,6 @@ private fun ToolDetail(
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
-    var lastArgs by remember(toolKey) { mutableStateOf<List<String>>(emptyList()) }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         DirectionBadge(tool.category, 34.dp)
@@ -1050,7 +1081,6 @@ private fun ToolDetail(
                         tool.args.forEach { a ->
                             if (a.type != "select" && a.type != "check" && !a.default.isNullOrEmpty()) values[a.key] = a.default!!
                         }
-                        lastArgs = emptyList()
                     }) { Text("重置参数") }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1106,7 +1136,6 @@ private fun ToolDetail(
         Button(onClick = {
             if (!running) {
                 val args = buildCliArgs(tool, values, checks, selects)
-                lastArgs = args
                 running = true
                 outcome = null
                 scope.launch {
@@ -1133,9 +1162,9 @@ private fun ToolDetail(
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            val shown = lastArgs.ifEmpty { buildCliArgs(tool, values, checks, selects) }
+            val shown = buildCliArgs(tool, values, checks, selects)
             val cmdText = buildCommandPreview(tool.entry, shown)
-            var copied by remember(toolKey) { mutableStateOf(false) }
+            var copied by remember(toolKey, cmdText) { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("等价命令行")
                 Spacer(Modifier.width(12.dp))
@@ -1160,7 +1189,7 @@ private fun ToolDetail(
                 if (o.error != null) {
                     Text("请求失败：${o.error}")
                 } else {
-                    var copiedOut by remember(toolKey) { mutableStateOf(false) }
+                    var copiedOut by remember(toolKey, o) { mutableStateOf(false) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             when {
@@ -1219,6 +1248,7 @@ fun SettingsPage(
     flagRecords: List<FlagRecord> = emptyList(),
     onClearFlags: () -> Unit = {},
 ) {
+    var confirmClear by remember { mutableStateOf(false) }
     PageScroll {
         PageTitle("设置")
         Spacer(Modifier.height(8.dp))
@@ -1241,16 +1271,24 @@ fun SettingsPage(
         }
         Spacer(Modifier.height(10.dp))
 
-        // 运行时：Python 自动探测 + 手动指定路径（T08）
+        // 运行时：Python 自动探测 + 手动指定路径（T08）；v1.9.2：探测放到 IO 线程并做 250ms 防抖，输入路径不再卡界面
         val manual = pythonPath.trim()
-        val probe = remember(manual) { PythonProbe.detect(manual.ifEmpty { null }) }
+        var probe by remember { mutableStateOf<PythonProbe.Probe?>(null) }
+        LaunchedEffect(manual) {
+            delay(250)
+            probe = withContext(Dispatchers.IO) { PythonProbe.detect(manual.ifEmpty { null }) }
+        }
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("运行时")
                 Spacer(Modifier.height(4.dp))
+                val pr = probe
                 Text(
-                    if (probe.found) "Python：${probe.version}（${probe.command.joinToString(" ")}）"
-                    else probe.hint
+                    when {
+                        pr == null -> "正在检测 Python…"
+                        pr.found -> "Python：${pr.version}（${pr.command.joinToString(" ")}）"
+                        else -> pr.hint
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
                 Text("手动指定 python.exe 路径（留空 = 自动探测）")
@@ -1307,7 +1345,23 @@ fun SettingsPage(
                     Text("· ${r.title}（${r.challengeId}）· ${r.flag}")
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onClearFlags) { Text("清空提交记录（含靶场进度）") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        if (!confirmClear) {
+                            confirmClear = true
+                        } else {
+                            confirmClear = false
+                            onClearFlags()
+                        }
+                    }) { Text(if (confirmClear) "再点一次确认清空（不可撤销）" else "清空提交记录（含靶场进度）") }
+                    if (confirmClear) {
+                        Button(onClick = { confirmClear = false }) { Text("取消") }
+                    }
+                }
+                if (confirmClear) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("⚠ 再次点击将清空本地 flag 记录，并把靶场进度归零。")
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1323,7 +1377,7 @@ fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text("关于 CTFkit")
                     Spacer(Modifier.height(2.dp))
-                    Text("v1.9.1 · 作者 axiuci · © 2026 axiuci")
+                    Text("v1.9.2 · 作者 axiuci · © 2026 axiuci")
                     Spacer(Modifier.height(2.dp))
                     Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 321} 个（全部 ready） ｜ 配方：23 个")
                     Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：66 套 471 条")
