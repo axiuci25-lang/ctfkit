@@ -65,3 +65,4 @@ gradle packageMsi
 
 - 补丁内容为前端界面重做（Apple 式克制留白 + SamePursuit 暮色暖光配色，无衬线字体；全局外壳/工作台/方向页/工具库与详情/设置页统一；浅色主题同步暖白纸感）+ 版本号 1.10.1→1.10.2；无新工具、无测试计数变化（331 工具、68 步 / 67 套 482 条、Kotlin 19/41/21）。
 - 打包内容与 v1.10.1 同为 633 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.10.2`）；Release 文案需注明「补丁版（patch）：前端界面整体重做 + 浅色主题同步」。
+- v1.10.2 实测：633 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.10.2`，`msiextract` 633 文件；manifest v1.10.2 / 331 工具 / automation 50；`CTFkit-1.10.2.msi` 70,579,712 字节，SHA-256 `15c487c4b24eeea0cbcfe7ee937e8ad294cd2ef89d04c05f16e368862a0ff393`；Release 注明补丁版（patch）。
