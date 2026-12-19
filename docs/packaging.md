@@ -40,4 +40,4 @@ gradle packageMsi
 - 新增 `scripts/dicts/passwords.txt`（700 条弱口令）与 `scripts/dicts/dirs.txt`（647 条目录/路径），以及内部加载器 `scripts/_dicts.py`。
 - `hash_id.py` / `hash_crack.py` / `dir_scan.py` / `dir_bust.py` 默认自动使用内置字典，支持 `--no-builtin`；安装包必须同步这四个脚本 + `_dicts.py` + `dicts/` 目录。
 - MSI 内所有字符串保持 ASCII（wixl 0.100/0.101 对非 ASCII 会崩溃），4 个中文文档文件名在打包副本中映射为 ASCII 文件名。
-- 校验：`msiinfo` 检查 File/Component/Directory/FeatureComponents/Shortcut/Registry/Icon 外键无悬挂；`msiextract` 解出全部 619 个文件，布局为 `app/`、`runtime/`、`resources/`。
+- 校验（v1.9.1 实测）：`msiinfo` 检查 622 文件 / 98 组件 / 105 目录 / 2 快捷方式 / 1 图标，外键无悬挂；`msiextract` RC=0 解出全部 622 个文件，布局为 `app/`、`runtime/`、`resources/`；解出的 `resources/scripts/manifest.json` 为 v1.9.1 / 321 工具，`dicts/` 含 passwords.txt 700 条 + dirs.txt 647 条。
