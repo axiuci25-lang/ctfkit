@@ -2,6 +2,7 @@ package ctfkit
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
@@ -79,6 +80,15 @@ val DisplayFont: FontFamily = FontFamily.SansSerif
 @Composable
 fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val p = LocalPalette.current
+    // 第 48 轮（v1.13.1）动效打磨：两团暮色光晕 9s 极慢呼吸漂移（幅度 <3% 屏宽），只做氛围不抢注意力
+    val ambient = rememberInfiniteTransition(label = "ambient")
+    val drift by ambient.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "ambientDrift",
+    )
+    val glowAlpha = 0.82f + 0.18f * drift
     Box(
         modifier
             .fillMaxSize()
@@ -94,15 +104,15 @@ fun AppBackground(modifier: Modifier = Modifier, content: @Composable () -> Unit
         Canvas(Modifier.matchParentSize()) {
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(p.accent.copy(alpha = if (p.dark) 0.075f else 0.05f), Color.Transparent),
-                    center = Offset(size.width * 0.62f, -size.height * 0.10f),
+                    colors = listOf(p.accent.copy(alpha = (if (p.dark) 0.075f else 0.05f) * glowAlpha), Color.Transparent),
+                    center = Offset(size.width * (0.62f + 0.025f * (drift - 0.5f)), size.height * (-0.10f + 0.02f * (drift - 0.5f))),
                     radius = size.width * 0.62f,
                 )
             )
             drawRect(
                 Brush.radialGradient(
-                    colors = listOf(p.accent2.copy(alpha = if (p.dark) 0.035f else 0.03f), Color.Transparent),
-                    center = Offset(size.width * 0.08f, size.height * 1.08f),
+                    colors = listOf(p.accent2.copy(alpha = (if (p.dark) 0.035f else 0.03f) * (1.64f - glowAlpha)), Color.Transparent),
+                    center = Offset(size.width * (0.08f - 0.02f * (drift - 0.5f)), size.height * (1.08f - 0.015f * (drift - 0.5f))),
                     radius = size.width * 0.5f,
                 )
             )
@@ -125,6 +135,7 @@ fun TechCard(
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val active = hoverable && hovered
     val bg by animateColorAsState(if (active) p.surfaceHover else p.surface, tween(200), label = "cardBg")
     val border by animateColorAsState(
@@ -137,6 +148,12 @@ fun TechCard(
         label = "cardBorder",
     )
     val lift by animateDpAsState(if (active) (-1).dp else 0.dp, tween(180), label = "cardLift")
+    // 第 48 轮（v1.13.1）动效打磨：可点击卡片按下轻压缩 + 松手弹性回弹
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && onClick != null) 0.992f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "cardPress",
+    )
     val clickMod = if (onClick != null) {
         Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
     } else {
@@ -145,6 +162,7 @@ fun TechCard(
     Column(
         modifier = modifier
             .offset(y = lift)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
@@ -507,21 +525,40 @@ fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(
     Box(modifier.clip(shape).background(brush))
 }
 
-/** 第 46 轮（v1.12.0）动效：底部轻提示（学院打卡等操作反馈，1.9s 自动淡出）。 */
+/** 第 46 轮（v1.12.0）动效：底部轻提示；第 48 轮（v1.13.1）打磨：底部 2dp 暖金倒计时细线（与 1.9s 自动淡出同步，progressKey 变化重置）。 */
 @Composable
-fun ToastBanner(message: String, modifier: Modifier = Modifier) {
+fun ToastBanner(message: String, progressKey: Any? = message, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(999.dp)
-    Row(
+    var started by remember(progressKey) { mutableStateOf(false) }
+    LaunchedEffect(progressKey) { started = true }
+    val remain by animateFloatAsState(
+        targetValue = if (started) 0f else 1f,
+        animationSpec = tween(1900, easing = LinearEasing),
+        label = "toastRemain",
+    )
+    Box(
         modifier = modifier
             .clip(shape)
             .background(p.surfaceHigh)
-            .border(1.dp, p.accent.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .border(1.dp, p.accent.copy(alpha = 0.35f), shape),
     ) {
-        Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.accent))
-        Spacer(Modifier.width(8.dp))
-        BasicText(message, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp))
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.accent))
+            Spacer(Modifier.width(8.dp))
+            BasicText(message, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp))
+        }
+        if (remain > 0.002f) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(remain.coerceIn(0f, 1f))
+                    .height(2.dp)
+                    .background(Brush.horizontalGradient(listOf(p.accent, p.warning))),
+            )
+        }
     }
 }

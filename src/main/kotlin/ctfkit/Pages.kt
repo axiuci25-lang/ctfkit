@@ -16,10 +16,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -230,7 +236,7 @@ fun WorkbenchPage(
     onOpenDirections: () -> Unit,
     onOpenAcademy: () -> Unit,
     academyDone: Int = 0,
-    academyTotal: Int = 24,
+    academyTotal: Int = LabMeta.ACADEMY_TOTAL,
 ) {
     val p = LocalPalette.current
     var clearNote by remember { mutableStateOf("") }
@@ -300,7 +306,7 @@ fun WorkbenchPage(
                 Spacer(Modifier.height(8.dp))
                 BasicText(
                     if (manifest != null) {
-                        "把复杂留给工具，把专注留给解题。${manifest.directions.size} 个方向、${manifest.readyCount} 个脚本和 44 关靶场都在这里。"
+                        "把复杂留给工具，把专注留给解题。${manifest.directions.size} 个方向、${manifest.readyCount} 个脚本和 ${LabMeta.LEVELS} 关靶场都在这里。"
                     } else {
                         "没找到 scripts/manifest.json —— 请在 ctfkit 项目目录下启动，或用 -Dctfkit.scripts=... 指定。"
                     },
@@ -321,7 +327,7 @@ fun WorkbenchPage(
                 }
                 Spacer(Modifier.height(12.dp))
                 BasicText(
-                    if (labState.running) "本地靶场运行中 · 入口 ${labState.url}/（44 关故事地图）" else labState.hint,
+                    if (labState.running) "本地靶场运行中 · 入口 ${labState.url}/（${LabMeta.LEVELS} 关故事地图）" else labState.hint,
                     style = TextStyle(color = if (labState.running) p.accent2 else p.placeholder, fontSize = 11.sp, letterSpacing = 0.2.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -330,8 +336,8 @@ fun WorkbenchPage(
             Spacer(Modifier.width(24.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ProgressRing(
-                    progress = flagRecords.size / 43f,
-                    centerLabel = "${flagRecords.size}/43",
+                    progress = flagRecords.size / LabMeta.FLAGS.toFloat(),
+                    centerLabel = "${flagRecords.size}/${LabMeta.FLAGS}",
                     centerSub = "FLAGS",
                     size = 98.dp,
                 )
@@ -350,7 +356,7 @@ fun WorkbenchPage(
                     BasicText("把页面或题解里拿到的 flag 粘进来，通过后计入学习进度。", style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Pill("${flagRecords.size} / 43", p.accent2)
+                Pill("${flagRecords.size} / ${LabMeta.FLAGS}", p.accent2)
             }
             Spacer(Modifier.height(12.dp))
             if (flagRecords.isNotEmpty()) {
@@ -711,7 +717,7 @@ fun WorkbenchPage(
             }
             Spacer(Modifier.height(8.dp))
             BasicText(
-                "汇总到一个源头：Web / Reverse / Misc 六步入门 + 工具直链 + 配套靶场题；Crypto / Pwn 下一批开放。",
+                "汇总到一个源头：Web / Reverse / Misc / Crypto / Pwn 六方向六步入门 + 工具直链 + 配套靶场题；六方向全部就绪。",
                 style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
             )
             Spacer(Modifier.height(12.dp))
@@ -722,8 +728,8 @@ fun WorkbenchPage(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pill("Crypto · 规划中", p.placeholder)
-                Pill("Pwn · 规划中", p.placeholder)
+                Pill("Crypto · 6 步", p.success)
+                Pill("Pwn · 6 步", p.danger)
                 Spacer(Modifier.weight(1f))
                 BasicText("已完成 $academyDone / $academyTotal 步", style = TextStyle(color = p.placeholder, fontSize = 10.sp))
             }
@@ -740,9 +746,9 @@ fun WorkbenchPage(
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
                     StatTile("可用工具", manifest?.readyCount ?: 331, "SCRIPTS", p.accent2, Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
-                    StatTile("靶场关卡", 44, "43 FLAGS", p.warning, Modifier.weight(1f))
+                    StatTile("靶场关卡", LabMeta.LEVELS, "${LabMeta.FLAGS} FLAGS", p.warning, Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
-                    StatTile("已提交", flagRecords.size, "OF 43", p.success, Modifier.weight(1f))
+                    StatTile("已提交", flagRecords.size, "OF ${LabMeta.FLAGS}", p.success, Modifier.weight(1f))
                 }
             }
         }
@@ -822,15 +828,23 @@ private fun WorkbenchDirectionCard(
     val color = badgeColor(d.id)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val arrowX by animateDpAsState(if (hovered) 3.dp else 0.dp, tween(180), label = "dirArrow")
     val arrowColor by animateColorAsState(if (hovered) p.accent else p.placeholder, tween(180), label = "dirArrowColor")
     val shape = RoundedCornerShape(14.dp)
     val bg by animateColorAsState(if (hovered) p.surfaceHover else p.surface, tween(200), label = "dirBg")
     val border by animateColorAsState(if (hovered) p.accent.copy(alpha = 0.40f) else p.cardBorder, tween(200), label = "dirBorder")
     val lift by animateDpAsState(if (hovered) (-1).dp else 0.dp, tween(180), label = "dirLift")
+    // 第 48 轮（v1.13.1）动效打磨：方向卡按下弹性压缩
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.992f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "dirPress",
+    )
     Column(
         Modifier
             .offset(y = lift)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
@@ -1366,6 +1380,7 @@ private fun ToolListRow(tool: ToolSpec, selected: Boolean, favorite: Boolean, on
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(9.dp)
     val bg by animateColorAsState(
         when {
@@ -1385,10 +1400,26 @@ private fun ToolListRow(tool: ToolSpec, selected: Boolean, favorite: Boolean, on
         tween(150),
         label = "toolRowBorder",
     )
+    // 第 48 轮（v1.13.1）动效打磨：悬停时左侧指示条渐显 + 按下弹性压缩
+    val indicator by animateColorAsState(
+        when {
+            selected -> p.accent
+            hovered -> p.accent.copy(alpha = 0.35f)
+            else -> Color.Transparent
+        },
+        tween(150),
+        label = "toolRowIndicator",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "toolRowPress",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
@@ -1401,7 +1432,7 @@ private fun ToolListRow(tool: ToolSpec, selected: Boolean, favorite: Boolean, on
                 .width(3.dp)
                 .height(16.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (selected) p.accent else Color.Transparent)
+                .background(indicator)
         )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
@@ -2222,7 +2253,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.0 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.1 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }
@@ -2230,12 +2261,12 @@ fun SettingsPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("${manifest?.directions?.size ?: 13} 个方向", p.accent)
                     Pill("${manifest?.tools?.size ?: 331} 个工具", p.accent2)
-                    Pill("44 关靶场", p.warning)
+                    Pill("${LabMeta.LEVELS} 关靶场", p.warning)
                     Pill("23 个配方", p.success)
                 }
                 Spacer(Modifier.height(10.dp))
                 BasicText(
-                    "本地靶场：44 关 · 43 颗 flag ｜ 学习模式：44 份分步题解 + 下一关推荐 ｜ 校验：68 套 486 条",
+                    "本地靶场：${LabMeta.LEVELS} 关 · ${LabMeta.FLAGS} 颗 flag ｜ 学习模式：${LabMeta.GUIDES} 份分步题解 + 下一关推荐 ｜ 校验：${LabMeta.TEST_SUITES} 套 ${LabMeta.TEST_CASES} 条",
                     style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 19.sp),
                 )
                 Spacer(Modifier.height(14.dp))

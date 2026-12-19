@@ -3,13 +3,14 @@ package ctfkit
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -18,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -174,7 +177,9 @@ fun App() {
             val academyProgressFile = remember { AcademyProgress.resolveFile() }
             var academyDone by remember { mutableStateOf(AcademyProgress.load(academyProgressFile)) }
             var toastMsg by remember { mutableStateOf<String?>(null) }
-            LaunchedEffect(toastMsg) {
+            // 第 48 轮（v1.13.1）：同一文案连续触发时也重置 1.9s 计时与 Toast 倒计时细线
+            var toastSeq by remember { mutableStateOf(0) }
+            LaunchedEffect(toastSeq) {
                 if (toastMsg != null) {
                     delay(1900)
                     toastMsg = null
@@ -215,7 +220,7 @@ fun App() {
                         },
                         runnerUp = runnerUp,
                         labRunning = labState.running,
-                        version = "v1.13.0",
+                        version = "v1.13.1",
                     )
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         AppTopBar(tab = tab, inAcademy = showAcademy, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
@@ -256,6 +261,7 @@ fun App() {
                                         AcademyProgress.save(academyProgressFile, next)
                                         toastMsg = if (wasDone) "已取消这一步的完成标记"
                                         else "完成一步！学院进度 ${next.count { it in academyStepKeys }} / ${academyStepKeys.size}"
+                                        toastSeq++
                                     },
                                 )
                               } else when (Tab.valueOf(currentKey)) {
@@ -354,10 +360,10 @@ fun App() {
                 AnimatedVisibility(
                     visible = toastMsg != null,
                     enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
-                    exit = fadeOut(tween(160)),
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
                 ) {
-                    toastMsg?.let { ToastBanner(it) }
+                    toastMsg?.let { ToastBanner(it, progressKey = toastSeq) }
                 }
               }
             }
@@ -447,6 +453,7 @@ private fun SidebarNavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
     val shape = RoundedCornerShape(9.dp)
     val bg by animateColorAsState(
         when {
@@ -457,9 +464,19 @@ private fun SidebarNavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         tween(180),
         label = "navBg",
     )
+    // 第 48 轮（v1.13.1）动效打磨：悬停轻右移 2dp + 按下弹性压缩
+    val shift by animateDpAsState(if (hovered && !selected) 2.dp else 0.dp, tween(160, easing = FastOutSlowInEasing), label = "navShift")
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow),
+        label = "navPress",
+    )
+    val labelColor by animateColorAsState(if (selected || hovered) p.text else p.subText, tween(160), label = "navLabel")
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .offset(x = shift)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -471,7 +488,7 @@ private fun SidebarNavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         BasicText(
             tab.label,
             style = TextStyle(
-                color = if (selected || hovered) p.text else p.subText,
+                color = labelColor,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 letterSpacing = 0.3.sp,

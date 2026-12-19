@@ -7,6 +7,16 @@ import ctfkit.runner.parseJson
 import ctfkit.runner.str
 import java.io.File
 
+/** 第 48 轮（v1.13.1）修 bug：工作台/关于页曾硬编码旧口径关卡数与 flag 数；统一收口到这里避免再次漂移。 */
+object LabMeta {
+    const val LEVELS = 54
+    const val FLAGS = 53
+    const val GUIDES = 54
+    const val TEST_SUITES = 70
+    const val TEST_CASES = 494
+    const val ACADEMY_TOTAL = 36
+}
+
 /** manifest 里的一个参数（对应脚本的 CLI 开关；positional=true 时是位置参数，不带 --flag）。 */
 data class ArgSpec(
     val key: String,
@@ -125,7 +135,7 @@ object ManifestLoader {
         } ?: emptyList()
         return ManifestData(
             appName = app["name"].str() ?: "CTFkit",
-            appVersion = app["version"].str() ?: "1.13.0",
+            appVersion = app["version"].str() ?: "1.13.1",
             author = app["author"].str() ?: "axiuci",
             directions = dirs,
             tools = tools,
