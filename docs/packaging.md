@@ -47,3 +47,4 @@ gradle packageMsi
 - 补丁内容为 GUI 体验打磨 + 修 bug（无新工具、字典与测试计数不变：321 工具、67 步 / 66 套 471 条、Kotlin 19/41/21）；Release 文案需明确注明「补丁版 / GUI 打磨 / 修 bug」。
 - 打包内容与 v1.9.1 同为 622 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.9.2`）。
 - 校验口径同 v1.9.1：`msiinfo` 外键无悬挂，`msiextract` 完整解出 622 文件。
+- v1.9.2 实测：622 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.9.2`，`msiextract` 622 文件；`CTFkit-1.9.2.msi` 70,436,352 字节，SHA-256 `32f25add17b25510b9abff3e9e35d07234e22c7e2683dd64c1e7a71ba35bed67`；Release 已注明「补丁版（patch）：GUI 体验打磨 + 修 bug」。
