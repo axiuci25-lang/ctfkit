@@ -43,8 +43,12 @@
 | **设置 / 关于**：主题三选、校验 68 套 486 条、开源许可汇总 | **本地靶场**：44 关 / 43 颗 flag / 44 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **Flag 提交卡（v1.9 关卡下拉：错误提交记入错题本）** |
-|---|
+| **新手学院（v1.11.0）**：二级菜单 6 方向 + 六步卡 + 工具直链 | **新手学院 · Reverse**：六步 + 配套练习 5 关 |
+|---|---|
+| ![新手学院](docs/screenshots/academy.png) | ![学院 Reverse](docs/screenshots/academy-reverse.png) |
+
+| **Flag 提交卡（v1.9 关卡下拉：错误提交记入错题本）** | **方向页与浅色主题** |
+|---|---|
 | ![方向页](docs/screenshots/directions.png) | 浅色主题见 `docs/screenshots/light.png`（暖白纸感 + 铜棕强调） |
 
 ---
