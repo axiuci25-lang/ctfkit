@@ -3,12 +3,12 @@
 """test_r31_lab_guides.py — 第 31 轮（v1.2.0）：VulnLab 学习模式（/guide 题解 / 学校模式）测试。
 
 覆盖：
-  * 34 关每关都有题解（knowledge / steps / commands / answers / pitfalls），与 /challenges 元数据一致；
-  * /guide 目录 34 个链接、不泄露任何 flag；/guide/<id> 页面完整且答案正确（含 14 关两阶段 Boss 提示）；
-  * 所有 33 颗唯一 flag（4 旧库 + 20 easy + 9 Boss）都出现在题解答案里，没有遗漏；
+  * 44 关每关都有题解（knowledge / steps / commands / answers / pitfalls），与 /challenges 元数据一致；
+  * /guide 目录 44 个链接、不泄露任何 flag；/guide/<id> 页面完整且答案正确（含 14 关两阶段 Boss 提示）；
+  * 所有 43 颗唯一 flag（原 33 + 新篇 10）都出现在题解答案里，没有遗漏；
   * xss 题解页的剧情 `<script>` 被 HTML 转义（不破坏页面）；未知 id 返回 404 友好页；
   * ?format=json 机读结构正确；首页含 /guide 入口且仍不泄露 flag；
-  * CLI `--guide`（全部 34 份 / 单关 / 不存在 id 退出 2）。
+  * CLI `--guide`（全部 44 份 / 单关 / 不存在 id 退出 2）。
 """
 import json
 import os
@@ -33,6 +33,16 @@ EXPECTED_FLAGS = {
     "flag{idor_uid_0}", "flag{case_bypass_waf}", "flag{header_spoof_local}", "flag{user_agent_check}",
     "flag{try_post_method}", "flag{follow_redirect}", "flag{base64_is_easy}", "flag{rot13_is_easy}",
     "flag{url_encode_is_easy}", "flag{hex_encode_is_easy}", "flag{md5_is_password}", "flag{weak_password_admin}",
+    "flag{x0r_g4t3_ok}",
+    "flag{pyc_wh1sp3r_ok}",
+    "flag{rc4_n0teb00k}",
+    "flag{m4z3_p4th_0k}",
+    "flag{l4y3r_by_l4y3r}",
+    "flag{png_t4il_s3cr3t}",
+    "flag{zero_w1dth_0k}",
+    "flag{brainfuck_0k}",
+    "flag{morse0k}",
+    "flag{zip_c0mm3nt_0k}",
 }
 
 
@@ -75,7 +85,7 @@ def test_guide_index_and_metadata_links():
     assert "flag{" not in body, "学习模式目录不应直接泄露答案"
     st2, _, cbody = fetch("/challenges")
     meta = json.loads(cbody)
-    assert meta["count"] == 34 and "flag{" not in cbody
+    assert meta["count"] == 44 and "flag{" not in cbody
     for c in meta["challenges"]:
         assert c.get("guide") == "/guide/%s" % c["id"], c
         assert ('href="/guide/%s"' % c["id"]) in body, c["id"]
@@ -150,7 +160,7 @@ def test_unknown_guide_and_friendly_404():
 
 def test_cli_guide_all_single_and_unknown():
     p = subprocess.run([sys.executable, LAB, "--guide"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-    assert p.returncode == 0 and "共 34 份题解" in p.stdout and p.stdout.count("知识点：") == 34, p.stdout[-300:]
+    assert p.returncode == 0 and "共 44 份题解" in p.stdout and p.stdout.count("知识点：") == 44, p.stdout[-300:]
     for kw in ("## ", "分步思路", "命令/载荷", "答案：", "常见坑："):
         assert kw in p.stdout, kw
     p2 = subprocess.run([sys.executable, LAB, "--guide", "sqli_union"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)

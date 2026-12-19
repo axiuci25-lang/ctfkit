@@ -71,8 +71,8 @@ def test_api_next_fresh_and_progress():
     try:
         ch = lab.getj("/challenges")["challenges"]
         fresh = lab.getj("/api/next")
-        assert fresh["ok"] and fresh["remaining"] == 34 and fresh["all_done"] is False
-        assert fresh["progress"]["count"] == 0 and fresh["progress"]["total"] == 34
+        assert fresh["ok"] and fresh["remaining"] == 44 and fresh["all_done"] is False
+        assert fresh["progress"]["count"] == 0 and fresh["progress"]["total"] == 44
         nxt = fresh["next"]
         assert nxt["difficulty"] == "入门" and nxt["guide"] == "/guide/%s" % nxt["id"] and nxt["path"]
         assert len(fresh["suggestions"]) == 3
@@ -86,7 +86,7 @@ def test_api_next_fresh_and_progress():
         done = fresh["suggestions"][0]["id"], fresh["suggestions"][1]["id"]
         lab.post("/api/progress", {"done": list(done)})
         after = lab.getj("/api/next")
-        assert after["remaining"] == 32 and after["progress"]["count"] == 2 and after["progress"]["percent"] == 5.9
+        assert after["remaining"] == 42 and after["progress"]["count"] == 2 and after["progress"]["percent"] == 4.5
         assert after["next"]["id"] not in done
         assert all(s["id"] not in done for s in after["suggestions"])
         assert set(after["done"]) == set(done)
@@ -105,15 +105,15 @@ def test_next_updates_on_flag_submit_and_all_done():
         st = lab.post("/api/submit", {"flag": flag_map[cid]})
         assert st["ok"] and st["challenge_id"] == cid
         after = lab.getj("/api/next")
-        assert cid in after["done"] and after["next"]["id"] != cid and after["remaining"] == 33
+        assert cid in after["done"] and after["next"]["id"] != cid and after["remaining"] == 43
         # 全部完成
         all_ids = [c["id"] for c in ch]
         lab.post("/api/progress", {"done": all_ids})
         full = lab.getj("/api/next")
         assert full["all_done"] is True and full["next"] is None and full["suggestions"] == [] and full["remaining"] == 0
-        assert "全部" in full["message"] and "34" in full["message"]
+        assert "全部" in full["message"] and "44" in full["message"]
         page = lab.get("/guide")
-        assert "已完成 <b>34</b> / 34 关" in page and "全部完成" in page
+        assert "已完成 <b>44</b> / 44 关" in page and "全部完成" in page
         assert "✅" in page and "⬜" not in page
     finally:
         lab.stop()
@@ -124,15 +124,15 @@ def test_guide_page_progress_and_marks():
     lab = Lab(pf)
     try:
         page0 = lab.get("/guide")
-        assert "已完成 <b>0</b> / 34 关" in page0 and "⬜" in page0 and "✅" not in page0
+        assert "已完成 <b>0</b> / 44 关" in page0 and "⬜" in page0 and "✅" not in page0
         assert "下一关推荐" in page0 and "/progress" in page0 and "/api/next" in page0
         lab.post("/api/progress", {"done": ["robots"]})
         page1 = lab.get("/guide")
-        assert "已完成 <b>1</b> / 34 关" in page1 and "✅" in page1 and "⬜" in page1
+        assert "已完成 <b>1</b> / 44 关" in page1 and "✅" in page1 and "⬜" in page1
         nx = lab.getj("/api/next")
         assert ('/guide/%s' % nx["next"]["id"]) in page1
         # /progress 进度板同样一致
-        assert "已完成 <b>1</b> / 34 关" in lab.get("/progress")
+        assert "已完成 <b>1</b> / 44 关" in lab.get("/progress")
     finally:
         lab.stop()
 
@@ -143,14 +143,14 @@ def test_cli_next():
     p = subprocess.run([sys.executable, LAB, "--next", "--progress-file", pf], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=20, cwd=ROOT)
     assert p.returncode == 0, p.stderr
-    assert "下一关推荐" in p.stdout and "进度: 2/34" in p.stdout and "推荐1:" in p.stdout
+    assert "下一关推荐" in p.stdout and "进度: 2/44" in p.stdout and "推荐1:" in p.stdout
     assert "robots" not in p.stdout.split("推荐1:")[1].split("推荐2:")[0], p.stdout
     assert "flag{" not in p.stdout, p.stdout
     # 空进度文件
     pf0 = os.path.join(TMP, "cli_next0.json")
     p0 = subprocess.run([sys.executable, LAB, "--next", "--progress-file", pf0], capture_output=True, text=True,
                         encoding="utf-8", errors="replace", timeout=20, cwd=ROOT)
-    assert p0.returncode == 0 and "下一关推荐" in p0.stdout and "进度: 0/34" in p0.stdout
+    assert p0.returncode == 0 and "下一关推荐" in p0.stdout and "进度: 0/44" in p0.stdout
     # 损坏进度文件也不崩
     pfb = os.path.join(TMP, "cli_next_bad.json")
     open(pfb, "w", encoding="utf-8").write("{bad")

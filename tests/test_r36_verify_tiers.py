@@ -20,7 +20,7 @@ def names(steps):
 
 def test_step_shape():
     """每条步骤都是 (name, args, timeout, tags) 四元组，tags 非空且都在允许集合内。"""
-    assert len(V.PY_STEPS) == 68, len(V.PY_STEPS)
+    assert len(V.PY_STEPS) == 69, len(V.PY_STEPS)
     allowed = {"contract", "lab", "heavy", "default"}
     for s in V.PY_STEPS:
         assert len(s) == 4, s
@@ -36,7 +36,7 @@ def test_subset_smoke_fast_full():
     full = names(V.select_steps("full"))
     fast = names(V.select_steps("fast"))
     smoke = names(V.select_steps("smoke"))
-    assert len(full) == 68 and len(set(full)) == 68
+    assert len(full) == 69 and len(set(full)) == 69
     assert set(smoke) <= set(fast) <= set(full), (len(smoke), len(fast), len(full))
     assert set(smoke) < set(fast) < set(full), "档位必须有真实差别"
 

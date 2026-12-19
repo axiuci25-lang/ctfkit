@@ -2,7 +2,9 @@ package ctfkit
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -108,6 +111,9 @@ fun App() {
     val manifest = remember {
         runCatching { ManifestLoader.load(File(scriptsDir, "manifest.json")) }.getOrNull()
     }
+    // 第 45 轮（v1.11.0）：新手学院数据（scripts/academy/academy.json，唯一源头，加载失败时页面给出可读空态）
+    val academy = remember { AcademyLoader.load(resolveAcademyFile(scriptsDir)) }
+    val uriHandler = LocalUriHandler.current
     val runner = remember { RunnerServer(scriptsDir, runsDir, null) }
     val lab = remember { LabManager(scriptsDir, runsDir) { runner.pythonPath } }
 
@@ -159,6 +165,8 @@ fun App() {
     MiuixTheme(controller = controller) {
         CompositionLocalProvider(LocalPalette provides palette) {
             var tab by remember { mutableStateOf(Tab.Workbench) }
+            // 第 45 轮（v1.11.0）：工作台内二级页「新手学院」（不新增侧栏 Tab，保持工作台入口的唯一性）
+            var showAcademy by remember { mutableStateOf(false) }
             var selectedToolId by remember { mutableStateOf<String?>(null) }
             var toolboxFilter by remember { mutableStateOf<String?>(null) }
             var toolboxSearch by remember { mutableStateOf<String?>(null) }
@@ -180,6 +188,7 @@ fun App() {
                         tab = tab,
                         onSelect = { t ->
                             tab = t
+                            showAcademy = false
                             if (t == Tab.Toolbox) {
                                 toolboxFilter = null
                                 toolboxSearch = null
@@ -187,21 +196,41 @@ fun App() {
                         },
                         runnerUp = runnerUp,
                         labRunning = labState.running,
-                        version = "v1.10.2",
+                        version = "v1.11.0",
                     )
                     Column(Modifier.weight(1f).fillMaxHeight()) {
-                        AppTopBar(tab = tab, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
+                        AppTopBar(tab = tab, inAcademy = showAcademy, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
                         Box(Modifier.weight(1f).fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 22.dp)) {
+                            val pageKey = if (showAcademy) "academy" else tab.name
                             AnimatedContent(
-                                targetState = tab,
+                                targetState = pageKey,
                                 transitionSpec = {
                                     (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 26 }) togetherWith
                                         (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 34 })
                                 },
                                 modifier = Modifier.fillMaxSize(),
                                 label = "pageTransition",
-                            ) { currentTab ->
-                                when (currentTab) {
+                            ) { currentKey ->
+                              if (currentKey == "academy") {
+                                AcademyPage(
+                                    academy = academy,
+                                    manifest = manifest,
+                                    labRunning = labState.running,
+                                    onBack = { showAcademy = false },
+                                    onOpenTool = { id ->
+                                        showAcademy = false
+                                        selectedToolId = id
+                                        toolboxFilter = null
+                                        toolboxSearch = null
+                                        tab = Tab.Toolbox
+                                    },
+                                    onOpenChallenge = { cid ->
+                                        if (labState.running) {
+                                            runCatching { uriHandler.openUri("${labState.url.trimEnd('/')}/challenge/$cid") }
+                                        }
+                                    },
+                                )
+                              } else when (Tab.valueOf(currentKey)) {
                                     Tab.Workbench -> WorkbenchPage(
                                         manifest = manifest,
                                         runsDir = runsDir,
@@ -238,6 +267,7 @@ fun App() {
                                             tab = Tab.Toolbox
                                         },
                                         onOpenDirections = { tab = Tab.Directions },
+                                        onOpenAcademy = { showAcademy = true },
                                     )
                                     Tab.Directions -> DirectionsPage(
                                         manifest = manifest,
@@ -410,20 +440,27 @@ private fun SidebarNavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         )
         Spacer(Modifier.weight(1f))
         if (selected) {
-            Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent.copy(alpha = 0.9f)))
+            var dotIn by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { dotIn = true }
+            val dotScale by animateFloatAsState(
+                targetValue = if (dotIn) 1f else 0.2f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow),
+                label = "navDot",
+            )
+            Box(Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(RoundedCornerShape(999.dp)).background(p.accent.copy(alpha = 0.9f)))
         }
     }
 }
 
 @Composable
-private fun AppTopBar(tab: Tab, runnerUp: Boolean, labRunning: Boolean, themeMode: ThemeMode) {
+private fun AppTopBar(tab: Tab, inAcademy: Boolean, runnerUp: Boolean, labRunning: Boolean, themeMode: ThemeMode) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
-            "CTFkit  /  ${tabPageTitle(tab)}",
+            "CTFkit  /  ${if (inAcademy) "新手学院" else tabPageTitle(tab)}",
             style = TextStyle(color = p.placeholder, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
         )
         Spacer(Modifier.weight(1f))

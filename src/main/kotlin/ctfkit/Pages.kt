@@ -1,5 +1,10 @@
 package ctfkit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,7 +94,7 @@ private fun PageTitle(text: String) {
 }
 
 @Composable
-private fun PageScroll(content: @Composable () -> Unit) {
+internal fun PageScroll(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
 }
 
@@ -223,6 +228,7 @@ fun WorkbenchPage(
     onOpenWatch: () -> Unit,
     onOpenTool: (String) -> Unit,
     onOpenDirections: () -> Unit,
+    onOpenAcademy: () -> Unit,
 ) {
     val p = LocalPalette.current
     var clearNote by remember { mutableStateOf("") }
@@ -292,7 +298,7 @@ fun WorkbenchPage(
                 Spacer(Modifier.height(8.dp))
                 BasicText(
                     if (manifest != null) {
-                        "把复杂留给工具，把专注留给解题。${manifest.directions.size} 个方向、${manifest.readyCount} 个脚本和 34 关靶场都在这里。"
+                        "把复杂留给工具，把专注留给解题。${manifest.directions.size} 个方向、${manifest.readyCount} 个脚本和 44 关靶场都在这里。"
                     } else {
                         "没找到 scripts/manifest.json —— 请在 ctfkit 项目目录下启动，或用 -Dctfkit.scripts=... 指定。"
                     },
@@ -313,7 +319,7 @@ fun WorkbenchPage(
                 }
                 Spacer(Modifier.height(12.dp))
                 BasicText(
-                    if (labState.running) "本地靶场运行中 · 入口 ${labState.url}/（34 关故事地图）" else labState.hint,
+                    if (labState.running) "本地靶场运行中 · 入口 ${labState.url}/（44 关故事地图）" else labState.hint,
                     style = TextStyle(color = if (labState.running) p.accent2 else p.placeholder, fontSize = 11.sp, letterSpacing = 0.2.sp),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -322,8 +328,8 @@ fun WorkbenchPage(
             Spacer(Modifier.width(24.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ProgressRing(
-                    progress = flagRecords.size / 33f,
-                    centerLabel = "${flagRecords.size}/33",
+                    progress = flagRecords.size / 43f,
+                    centerLabel = "${flagRecords.size}/43",
                     centerSub = "FLAGS",
                     size = 98.dp,
                 )
@@ -342,7 +348,7 @@ fun WorkbenchPage(
                     BasicText("把页面或题解里拿到的 flag 粘进来，通过后计入学习进度。", style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Pill("${flagRecords.size} / 33", p.accent2)
+                Pill("${flagRecords.size} / 43", p.accent2)
             }
             Spacer(Modifier.height(12.dp))
             if (flagRecords.isNotEmpty()) {
@@ -691,25 +697,33 @@ fun WorkbenchPage(
         }
     }
 
-    val newcomerCard: @Composable () -> Unit = {
+    // 第 45 轮（v1.11.0）：工作台入口卡改为「新手学院」（多方向六步 + 工具直链 + 配套新题，唯一源头 academy.json）
+    val academyCard: @Composable () -> Unit = {
         TechCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText("新手路径 · Web 六步", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                BasicText("新手学院", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
                 Spacer(Modifier.width(8.dp))
                 Pill("START HERE", p.accent2)
+                Spacer(Modifier.weight(1f))
+                UiButton("进入 →", onClick = onOpenAcademy, kind = UiButtonKind.Secondary, compact = true)
             }
             Spacer(Modifier.height(8.dp))
-            newcomerSteps.forEachIndexed { i, step ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.Top) {
-                    Box(
-                        Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(p.accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText("${i + 1}", style = TextStyle(color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold))
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    BasicText(step, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 16.sp), modifier = Modifier.weight(1f))
-                }
+            BasicText(
+                "汇总到一个源头：Web / Reverse / Misc 六步入门 + 工具直链 + 配套靶场题；Crypto / Pwn 下一批开放。",
+                style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill("Web · 6 步", p.accent)
+                Pill("Reverse · 6 步", p.accent2)
+                Pill("Misc · 6 步", p.warning)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill("Crypto · 规划中", p.placeholder)
+                Pill("Pwn · 规划中", p.placeholder)
+                Spacer(Modifier.weight(1f))
+                BasicText("总览页含新手误区", style = TextStyle(color = p.placeholder, fontSize = 10.sp))
             }
         }
     }
@@ -724,9 +738,9 @@ fun WorkbenchPage(
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
                     StatTile("可用工具", manifest?.readyCount ?: 331, "SCRIPTS", p.accent2, Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
-                    StatTile("靶场关卡", 34, "33 FLAGS", p.warning, Modifier.weight(1f))
+                    StatTile("靶场关卡", 44, "43 FLAGS", p.warning, Modifier.weight(1f))
                     Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
-                    StatTile("已提交", flagRecords.size, "OF 33", p.success, Modifier.weight(1f))
+                    StatTile("已提交", flagRecords.size, "OF 43", p.success, Modifier.weight(1f))
                 }
             }
         }
@@ -773,7 +787,7 @@ fun WorkbenchPage(
                     Column(Modifier.weight(0.94f)) {
                         AnimatedEntrance(14) { watchCard() }
                         Spacer(Modifier.height(14.dp))
-                        AnimatedEntrance(15) { newcomerCard() }
+                        AnimatedEntrance(15) { academyCard() }
                     }
                 }
             } else {
@@ -784,7 +798,7 @@ fun WorkbenchPage(
                     Spacer(Modifier.height(14.dp))
                     AnimatedEntrance(14) { watchCard() }
                     Spacer(Modifier.height(14.dp))
-                    AnimatedEntrance(15) { newcomerCard() }
+                    AnimatedEntrance(15) { academyCard() }
                 }
             }
         }
@@ -1306,14 +1320,23 @@ fun ToolboxPage(
         }
         // ---- 右列：工具详情（整列滚动） ----
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-            if (tool == null) {
-                EmptyState(
-                    title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
-                    hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
-                    modifier = Modifier.padding(top = 48.dp),
-                )
-            } else {
-                ToolDetail(tool, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = tool.id in favorites, onToggleFavorite = { onToggleFavorite(tool.id) })
+            // 第 45 轮（v1.11.0）动效增强：切换工具时详情区淡入 + 轻微上滑（不在列表与详情之间硬切）
+            AnimatedContent(
+                targetState = tool,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 26 }) togetherWith fadeOut(tween(110))
+                },
+                label = "toolDetailSwitch",
+            ) { shown ->
+                if (shown == null) {
+                    EmptyState(
+                        title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
+                        hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
+                        modifier = Modifier.padding(top = 48.dp),
+                    )
+                } else {
+                    ToolDetail(shown, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = shown.id in favorites, onToggleFavorite = { onToggleFavorite(shown.id) })
+                }
             }
         }
     }
@@ -2181,7 +2204,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.10.2 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.11.0 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }
@@ -2189,12 +2212,12 @@ fun SettingsPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("${manifest?.directions?.size ?: 13} 个方向", p.accent)
                     Pill("${manifest?.tools?.size ?: 331} 个工具", p.accent2)
-                    Pill("34 关靶场", p.warning)
+                    Pill("44 关靶场", p.warning)
                     Pill("23 个配方", p.success)
                 }
                 Spacer(Modifier.height(10.dp))
                 BasicText(
-                    "本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：67 套 482 条",
+                    "本地靶场：44 关 · 43 颗 flag ｜ 学习模式：44 份分步题解 + 下一关推荐 ｜ 校验：68 套 486 条",
                     style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 19.sp),
                 )
                 Spacer(Modifier.height(14.dp))

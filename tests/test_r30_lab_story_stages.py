@@ -3,7 +3,7 @@
 """test_r30_lab_story_stages.py — 第 30 轮（v1.1.0）：靶场全量有趣文案 + 旧 14 关两阶段 Boss 彩蛋测试。
 
 覆盖：
-  * 34 关元数据每关都有 story（有趣小剧场）和 hint（直白提示），旧 14 关 stages==2 且带 stage2_hint；
+  * 44 关元数据每关都有 story（有趣小剧场）和 hint（直白提示），旧 14 关 stages==2 且带 stage2_hint；
     首页是故事化新手村地图（区块旁白 + 每关 story，HTML 正确转义不出现裸 <script>，不泄露 flag）；
   * SQL 家族（get/err/bool/post/json）阶段 2 经同一注入点读取 secrets 表 name='stage2' Boss 宝箱；
   * 其余 8 个老靶位（nosql/xss/cmd/path/ssrf/ssti/crlf/xxe）阶段 2 触发条件 + 负面不泄露检查；
@@ -85,7 +85,7 @@ def test_story_metadata_and_storybook_homepage():
     assert "<script>" not in body and "&lt;script&gt;" in body
     assert "flag{" not in body
     j = json.loads(fetch("/challenges")[2])
-    assert j["count"] == 34 and len(j["challenges"]) == 34
+    assert j["count"] == 44 and len(j["challenges"]) == 44
     assert j["version"] == "1.1"
     staged = []
     for c in j["challenges"]:
@@ -232,7 +232,7 @@ def test_list_cli_and_patrol():
     p = subprocess.run([sys.executable, LAB, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert p.returncode == 0
     out = p.stdout
-    assert "剧情：" in out and "提示：" in out and "共 34 关" in out and "两阶段" in out
+    assert "剧情：" in out and "提示：" in out and "共 44 关" in out and "两阶段" in out
     assert out.count("[两阶段]") == 14, out.count("[两阶段]")
     assert "flag{" not in out, "--list 关卡表不应泄露答案"
     # lab_patrol 默认 9 端点在新版本上仍全绿

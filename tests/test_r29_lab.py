@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""test_r29_lab.py — 第 29 轮（v1.0.0）：本地靶场 vuln_lab 新手村化（34 关、flag{...}、入门/简单/进阶）行为测试。
+"""test_r29_lab.py — 第 29 轮（v1.0.0）：本地靶场 vuln_lab 新手村化（44 关、flag{...}、入门/简单/进阶）行为测试。
 
 起真实 vuln_lab 子进程（随机端口），验证：
-  * 首页列出关卡与提示、/challenges JSON 34 关且不泄露任何 flag；
+  * 首页列出关卡与提示、/challenges JSON 44 关且不泄露任何 flag；
   * 20 个 easy 新手关按提示解法都能拿到各自 flag（信息泄露 7 / 逻辑与权限 7 / 编码与弱口令 6）；
   * 旧 /vuln/* 注入靶位仍可用（union 回显新 flag、xss/cmd/path/ssrf/ssti/nosql/xxe/crlf 等）；
-  * 源码里 flag 字面量格式统一 flag{...}（无旧 ISCTF{）、关卡数 34、flag 互不重复；
+  * 源码里 flag 字面量格式统一 flag{...}（无旧 ISCTF{）、关卡数 44、flag 互不重复；
   * lab_patrol 默认 9 端点巡检对新手村化后的靶场仍全绿。
 """
 import codecs
@@ -86,14 +86,14 @@ def run_json(script, *args, expect=0, timeout=60):
 # ── 首页 / 关卡表 ────────────────────────────────────────────────────────────
 def test_lab_homepage_and_challenges_no_flag_leak():
     st, hd, body = fetch("/")
-    assert st == 200 and "CTF 新手村靶场" in body and "共 <b>34</b> 个关卡" in body, body[:300]
+    assert st == 200 and "CTF 新手村靶场" in body and "共 <b>44</b> 个关卡" in body, body[:300]
     for kw in ("SQL 注入", "信息泄露", "编码与弱口令", "逻辑与权限", "/easy/robots.txt" if False else "/robots.txt", "/easy/base64", "/easy/idor?uid=1"):
         assert kw in body, kw
     assert "X-Lab" in hget(hd, "X-Lab") or hget(hd, "X-Lab") == "vuln", hd
     st2, hd2, cbody = fetch("/challenges")
     assert st2 == 200 and "application/json" in hget(hd2, "Content-Type"), hd2
     j = json.loads(cbody)
-    assert j["lab"] == "VulnLab" and j["version"] == "1.1" and j["count"] == 34 and len(j["challenges"]) == 34, j["count"]
+    assert j["lab"] == "VulnLab" and j["version"] == "1.1" and j["count"] == 44 and len(j["challenges"]) == 44, j["count"]
     cats = {c["category"] for c in j["challenges"]}
     assert {"SQL 注入", "注入与绕过", "信息泄露", "编码与弱口令", "逻辑与权限"} <= cats, cats
     diffs = {c["difficulty"] for c in j["challenges"]}

@@ -100,6 +100,13 @@ try:
 except Exception:
     GUIDES = {}
 
+# 第 45 轮（v1.11.0）：靶场新篇试点（Reverse 5 + Misc 5，内部模块 _arena.py 生成附件与页面）
+try:
+    import _arena as _ARENA
+    ARENA_CHALLENGES = _ARENA.ARENA_CHALLENGES
+except Exception:
+    ARENA_CHALLENGES = []
+
 
 # ── 第 30 轮（v1.1.0）：34 关元数据：标题有梗 + story 小剧场（有趣） + hint 大白话（直白） ──────────
 OLD_CHALLENGES = [
@@ -210,7 +217,7 @@ EASY_CHALLENGES = [
      "试 ?pass=123456 或 admin123。"),
 ]
 
-CHALLENGES = OLD_CHALLENGES + EASY_CHALLENGES
+CHALLENGES = OLD_CHALLENGES + EASY_CHALLENGES + ARENA_CHALLENGES
 
 # 第 30 轮（v1.1.0）：旧 14 关第二阶段（Boss 彩蛋）说明；SQL 家族共用一个 secrets 表 Boss 宝箱
 STAGE2 = {
@@ -236,6 +243,8 @@ REGION_STORY = {
     "信息泄露": "📜 信息泄露巷：村口的黑板、源代码、备份文件、响应头、JS 文件……总有人忘记收拾。",
     "编码与弱口令": "🔤 译码铺 & 弱口令茶摊：乱码、哈希和 123456，新手的快乐老家。",
     "逻辑与权限": "🎭 身份迷宫：Cookie、UID、WAF、请求头和请求方法，每个门卫都有自己的小毛病。",
+    "Reverse": "🧩 逆向工坊：门禁脚本、字节码、RC4 密码本和迷宫——把程序读回它本来的意思。",
+    "Misc": "🔍 杂项集市：图片尾巴、看不见的字符、外星咒语、收音机摩斯和压缩包备注，眼力与脑洞都要。",
 }
 
 
@@ -604,7 +613,7 @@ li{margin:8px 0}.tag{display:inline-block;background:#16171B;border:1px solid #2
                        % (html.escape(diff), stage_badge, html.escape(path if path.startswith("/") else "/vuln/get"),
                           html.escape(title), html.escape(path), html.escape(story), html.escape(hint)))
         out.append("</ul>")
-    out.append('<p class="hint">建议顺序：入门（信息泄露/编码）→ 简单（逻辑与权限）→ 进阶（SQL 注入/XXE，两阶段彩蛋）。<br>📖 卡住了想对答案/看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a>；命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。</p>')
+    out.append('<p class="hint">建议顺序：入门（信息泄露/编码/Reverse/Misc）→ 简单（逻辑与权限）→ 进阶（SQL 注入/XXE，两阶段彩蛋；新篇 Reverse/Misc 5+5 关）。<br>📖 卡住了想对答案/看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a>；命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。</p>')
     return "".join(out)
 
 # 入门关卡的编码文本（运行时计算好，页面直接嵌入；源码中不出现编码关 flag 明文）
@@ -847,6 +856,26 @@ class H(BaseHTTPRequestHandler):
                 time.sleep(min(secs, 10))
                 return self._send(200, body.replace("行（刚睡醒）", "行，刚打了个哈欠 (slept)"))
             return self._send(200, body)
+
+        # ---------- 第 45 轮（v1.11.0）：靶场新篇试点 /challenge/<id> 与附件下载 ----------
+        if p.startswith("/challenge/"):
+            cid = urllib.parse.unquote(p[len("/challenge/"):]).strip("/")
+            if cid in _ARENA.ARENA_BY_ID:
+                ch = _ARENA.ARENA_BY_ID[cid]
+                return self._send(200, page("🧩 新篇 · %s" % ch[1], html_mod.escape(ch[5]),
+                                            _ARENA.render_body(cid), tip=html_mod.escape(ch[6])))
+            return self._send(404, page("没有这个新篇关卡", "地图上暂时找不到这块新大陆。",
+                                        '<p>没有这个关卡 id：%s。回 <a href="/">新手村地图</a> 看看吧。</p>' % html_mod.escape(cid[:40])))
+        if p.startswith("/lab/file/"):
+            rest = p[len("/lab/file/"):]
+            if "/" in rest:
+                cid_raw, fn_raw = rest.split("/", 1)
+                data, mime = _ARENA.find_attachment(urllib.parse.unquote(cid_raw), urllib.parse.unquote(fn_raw))
+                if data is not None:
+                    fn = urllib.parse.unquote(fn_raw)
+                    return self._send(200, data, mime or "application/octet-stream",
+                                      extra_headers={"Content-Disposition": 'attachment; filename="%s"' % fn.replace('"', "")})
+            return self._send(404, "attachment not found", "text/plain; charset=utf-8")
 
         # ---------- 第 29 轮（v1.0.0）：新手村 easy 关卡（20 个）；第 30 轮补齐有趣文案 ----------
         if p == "/challenges":

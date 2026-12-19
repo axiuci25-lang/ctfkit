@@ -31,8 +31,17 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.10.2", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.11.0", "${m.appName}/${m.author}/${m.appVersion}")
     check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
+    // 第 45 轮（v1.11.0）：新手学院唯一数据源 scripts/academy/academy.json 可加载（6 方向 / 新篇 10 关）
+    val ac = AcademyLoader.load(resolveAcademyFile(scripts))
+    check(
+        "academy-source-6dirs-10arena",
+        ac != null && ac.directions.size == 6 && ac.direction("reverse")?.steps?.size == 6 && ac.direction("misc")?.steps?.size == 6 &&
+            ac.direction("crypto")?.status == "planned" && ac.direction("pwn")?.steps?.isEmpty() == true &&
+            ac.arenaOf("reverse").size == 5 && ac.arenaOf("misc").size == 5,
+        "dirs=${ac?.directions?.size} arena=${ac?.arena?.size}",
+    )
     // 方向落地会让 ready/planned 变动（T10 后 82/15），这里只钉住不变量，不写死数字：
     check(
         "manifest-ready-planned-partition",

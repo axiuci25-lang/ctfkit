@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.10.2"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.11.0"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
@@ -2523,7 +2523,7 @@ R27_TOOLS = [
 R31_TOOLS = [
     # ── 第 31 轮：automation 新子类「学习·题解」4 个（学习计划 / 进度打卡 / 题解导出 / 抽认卡；v1.2.0）
     ("automation", "study_plan", "新手学习计划生成器", "automation/study_plan.py",
-     "从本地靶场 /challenges 拉取 34 关元数据，按难度（入门→简单→进阶）生成新手学习计划：Markdown 勾选清单（每关含剧情/直白提示/入口/题解链接）或 JSON 结构化计划；--out 写入 Markdown 文件；靶场连不上/返回坏 JSON/写文件失败给友好错误并以 2 退出",
+     "从本地靶场 /challenges 拉取 44 关元数据，按难度（入门→简单→进阶）生成新手学习计划：Markdown 勾选清单（每关含剧情/直白提示/入口/题解链接）或 JSON 结构化计划；--out 写入 Markdown 文件；靶场连不上/返回坏 JSON/写文件失败给友好错误并以 2 退出",
      "刚接触 Web 靶场不知道从哪关开始：先生成一份按难度排好的学习计划，做完一关勾一格。",
      "先启动本地靶场：python scripts/web/lab/vuln_lab.py（默认 http://127.0.0.1:8899）。",
      "JSON：total / by_difficulty / stages2 / plan（order,id,title,category,difficulty,path,story,hint,stages,guide）/ saved_to（--out 时）。",
@@ -2546,11 +2546,11 @@ R31_TOOLS = [
       _arg("json", "输出 JSON", "check")], True),
     ("automation", "guide_export", "学习题解导出器", "automation/guide_export.py",
      "从本地靶场 /challenges 取关卡表，再逐关请求 /guide/<id>?format=json，拼成可离线阅读的 Markdown 题解合集（知识点/分步思路/验证命令/答案/常见坑）：--id 单关可选，--out 写文件（缺省打印），--json 输出摘要（ids/answer_count/markdown_len）；连不上/坏 JSON/缺字段/坏 id 友好错误退出 2",
-     "想离线复习或打印题解：把 VulnLab 学习模式 34 关题解一键导出成一份 Markdown。",
+     "想离线复习或打印题解：把 VulnLab 学习模式 44 关题解一键导出成一份 Markdown。",
      "先启动本地靶场；学习模式 /guide 为准（含剧透答案，注意保管）。",
      "JSON：total / ids / answer_count / markdown_len / saved_to（--out 时）/ markdown（未写文件时）。",
      [_arg("url", "靶场地址（默认 http://127.0.0.1:8899）", "text", advanced=True, placeholder="http://127.0.0.1:8899"),
-      _arg("id", "只导出指定关卡 id（缺省导出全部 34 关）", "text", advanced=True, placeholder="sqli_union"),
+      _arg("id", "只导出指定关卡 id（缺省导出全部 44 关）", "text", advanced=True, placeholder="sqli_union"),
       _arg("out", "写入 Markdown 文件（缺省打印到 stdout）", "text", advanced=True, placeholder="study_guides.md"),
       _arg("json", "输出 JSON 摘要", "check")], True),
     ("automation", "study_quiz", "学习抽认卡小测", "automation/study_quiz.py",

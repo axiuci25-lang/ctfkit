@@ -387,9 +387,155 @@ GUIDES = {
         "answers": ["flag{weak_password_admin}"],
         "pitfalls": "参数名是 pass；123456 和 admin123 都能登录。",
     },
+    # ── 第 45 轮（v1.11.0）：靶场新篇试点 · Reverse 5 关 ───────────────────────
+    "rev_xor_gate": {
+        "knowledge": "单字节异或：密文每个字节都和同一把 0–255 的钥匙异或；已知明文前缀可以反推钥匙。",
+        "steps": [
+            "下载 gate.py，看 DATA 是 hex 字节串、XOR_KEY 是单字节。",
+            "已知 flag 以 f 开头：key = DATA[0] ^ ord('f') = 0x5A。",
+            "把 DATA 每个字节异或 key 还原明文，得到完整 flag。",
+        ],
+        "commands": [
+            BASE + "/challenge/rev_xor_gate",
+            BASE + "/lab/file/rev_xor_gate/gate.py",
+            "python -c \"h='DATA_HEX';b=bytes.fromhex(h);k=b[0]^ord('f');print(bytes(x^k for x in b).decode())\"",
+        ],
+        "answers": ["flag{x0r_g4t3_ok}"],
+        "pitfalls": "异或钥匙是单字节 0x5A；别把 hex 直接当 ASCII 读。",
+    },
+    "rev_pyc_whisper": {
+        "knowledge": ".pyc 头部前 16 字节是元数据，后面是 marshal 序列化的 code object；常量表里常藏关键字符串。",
+        "steps": [
+            "下载 checker.pyc，先看文件头魔数与字节码版本。",
+            "跳过前 16 字节，用 marshal.loads 读取 code object，递归查看 co_consts。",
+            "找到 base64 常量 cHljX3doMXNwM3Jfb2s=，解码得到 pyc_wh1sp3r_ok。",
+            "按 flag{pyc_wh1sp3r_ok} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/rev_pyc_whisper",
+            BASE + "/lab/file/rev_pyc_whisper/checker.pyc",
+            "python -c \"import marshal,types;d=open('checker.pyc','rb').read();c=marshal.loads(d[16:]);print(c.co_consts)\"",
+            "python -c \"import base64;print(base64.b64decode('cHljX3doMXNwM3Jfb2s=').decode())\"",
+        ],
+        "answers": ["flag{pyc_wh1sp3r_ok}"],
+        "pitfalls": "不要直接 strings 看到 flag 就提交，这里只有 base64 常量；.pyc 版本要匹配当前 Python。",
+    },
+    "rev_rc4_notebook": {
+        "knowledge": "RC4 是对称流密码：同一 key 做两次得到原文；脚本里 KEY 和算法都给了。",
+        "steps": [
+            "下载 notebook.py 和 cipher.txt，看 KEY=b'amber'、CIPHER_HEX 是密文 hex。",
+            "rc4(KEY, data) 就是加密也是解密：把密文字节再跑一次 rc4。",
+            "输出即 flag。",
+        ],
+        "commands": [
+            BASE + "/challenge/rev_rc4_notebook",
+            "python -c \"import sys;sys.path.insert(0,'.');from notebook import rc4,KEY,CIPHER_HEX;print(rc4(KEY,bytes.fromhex(CIPHER_HEX)).decode())\"",
+        ],
+        "answers": ["flag{rc4_n0teb00k}"],
+        "pitfalls": "RC4 的 KSA/PRGA 下标是 0–255 循环；不要用在线工具乱换 key 编码。",
+    },
+    "rev_maze_key": {
+        "knowledge": "迷宫题先画图/BFS 找从 S 到 E 的方向序列；脚本用路径字节异或解密 SECRET。",
+        "steps": [
+            "下载 maze.py，读 MAZE：7×7，S 在 (1,1)，E 在 (5,5)。",
+            "沿第一行向右 4 步到最右通路，再向下 4 步到 E：路径 RRRRDDDD。",
+            "运行 python maze.py RRRRDDDD，脚本用路径异或 SECRET 打印 flag。",
+        ],
+        "commands": [
+            BASE + "/challenge/rev_maze_key",
+            "python maze.py RRRRDDDD",
+        ],
+        "answers": ["flag{m4z3_p4th_0k}"],
+        "pitfalls": "方向大小写不敏感但撞墙就失败；R=右 D=下（U/D/L/R）。",
+    },
+    "rev_base64_loop": {
+        "knowledge": "编码套娃：先倒序再 Base64；逆过程是 Base64 解码再反转字符串。",
+        "steps": [
+            "下载 layer.py，读 encode(s)：base64.b64encode(s[::-1])。",
+            "把 TARGET 做 base64 解码，再把结果倒过来。",
+            "得到 l4y3r_by_l4y3r，按 flag{l4y3r_by_l4y3r} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/rev_base64_loop",
+            "python -c \"import base64;print(base64.b64decode('cjN5NGxfeWJfcjN5NGw=').decode()[::-1])\"",
+        ],
+        "answers": ["flag{l4y3r_by_l4y3r}"],
+        "pitfalls": "顺序别搞反：先解 Base64 再反转，不是先反转 TARGET。",
+    },
+    # ── 第 45 轮（v1.11.0）：靶场新篇试点 · Misc 5 关 ──────────────────────────
+    "misc_png_tail": {
+        "knowledge": "PNG 以 IEND 块结束；IEND 之后追加的数据会被图片查看器忽略，但文件扫描能看到。",
+        "steps": [
+            "下载 photo.png，确认前 8 字节是 PNG 魔数。",
+            "找 IEND 块之后的内容（misc_eof_scan 或直接读文件末尾）。",
+            "尾巴里是 png_t4il_s3cr3t，按 flag{png_t4il_s3cr3t} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/misc_png_tail",
+            "python -c \"d=open('photo.png','rb').read();print(d[d.rindex(b'IEND')+8:])\"",
+        ],
+        "answers": ["flag{png_t4il_s3cr3t}"],
+        "pitfalls": "尾附在 IEND 的 8 字节（length+type+crc）之后；不要只看 IDAT。",
+    },
+    "misc_zero_width": {
+        "knowledge": "零宽字符隐写：U+200B 当 0、U+200C 当 1，按 8 位一组转 ASCII。",
+        "steps": [
+            "下载 notice.txt，肉眼看是普通通知，但字符数明显偏多。",
+            "用 misc_whitespace_stego.py --file notice.txt --mode decode。",
+            "解出 zero_w1dth_0k，按 flag{zero_w1dth_0k} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/misc_zero_width",
+            "python scripts/misc/whitespace_stego.py --file notice.txt --mode decode --json",
+        ],
+        "answers": ["flag{zero_w1dth_0k}"],
+        "pitfalls": "零宽字符肉眼不可见，必须用脚本或十六进制查看；别把它们当空格删掉。",
+    },
+    "misc_brainfuck": {
+        "knowledge": "Brainfuck 八符号语言：+/- 改当前格、<> 移指针、[] 循环、. 输出。",
+        "steps": [
+            "下载 spell.bf，确认只由 + - < > [ ] . , 组成。",
+            "用 misc_brainfuck.py --file spell.bf 运行。",
+            "输出 brainfuck_0k，按 flag{brainfuck_0k} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/misc_brainfuck",
+            "python scripts/misc/brainfuck.py --file spell.bf",
+        ],
+        "answers": ["flag{brainfuck_0k}"],
+        "pitfalls": "直接拿眼睛读 BF 很痛苦，交给解释器；注意步数上限。",
+    },
+    "misc_morse_audio": {
+        "knowledge": "音频摩斯：短音=点，长音=划，字母间有间隔；常用 80ms 点长。",
+        "steps": [
+            "下载 radio.wav，用 misc_morse_audio.py --file radio.wav 解码。",
+            "得到字母串 MORSE0K。",
+            "按提示转小写：flag{morse0k}。",
+        ],
+        "commands": [
+            BASE + "/challenge/misc_morse_audio",
+            "python scripts/misc/morse_audio.py --file radio.wav --json",
+        ],
+        "answers": ["flag{morse0k}"],
+        "pitfalls": "解码结果是大写字母+数字，提交 flag 时里面要小写。",
+    },
+    "misc_zip_note": {
+        "knowledge": "ZIP 文件除了文件内容，还有每个条目的注释和整个压缩包的 comment 字段。",
+        "steps": [
+            "下载 secret.zip，先解压看 readme.txt（只有一句提示）。",
+            "用 zipfile.ZipFile('secret.zip').comment 读取压缩包注释。",
+            "得到 zip_c0mm3nt_0k，按 flag{zip_c0mm3nt_0k} 提交。",
+        ],
+        "commands": [
+            BASE + "/challenge/misc_zip_note",
+            "python -c \"import zipfile;print(zipfile.ZipFile('secret.zip').comment.decode())\"",
+        ],
+        "answers": ["flag{zip_c0mm3nt_0k}"],
+        "pitfalls": "别只解压文件；注释字段不在 readme.txt 里。",
+    },
 }
 
-# 第 32 轮（v1.3.0）：33 颗 flag → 归属关卡（flag 提交校验用；从原 vuln_lab 迁移来避免答案字面量重复）
+# 第 32 轮（v1.3.0）：原 33 颗 flag → 归属关卡（第 45 轮新增 10 颗 → 共 43 颗）（flag 提交校验用；从原 vuln_lab 迁移来避免答案字面量重复）
 FLAG_OWNERS = {
     "flag{l4b_union_1s_e4sy}": "sqli_union",
     "flag{l4b_bool_bl1nd_0k}": "sqli_bool",
@@ -424,4 +570,15 @@ FLAG_OWNERS = {
     "flag{hex_encode_is_easy}": "hex",
     "flag{md5_is_password}": "md5",
     "flag{weak_password_admin}": "weakpass",
+    # 第 45 轮（v1.11.0）：靶场新篇试点 10 颗 flag
+    "flag{x0r_g4t3_ok}": "rev_xor_gate",
+    "flag{pyc_wh1sp3r_ok}": "rev_pyc_whisper",
+    "flag{rc4_n0teb00k}": "rev_rc4_notebook",
+    "flag{m4z3_p4th_0k}": "rev_maze_key",
+    "flag{l4y3r_by_l4y3r}": "rev_base64_loop",
+    "flag{png_t4il_s3cr3t}": "misc_png_tail",
+    "flag{zero_w1dth_0k}": "misc_zero_width",
+    "flag{brainfuck_0k}": "misc_brainfuck",
+    "flag{morse0k}": "misc_morse_audio",
+    "flag{zip_c0mm3nt_0k}": "misc_zip_note",
 }

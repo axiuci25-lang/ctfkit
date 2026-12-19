@@ -2,6 +2,8 @@ package ctfkit
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -167,6 +170,13 @@ fun UiButton(
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    // 第 45 轮（v1.11.0）动效增强：按下轻微压缩 + 松手弹性回弹（spring，0.955 → 1）
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.955f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
+        label = "btnPress",
+    )
     val shape = RoundedCornerShape(if (compact) 8.dp else 10.dp)
     val alpha by animateFloatAsState(if (enabled) 1f else 0.40f, tween(160), label = "btnAlpha")
     val primaryHover = if (p.dark) Color(0xFFFFC584) else Color(0xFFA0561F)
@@ -199,7 +209,7 @@ fun UiButton(
     val vPad = if (compact) 6.dp else 10.dp
     Box(
         modifier = modifier
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer { this.alpha = alpha; scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .background(baseBg)
             .border(1.dp, borderColor, shape)

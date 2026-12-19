@@ -4,10 +4,10 @@
   "name": "CTFkit",
   "package": "com.better.ctfkit",
   "author": "axiuci",
-  "version": "1.10.2"
+  "version": "1.11.0"
  },
  "generated_by": "tools/build_manifest.py",
- "generated_at": "2026-12-19 13:05:39",
+ "generated_at": "2026-12-19 13:57:06",
  "directions": [
   {
    "id": "web",
@@ -27229,7 +27229,7 @@
    "kit": "ctfkit",
    "group": "14_automation_study",
    "name": "新手学习计划生成器",
-   "desc": "从本地靶场 /challenges 拉取 34 关元数据，按难度（入门→简单→进阶）生成新手学习计划：Markdown 勾选清单（每关含剧情/直白提示/入口/题解链接）或 JSON 结构化计划；--out 写入 Markdown 文件；靶场连不上/返回坏 JSON/写文件失败给友好错误并以 2 退出",
+   "desc": "从本地靶场 /challenges 拉取 44 关元数据，按难度（入门→简单→进阶）生成新手学习计划：Markdown 勾选清单（每关含剧情/直白提示/入口/题解链接）或 JSON 结构化计划；--out 写入 Markdown 文件；靶场连不上/返回坏 JSON/写文件失败给友好错误并以 2 退出",
    "when": "刚接触 Web 靶场不知道从哪关开始：先生成一份按难度排好的学习计划，做完一关勾一格。",
    "need": "先启动本地靶场：python scripts/web/lab/vuln_lab.py（默认 http://127.0.0.1:8899）。",
    "got": "JSON：total / by_difficulty / stages2 / plan（order,id,title,category,difficulty,path,story,hint,stages,guide）/ saved_to（--out 时）。",
@@ -27418,7 +27418,7 @@
    "group": "14_automation_study",
    "name": "学习题解导出器",
    "desc": "从本地靶场 /challenges 取关卡表，再逐关请求 /guide/<id>?format=json，拼成可离线阅读的 Markdown 题解合集（知识点/分步思路/验证命令/答案/常见坑）：--id 单关可选，--out 写文件（缺省打印），--json 输出摘要（ids/answer_count/markdown_len）；连不上/坏 JSON/缺字段/坏 id 友好错误退出 2",
-   "when": "想离线复习或打印题解：把 VulnLab 学习模式 34 关题解一键导出成一份 Markdown。",
+   "when": "想离线复习或打印题解：把 VulnLab 学习模式 44 关题解一键导出成一份 Markdown。",
    "need": "先启动本地靶场；学习模式 /guide 为准（含剧透答案，注意保管）。",
    "got": "JSON：total / ids / answer_count / markdown_len / saved_to（--out 时）/ markdown（未写文件时）。",
    "entry": "automation/guide_export.py",
@@ -27437,7 +27437,7 @@
     },
     {
      "key": "id",
-     "label": "只导出指定关卡 id（缺省导出全部 34 关）",
+     "label": "只导出指定关卡 id（缺省导出全部 44 关）",
      "type": "text",
      "required": false,
      "advanced": true,
