@@ -234,7 +234,16 @@ fun WorkbenchPage(
     // 第 34 轮（v1.5.0）：工作台「学习模式」卡新增下一关推荐（GET /api/next）
     var nextMsg by remember { mutableStateOf("") }
     var nextBusy by remember { mutableStateOf(false) }
-    val watchOv = remember(watchRefresh, runsVersion) { loadWatchOverview(watchDir) }
+    // 第 43 轮（v1.10.1）：巡检历史/最近任务涉及磁盘 IO，放到 IO 线程避免大日志卡界面
+    var watchState by remember(watchDir) { mutableStateOf(WatchOverview(false, 0, 0, 0, 0, 0, emptyList(), 0)) }
+    LaunchedEffect(watchDir, watchRefresh, runsVersion) {
+        watchState = withContext(Dispatchers.IO) { loadWatchOverview(watchDir) }
+    }
+    val watchOv = watchState
+    var recentRecords by remember(runsDir) { mutableStateOf(emptyList<ctfkit.runner.RunRecord>()) }
+    LaunchedEffect(runsDir, runsVersion) {
+        recentRecords = withContext(Dispatchers.IO) { runCatching { RunsStore.list(runsDir) }.getOrDefault(emptyList()) }
+    }
     PageScroll {
         PageTitle("工作台")
         Text(
@@ -512,7 +521,7 @@ fun WorkbenchPage(
         }
         Spacer(Modifier.height(16.dp))
 
-        val records = remember(runsDir, runsVersion) { RunsStore.list(runsDir) }
+        val records = recentRecords
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("最近任务" + if (noPersist) "（不落盘已开启：新任务不写入 runs/）" else "")
@@ -1004,6 +1013,37 @@ private fun SelectDropdown(
     }
 }
 
+// 第 43 轮（v1.10.1）：表单默认值统一从 manifest 初始化（含 check 默认勾选与 select 默认选项），「重置参数」也复用同一套逻辑
+private fun initialValues(tool: ToolSpec): Map<String, String> = mutableMapOf<String, String>().apply {
+    tool.args.forEach { a -> if (a.type != "select" && a.type != "check" && !a.default.isNullOrEmpty()) put(a.key, a.default!!) }
+}
+
+private fun initialChecks(tool: ToolSpec): Map<String, Boolean> = mutableMapOf<String, Boolean>().apply {
+    tool.args.forEach { a ->
+        if (a.type == "check") {
+            val v = a.default?.trim()?.lowercase()
+            if (v == "true" || v == "1" || v == "yes") put(a.key, true)
+        }
+    }
+}
+
+private fun initialSelects(tool: ToolSpec): Map<String, Int> = mutableMapOf<String, Int>().apply {
+    tool.args.forEach { a ->
+        if (a.type == "select" && !a.default.isNullOrEmpty()) {
+            val idx = a.options.indexOfFirst { it.value == a.default }
+            if (idx >= 0) put(a.key, idx)
+        }
+    }
+}
+
+/** 大输出只显示尾部 N 行，避免把整段十万行日志塞进 Compose 文本导致界面卡死；复制输出仍是完整内容。 */
+private fun tailForDisplay(text: String, maxLines: Int): String {
+    val body = text.trimEnd()
+    val lines = body.lines()
+    if (lines.size <= maxLines) return body
+    return "… 已省略前 ${lines.size - maxLines} 行（复制输出仍为完整内容）\n" + lines.takeLast(maxLines).joinToString("\n")
+}
+
 @Composable
 private fun ToolDetail(
     tool: ToolSpec,
@@ -1017,15 +1057,9 @@ private fun ToolDetail(
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val toolKey = tool.id
-    val values = remember(toolKey) {
-        mutableStateMapOf<String, String>().apply {
-            tool.args.forEach { a ->
-                if (a.type != "select" && a.type != "check" && !a.default.isNullOrEmpty()) put(a.key, a.default!!)
-            }
-        }
-    }
-    val checks = remember(toolKey) { mutableStateMapOf<String, Boolean>() }
-    val selects = remember(toolKey) { mutableStateMapOf<String, Int>() }
+    val values = remember(toolKey) { mutableStateMapOf<String, String>().apply { putAll(initialValues(tool)) } }
+    val checks = remember(toolKey) { mutableStateMapOf<String, Boolean>().apply { putAll(initialChecks(tool)) } }
+    val selects = remember(toolKey) { mutableStateMapOf<String, Int>().apply { putAll(initialSelects(tool)) } }
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
@@ -1079,9 +1113,7 @@ private fun ToolDetail(
                     // 第 33 轮（v1.4.0）工具页体验：一键重置参数回默认值
                     Button(onClick = {
                         values.clear(); checks.clear(); selects.clear()
-                        tool.args.forEach { a ->
-                            if (a.type != "select" && a.type != "check" && !a.default.isNullOrEmpty()) values[a.key] = a.default!!
-                        }
+                        values.putAll(initialValues(tool)); checks.putAll(initialChecks(tool)); selects.putAll(initialSelects(tool))
                     }) { Text("重置参数") }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1212,11 +1244,11 @@ private fun ToolDetail(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (o.stdout.isNotEmpty()) Mono(o.stdout.trimEnd())
+                    if (o.stdout.isNotEmpty()) Mono(tailForDisplay(o.stdout, 300))
                     if (o.stderr.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text("stderr")
-                        Mono(o.stderr.trimEnd())
+                        Mono(tailForDisplay(o.stderr, 120))
                     }
                     if (o.runDir.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
@@ -1378,7 +1410,7 @@ fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text("关于 CTFkit")
                     Spacer(Modifier.height(2.dp))
-                    Text("v1.10.0 · 作者 axiuci · © 2026 axiuci")
+                    Text("v1.10.1 · 作者 axiuci · © 2026 axiuci")
                     Spacer(Modifier.height(2.dp))
                     Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 331} 个（全部 ready） ｜ 配方：23 个")
                     Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：67 套 482 条")

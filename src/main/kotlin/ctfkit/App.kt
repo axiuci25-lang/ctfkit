@@ -24,6 +24,8 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Tab(val label: String) {
@@ -127,12 +129,17 @@ fun App() {
             // 第 33 轮（v1.4.0）：收藏持久化到 tool_favorites.json（重启不丢）
             val favoritesFile = remember { resolveFavoritesFile() }
             var favoriteToolIds by remember { mutableStateOf(loadFavoriteIds(favoritesFile)) }
-            val recentToolIds = remember(runsVersion) {
-                runCatching { ctfkit.runner.RunsStore.list(runsDir).map { it.toolId }.distinct().take(6) }.getOrDefault(emptyList())
+            var recentToolIds by remember { mutableStateOf<List<String>>(emptyList()) }
+            // 第 43 轮（v1.10.1）：扫描 runs/ 目录放 IO 线程，避免历史任务多时切页卡顿
+            LaunchedEffect(runsDir, runsVersion) {
+                recentToolIds = withContext(Dispatchers.IO) {
+                    runCatching { ctfkit.runner.RunsStore.list(runsDir).map { it.toolId }.distinct().take(6) }
+                        .getOrDefault(emptyList())
+                }
             }
             Scaffold(
                 topBar = {
-                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.10.0")
+                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.10.1")
                 }
             ) { padding ->
                 Row(Modifier.fillMaxSize().padding(padding)) {

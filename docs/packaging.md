@@ -1,8 +1,8 @@
-# Windows MSI 打包说明（v1.10.0）
+# Windows MSI 打包说明（v1.10.1）
 
 ## 产物
 
-`CTFkit-1.10.0.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
+`CTFkit-1.10.1.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
 
 - `runtime/`：jlink 裁剪的 Java 21 Windows 运行时（无需另装 JDK）
 - `app/ctfkit.jar` + `app/lib/*.jar`（Compose Desktop / Miuix / Windows skiko）
@@ -20,9 +20,9 @@
 gradle packageMsi
 ```
 
-产物位于 `build/compose/binaries/main/msi/CTFkit-1.10.0.msi`。
+产物位于 `build/compose/binaries/main/msi/CTFkit-1.10.1.msi`。
 
-`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.10.0`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
+`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.10.1`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
 
 ## 运行时如何找到脚本
 
@@ -54,3 +54,8 @@ gradle packageMsi
 - 新增 10 个 automation 脚本（新子类 `14_automation_ops` 运维·自愈 7 个 + 文件批处理 2 + 报告 1）与 `_ops_common.py`；工具 321→331、automation 40→50；测试 67 步 / 67 套 482 条。
 - 同步 `packaging/resources/scripts/` 的新脚本、`_ops_common.py` 与 `manifest.json`；安装包文件数 622→633（新增 10 个脚本 + `_ops_common.py`，manifest 替换），版本号 `ProductVersion=1.10.0`。
 - v1.10.0 实测：633 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.10.0`，`msiextract` 633 文件；manifest v1.10.0 / 331 工具 / automation 50，11 个新文件与字典 700+647 齐全；`CTFkit-1.10.0.msi` 70,454,784 字节，SHA-256 `d234b7dbc1f59a9fc666c708ffed69eaea380c58b477fff9422e9004ea592552`；Release 注明次版本（minor）。
+
+## v1.10.1 说明（补丁版 patch）
+
+- 补丁内容为 GUI 表单默认值修复 + 大输出/IO 打磨（无新工具、无测试计数变化：331 工具、68 步 / 67 套 482 条、Kotlin 19/41/21）；Release 文案需明确注明「补丁版（patch）：GUI 修 bug + 体验打磨」。
+- 打包内容与 v1.10.0 同为 633 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.10.1`）。

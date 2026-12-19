@@ -125,7 +125,7 @@ object ManifestLoader {
         } ?: emptyList()
         return ManifestData(
             appName = app["name"].str() ?: "CTFkit",
-            appVersion = app["version"].str() ?: "1.10.0",
+            appVersion = app["version"].str() ?: "1.10.1",
             author = app["author"].str() ?: "axiuci",
             directions = dirs,
             tools = tools,

@@ -31,7 +31,7 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.10.0", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.10.1", "${m.appName}/${m.author}/${m.appVersion}")
     check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
     // 方向落地会让 ready/planned 变动（T10 后 82/15），这里只钉住不变量，不写死数字：
     check(

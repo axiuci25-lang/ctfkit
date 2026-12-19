@@ -4,7 +4,7 @@
 
 **把 331 个 CTF 工具、34 关本地靶场和 34 份新手题解，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.10.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.10.1-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-34_levels-8957e5?style=flat-square)](#-本地靶场34-关新手村)
 [![tests](https://img.shields.io/badge/tests-67_suites_482_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -51,9 +51,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.10.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.10.0/CTFkit-1.10.0.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.10.1.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.10.1/CTFkit-1.10.1.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.10.0.msi`**（约 70 MB，已内置 Java 21 运行时 + 331 个脚本 + 34 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.10.1.msi`**（约 70 MB，已内置 Java 21 运行时 + 331 个脚本 + 34 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -100,6 +100,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 ## 🧰 脚本库：13 个方向 331 个原创脚本
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
+
+> **v1.10.1 补丁版（GUI 表单默认值 + 大输出/IO 打磨）**：修工具表单忽略 manifest 的 check/select 默认值（如 hex_patch「只看不改」、strings_scan UTF-16、mem_scan -s 等默认项现在正确预选，重置参数也恢复默认）；工具输出超 300 行只显示尾部（复制仍完整）；巡检历史/最近任务/最近工具扫描移到 IO 线程；窗口最小尺寸 960×640 防布局挤压；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.10.1)。
 
 > **v1.10.0 次版本（automation 脚本库 +10）**：新增子类「运维 · 自愈」`14_automation_ops`（环境体检 / 磁盘空间体检 / 重复文件 / 备份校验 / 安全解压 zip / 目录 SHA-256 快照 / TCP 端口探测）+ 文件批处理 2 个（日志轮转 / 批量文本替换）+ 报告 1 个（JSONL 筛选聚合）；纯标准库、默认干跑保护，详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.10.0)。
 
