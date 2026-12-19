@@ -53,3 +53,4 @@ gradle packageMsi
 
 - 新增 10 个 automation 脚本（新子类 `14_automation_ops` 运维·自愈 7 个 + 文件批处理 2 + 报告 1）与 `_ops_common.py`；工具 321→331、automation 40→50；测试 67 步 / 67 套 482 条。
 - 同步 `packaging/resources/scripts/` 的新脚本、`_ops_common.py` 与 `manifest.json`；安装包文件数 622→633（新增 10 个脚本 + `_ops_common.py`，manifest 替换），版本号 `ProductVersion=1.10.0`。
+- v1.10.0 实测：633 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.10.0`，`msiextract` 633 文件；manifest v1.10.0 / 331 工具 / automation 50，11 个新文件与字典 700+647 齐全；`CTFkit-1.10.0.msi` 70,454,784 字节，SHA-256 `d234b7dbc1f59a9fc666c708ffed69eaea380c58b477fff9422e9004ea592552`；Release 注明次版本（minor）。
