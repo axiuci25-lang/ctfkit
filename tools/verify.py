@@ -3,7 +3,8 @@
 """verify.py — CTFkit 一键校验（T16）：把本机所有测试串起来跑一遍。
 
 用法（在 ctfkit 目录下）：
-    python tools/verify.py                 # 默认 full：Python 侧 70 套 494 条测试（71 步）
+    python tools/verify.py                 # 默认 full：Python 侧 71 套 499 条测试（72 步）
+    python tools/verify.py --audit         # 不跑测试，秒级自检：登记表/文件存在/覆盖/标签条数/LabMeta 计数/打包镜像同步（--json 可机读）
     python tools/verify.py --tier smoke     # 只跑契约（compileall + manifest，约 2 秒）
     python tools/verify.py --tier fast      # 静态集（契约+靶场+最近两轮）+ 按历史耗时自适应补齐不足 90 秒的步骤
     python tools/verify.py --timings        # 只打印历史耗时表（verify_timings.json），不执行
@@ -23,6 +24,7 @@
   * 退出码 0 = 全部通过；1 = 有失败（会打印失败那一步的 stdout/stderr 尾部）。
 """
 import argparse
+import ast
 import glob
 import json
 import os
@@ -88,7 +90,7 @@ PY_STEPS = [
     ("r23 移动端扩到 16（9）", ["tests/test_r23_mobile_tools.py"], 240, {"default"}),
     ("r23 云端安全新方向（9）", ["tests/test_r23_cloud_tools.py"], 240, {"default"}),
     ("r23 新配方 2 个（3）", ["tests/test_r23_recipes.py"], 300, {"default"}),
-    ("r24 隐式不变量 + 猴子 + ABI 黄金向量（10）", ["tests/test_r24_invariants.py"], 600, {"heavy"}),
+    ("r24 隐式不变量 + 猴子 + ABI 黄金向量（11）", ["tests/test_r24_invariants.py"], 600, {"heavy"}),
     ("r25 定时巡检 7 个（9）", ["tests/test_r25_watch_tools.py"], 300, {"default"}),
     ("r26 巡检增强 告警·diff·通知·对比（8）", ["tests/test_r26_watch2_tools.py"], 300, {"default"}),
     ("r27 巡检维护·趋势·任务·重构（9）", ["tests/test_r27_watch3_tools.py"], 300, {"default"}),
@@ -113,6 +115,7 @@ PY_STEPS = [
     ("r45 新手学院 + Reverse/Misc 新题（4）", ["tests/test_r45_academy_arena.py"], 180, {"lab"}),
     ("r46 靶场 Crypto+Pwn 新题（4）", ["tests/test_r46_arena_crypto_pwn.py"], 180, {"lab"}),
     ("r47 UI 文案口径 + 版本同步不变量（4）", ["tests/test_r47_ui_polish.py"], 120, {"default"}),
+    ("r49 校验自检审计 + 打包镜像同步（5）", ["tests/test_r49_selfcheck_audit.py"], 120, {"default"}),
 ]
 GRADLE_TASKS = [("Kotlin 自测 selfTest/t07Test/t08Test", ["--no-daemon", "--console=plain", "selfTest", "t07Test", "t08Test"], 1200)]
 
@@ -515,18 +518,127 @@ def print_timings(timings=None):
     print("\n已记录 %d / %d 步；fast 预算 %.0fs" % (len(rows), len(PY_STEPS), FAST_BUDGET))
 
 
+# 第 49 轮（v1.13.2）：verify 自检审计（--audit）。不跑测试，只校验登记表与仓库不变量，秒级完成，适合发布前/CI 快速门禁。
+LEGACY_TEST_FILES = {"tests/test_extra_tools.py", "tests/test_round8.py"}  # 第 8 轮合并版遗留副本（已被 test_r8_* 拆分替代，未登记）
+MIRROR_PAIRS = [
+    ("scripts/manifest.json", "packaging/resources/scripts/manifest.json"),
+    ("scripts/academy/academy.json", "packaging/resources/scripts/academy/academy.json"),
+    ("scripts/web/lab/_arena.py", "packaging/resources/scripts/web/lab/_arena.py"),
+    ("scripts/web/lab/_lab_guides.py", "packaging/resources/scripts/web/lab/_lab_guides.py"),
+    ("scripts/web/lab/vuln_lab.py", "packaging/resources/scripts/web/lab/vuln_lab.py"),
+]
+
+
+def _ast_test_count(path):
+    try:
+        tree = ast.parse(open(path, encoding="utf-8").read())
+    except (OSError, SyntaxError):
+        return None
+    return sum(1 for n in tree.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_"))
+
+
+def audit_repo():
+    """audit_repo() -> dict：步骤名/文件存在/覆盖/标签条数/LabMeta 计数/打包镜像 六类不变量。"""
+    issues, warnings = [], []
+    seen_names, seen_files = set(), set()
+    for name, rel_args, _timeout, _tags in PY_STEPS:
+        if name in seen_names:
+            issues.append("重复步骤名: %s" % name)
+        seen_names.add(name)
+        if not rel_args:
+            issues.append("步骤没有测试文件: %s" % name)
+        for rel in rel_args:
+            if rel in seen_files:
+                issues.append("测试文件重复登记: %s" % rel)
+            seen_files.add(rel)
+            if not os.path.isfile(os.path.join(ROOT, rel)):
+                issues.append("测试文件不存在: %s（%s）" % (rel, name))
+    test_steps, total_cases = 0, 0
+    for name, rel_args, _timeout, _tags in PY_STEPS:
+        counts = []
+        for rel in rel_args:
+            if not rel.endswith(".py"):
+                continue
+            c = _ast_test_count(os.path.join(ROOT, rel))
+            if c is None:
+                issues.append("测试文件无法解析: %s" % rel)
+                c = 0
+            if c > 0:
+                counts.append(c)
+        if not counts:
+            continue  # compileall 等非测试步骤
+        test_steps += 1
+        step_cases = sum(counts)
+        total_cases += step_cases
+        m = re.search(r"（(\d+)）\s*$", name)
+        if not m:
+            issues.append("测试步骤缺少（条数）标签: %s" % name)
+        elif int(m.group(1)) != step_cases:
+            issues.append("步骤标签条数不符: %s 标签（%d）实际 %d" % (name, int(m.group(1)), step_cases))
+    all_tests = sorted("tests/%s" % os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "tests", "test_*.py")))
+    for rel in all_tests:
+        if rel in seen_files:
+            continue
+        if rel in LEGACY_TEST_FILES:
+            warnings.append("遗留副本未登记（已由 r8 拆分测试替代）: %s" % rel)
+        else:
+            issues.append("测试文件未登记 verify: %s" % rel)
+    data_kt = os.path.join(ROOT, "src", "main", "kotlin", "ctfkit", "Data.kt")
+    consts = {}
+    try:
+        m = re.search(r"object LabMeta\s*\{(.*?)\}", open(data_kt, encoding="utf-8").read(), re.S)
+        if m:
+            consts = {k: int(v) for k, v in re.findall(r"const val (\w+) = (\d+)", m.group(1))}
+    except OSError:
+        pass
+    if not consts:
+        issues.append("Data.kt 缺少 LabMeta 常量块")
+    else:
+        if consts.get("TEST_SUITES") != test_steps:
+            issues.append("LabMeta.TEST_SUITES=%s 与实际测试套 %d 不一致" % (consts.get("TEST_SUITES"), test_steps))
+        if consts.get("TEST_CASES") != total_cases:
+            issues.append("LabMeta.TEST_CASES=%s 与实际测试条 %d 不一致" % (consts.get("TEST_CASES"), total_cases))
+    for rel_a, rel_b in MIRROR_PAIRS:
+        pa, pb = os.path.join(ROOT, rel_a), os.path.join(ROOT, rel_b)
+        try:
+            if open(pa, "rb").read() != open(pb, "rb").read():
+                issues.append("打包镜像不同步: %s ↔ %s" % (rel_a, rel_b))
+        except OSError as e:
+            issues.append("打包镜像读取失败: %s / %s（%s）" % (rel_a, rel_b, e))
+    return {"ok": not issues, "steps": len(PY_STEPS), "test_suites": test_steps, "test_cases": total_cases,
+            "legacy_ignored": sorted(r for r in LEGACY_TEST_FILES if r in all_tests), "issues": issues, "warnings": warnings}
+
+
+def print_audit(rep, as_json=False):
+    if as_json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+        return
+    print("== verify --audit：%d 步 / %d 套 / %d 条 ==" % (rep["steps"], rep["test_suites"], rep["test_cases"]))
+    for w in rep["warnings"]:
+        print("  [warn] " + w)
+    for it in rep["issues"]:
+        print("  [ISSUE] " + it)
+    print("audit: %s" % ("OK" if rep["ok"] else "FAIL（%d 个问题）" % len(rep["issues"])))
+
+
 def main():
     ap = argparse.ArgumentParser(description="CTFkit 一键校验（分层：smoke / fast / full；可选 Kotlin Gradle 自测）")
     ap.add_argument("--tier", choices=["smoke", "fast", "full"], default="full",
                     help="全量档位（默认 full；smoke≈2s 只跑契约，fast≈90s 契约+靶场+最近两轮+按耗时自适应补齐）")
     ap.add_argument("--list", action="store_true", help="只打印步骤、档位归属与历史耗时，不执行")
     ap.add_argument("--timings", action="store_true", help="只打印历史耗时表，不执行")
+    ap.add_argument("--audit", action="store_true", help="只做登记表自检（不跑测试）：步骤/文件存在/覆盖/标签条数/LabMeta 计数/打包镜像同步")
+    ap.add_argument("--json", action="store_true", help="配合 --audit 输出 JSON")
     ap.add_argument("--no-save", action="store_true", help="不把本轮耗时写入 verify_timings.json")
     ap.add_argument("--since-git", action="store_true", help="按 git status 改动路径自动并入对应测试（无 git/非仓库静默降级）")
     ap.add_argument("--kotlin", action="store_true", help="额外跑 Kotlin 侧 Gradle 自测（selfTest / t07Test / t08Test）")
     ap.add_argument("--kotlin-only", action="store_true", help="只跑 Kotlin 侧")
     a = ap.parse_args()
 
+    if a.audit:
+        rep = audit_repo()
+        print_audit(rep, as_json=a.json)
+        return 0 if rep["ok"] else 1
     timings = load_timings()
     if a.timings:
         print_timings(timings)

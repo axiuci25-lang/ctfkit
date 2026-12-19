@@ -51,7 +51,7 @@ def test_version_sync():
     versions = {"manifest": m, "packaging": pkg, "gradle": gradle, "build_manifest": bm, "data_fallback": data_fb,
                 "sidebar": sidebar_v, "about": about_v, "t07": t07}
     assert len(set(versions.values())) == 1, versions
-    assert m == "1.13.1", versions
+    assert m == "1.13.2", versions
 
 
 def test_lab_meta_matches_guides():
