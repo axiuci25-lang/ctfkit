@@ -8,7 +8,7 @@
 
 检查项：
   T1 顶层结构（schema / app 身份 + 版本 1.6.0 / directions 十三方向）
-  T2 工具数量：web=48 reverse=49 crypto/misc/ai_security 各 20（4 子类×5，第 34 轮各 +4）、pwn=20（4 子类×5，第 35 轮 +4）、traffic/forensics/kernel 各 20（4 子类×5）、blockchain=16（4 子类×4）、mobile=16（4 子类×4）、cloud=12（3 子类×4，第 33 轮 +策略与 CI 治理 4）、automation 40（含第 25 轮定时巡检 7 个 + 第 26 轮巡检增强 4 个 + 第 27 轮 3 个 + 第 31 轮学习·题解 4 个，共 321）；id 全局唯一；全部 ready；方向/子类连续成块
+  T2 工具数量：web=48 reverse=49 crypto/misc/ai_security 各 20（4 子类×5，第 34 轮各 +4）、pwn=20（4 子类×5，第 35 轮 +4）、traffic/forensics/kernel 各 20（4 子类×5）、blockchain=16（4 子类×4）、mobile=16（4 子类×4）、cloud=12（3 子类×4，第 33 轮 +策略与 CI 治理 4）、automation 50（含第 25 轮定时巡检 7 个 + 第 26 轮巡检增强 4 个 + 第 27 轮 3 个 + 第 31 轮学习·题解 4 个 + 第 42 轮运维/自愈等 10 个，共 331）；id 全局唯一；全部 ready；方向/子类连续成块
   T3 必填字段齐全且非空（含 source/author/license/changes —— 用户硬要求「需要注明」）
   T4 ready 工具：entry 文件存在、checksum = sha256(文件)
   T5 planned 工具：2026-12-17 第 17 轮后应为 0 个（全部 207 个 ready）；若有 planned，entry 为空、不带 checksum
@@ -75,7 +75,7 @@ def test_t1_top_structure():
     assert app["name"] == "CTFkit"
     assert app["package"] == "com.better.ctfkit"
     assert app["author"] == "axiuci"
-    assert app["version"] == "1.9.2", app.get("version")
+    assert app["version"] == "1.10.0", app.get("version")
     assert [d["id"] for d in m["directions"]] == CATS
     assert all(d.get("name") and d.get("tagline") for d in m["directions"])
 
@@ -93,7 +93,7 @@ def test_t2_counts_and_unique_ids():
     assert len(by["reverse"]) == 49, len(by["reverse"])
     for c in ("pwn", "crypto", "misc", "ai_security"):
         assert len(by[c]) == 20, (c, len(by[c]))
-    assert len(by["automation"]) == 40, len(by["automation"])
+    assert len(by["automation"]) == 50, len(by["automation"])
     for c in NEW_DIRS_R14:
         assert len(by[c]) == 20, (c, len(by[c]))  # 第 14 轮 4 → 15 轮 8 → 16 轮 12 → 17 轮 16 → 第 20 轮 20
         assert all(t["id"].startswith({"traffic": "traffic_", "forensics": "forensics_", "kernel": "kernel_"}[c]) for t in by[c]), c
@@ -120,7 +120,7 @@ def test_t2_counts_and_unique_ids():
     assert all(t["id"].startswith("cloud_") for t in by["cloud"]), [t["id"] for t in by["cloud"]]
     cloud_groups = [t["group"] for t in by["cloud"]]
     assert cloud_groups == sum(([g] * 4 for g in SUB_GROUPS_R22_MOBILE["cloud"]), []), cloud_groups
-    assert len(ts) == 321
+    assert len(ts) == 331
     # 方向连续成块（全部方向视图里方向大标题不重复出现）
     blocks = []
     for t in ts:
@@ -130,7 +130,7 @@ def test_t2_counts_and_unique_ids():
     # 第 9/10/11 轮：automation 20 个，子类自动分类（group 细分 5 类：pipeline(含 triage) / files / lab / rpa / report）
     auto_groups = {t["group"] for t in by["automation"]}
     assert auto_groups == {"14_automation_pipeline", "14_automation_files", "14_automation_lab", "14_automation_rpa",
-                           "14_automation_report", "14_automation_watch", "14_automation_study"}, sorted(auto_groups)
+                           "14_automation_report", "14_automation_watch", "14_automation_study", "14_automation_ops"}, sorted(auto_groups)
     # 第 25 轮：automation 定时巡检子类 7 个（id 前缀 auto_）
     watch_ids = [t["id"] for t in by["automation"] if t["group"] == "14_automation_watch"]
     assert watch_ids == ["auto_watch_url", "auto_watch_config", "auto_watch_due", "auto_watch_run", "auto_watch_loop", "auto_watch_report", "auto_lab_patrol", "auto_watch_alert", "auto_watch_diff", "auto_watch_notify", "auto_watch_compare", "auto_watch_snapshot", "auto_watch_trend", "auto_watch_task"], watch_ids

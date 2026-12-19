@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.9.2"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.10.0"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
@@ -2759,7 +2759,108 @@ R35_TOOLS = [
       _arg("json", "输出 JSON", "check")], False),
 ]
 
-EXTRA_TOOLS = EXTRA_TOOLS + R20_TOOLS + R21_TOOLS + R22_TOOLS + R23_TOOLS + R25_TOOLS + R26_TOOLS + R27_TOOLS + R31_TOOLS + R33_TOOLS + R34_TOOLS + R35_TOOLS
+R42_TOOLS = [
+    # ---- 第 42 轮（v1.10.0）：automation 脚本库 +10（运维/自愈 7 + 文件批处理 2 + 报告 1）
+    ("automation", "env_audit", "本机环境体检", "automation/env_audit.py",
+     "检查操作系统 / Python 版本 / 常用命令行工具（python/pip/git/java/node/curl/docker 等）/ 代理环境变量是否存在 / 当前磁盘剩余空间，输出体检表与警告（只读，不联网）",
+     "换机器或排查为什么脚本跑不起来：先一键看 Python、git、代理和磁盘，不用逐条命令试。",
+     "无必填参数；--json 机读。",
+     "os/release/machine/python/executable/commands/proxies_present/disk/checks/warnings。",
+     [_arg("json", "输出 JSON", "check")], False),
+    ("automation", "disk_scan", "目录空间体检", "automation/disk_scan.py",
+     "统计目录总大小、文件数、按扩展名分布、Top N 大文件（可设 --min-mb 只看超过阈值的文件）；只读扫描，不删除任何文件",
+     "C 盘/项目目录突然满了，或安装包太大：先看清空间被哪些文件和类型占了。",
+     "--dir 目录；--top 10；--min-mb 0（MB）。",
+     "root/file_count/total_bytes/by_ext/top_files/over_min_count。",
+     [_arg("dir", "要扫描的目录", "file", required=True),
+      _arg("top", "列出最大的前 N 个文件", "number", default="10"),
+      _arg("min-mb", "只列大于等于该大小的文件（MB）", "number", advanced=True, default="0"),
+      _arg("json", "输出 JSON", "check")], False),
+    ("automation", "dup_files", "重复文件检测", "automation/dup_files.py",
+     "先按大小分组、再对同大小文件算 SHA-256，找出重复文件组与可释放空间（wasted_bytes = size × 多余份数）；只读不删除",
+     "下载目录/素材库重复副本太多：找出完全相同的文件，再决定是否手动清理。",
+     "--dir 目录；可选 --min-size/--max-size（字节）。",
+     "scanned/duplicate_groups/duplicate_extra_files/wasted_bytes/groups。",
+     [_arg("dir", "要扫描的目录", "file", required=True),
+      _arg("min-size", "最小字节数（默认 0）", "number", advanced=True, default="0"),
+      _arg("max-size", "最大字节数（0=不限）", "number", advanced=True, default="0"),
+      _arg("json", "输出 JSON", "check")], False),
+    ("automation", "backup_verify", "目录备份一致性校验", "automation/backup_verify.py",
+     "对比源目录与备份目录的所有普通文件（相对路径 + 大小 + SHA-256），列出 missing/extra/changed/same；一致退出 0，有差异退出 1，只读",
+     "复制/同步完目录后不确定有没有漏文件或覆盖旧版本：一键校验备份是否与源完全一致。",
+     "--src 源目录；--backup 备份目录。",
+     "ok/source_files/backup_files/same/missing/extra/changed。",
+     [_arg("src", "源目录", "file", required=True),
+      _arg("backup", "备份目录", "file", required=True),
+      _arg("json", "输出 JSON", "check")], False),
+    ("automation", "safe_unzip", "安全解压 zip", "automation/safe_unzip.py",
+     "逐条检查 zip：路径穿越（../）、绝对路径、盘符、符号链接、解压后总大小上限（防 zip 炸弹）；默认干跑只给计划，--apply 才解压；目标已存在默认拒绝，--overwrite 才覆盖",
+     "CTF 附件/陌生 zip 不敢直接解压：先查有没有恶意路径和炸弹，再安全解。",
+     "--zip 文件；--out 目标目录；--max-mb 50；确认后加 --apply（--overwrite 允许覆盖）。",
+     "ok/entries/files/total_bytes/suspicious/extracted/files_written/plan。",
+     [_arg("zip", "要检查/解压的 zip 文件", "file", required=True),
+      _arg("out", "解压目标目录", "text", required=True, placeholder="out/"),
+      _arg("apply", "真的解压（不加只干跑）", "check"),
+      _arg("overwrite", "允许覆盖已存在文件", "check", advanced=True),
+      _arg("max-mb", "解压后总大小上限（MB）", "number", advanced=True, default="50"),
+      _arg("json", "输出 JSON", "check")], True),
+    ("automation", "dir_snapshot", "目录 SHA-256 快照与对比", "automation/dir_snapshot.py",
+     "把目录里所有普通文件的相对路径/大小/SHA-256 存成快照 JSON；之后 --compare 对比 added/removed/changed/same；一致退出 0，有差异退出 1",
+     "改代码/整理文件前后想确认到底动了哪些文件；或给目录做完整性基线。",
+     "--dir 目录；--save snapshot.json；--compare snapshot.json（至少给一个）。",
+     "root/files/total_bytes/saved/compare.{same,added,removed,changed}。",
+     [_arg("dir", "要快照/对比的目录", "file", required=True),
+      _arg("save", "保存快照到该 JSON 文件", "text", placeholder="snapshot.json"),
+      _arg("compare", "读取旧快照并与当前目录对比", "file", advanced=True),
+      _arg("json", "输出 JSON", "check")], True),
+    ("automation", "port_probe", "TCP 端口探测", "automation/port_probe.py",
+     "对给定 host 的一组端口做 TCP connect 探测（默认 127.0.0.1），支持 22,80,8000-8005；并发探测，输出 open 端口列表与每端口状态；仅用于本机排障、CTF 靶场与授权目标",
+     "靶场/本地服务起没起来不确定：快速看 8899 等端口是否在监听；只做连接尝试不发数据。",
+     "--ports 22,80,8000-8005；--host 默认 127.0.0.1；--timeout 0.3。",
+     "host/checked/open_count/open/ports[{port,open,error}]。",
+     [_arg("host", "目标主机（默认 127.0.0.1）", "text", advanced=True, default="127.0.0.1"),
+      _arg("ports", "端口列表（22,80,8000-8005）", "text", required=True, placeholder="8899,22,80"),
+      _arg("timeout", "单端口连接超时秒数", "number", advanced=True, default="0.3"),
+      _arg("workers", "并发数", "number", advanced=True, default="32"),
+      _arg("json", "输出 JSON", "check")], False),
+    ("automation", "log_rotate", "日志轮转", "automation/log_rotate.py",
+     "当日志文件大于 --max-kb 时轮转：file → file.1、file.1 → file.2 …，只保留最近 --keep 份，更老删除；默认干跑，--apply 才真的改名/删除；未超阈值幂等不动",
+     "watch_tick.log 之类的运行日志越长越大：设阈值和保留份数，定期轮转防止撑爆磁盘。",
+     "--file 日志；--max-kb 1024；--keep 3；确认后加 --apply。",
+     "needed/reason/size/plan/executed。",
+     [_arg("file", "日志文件路径", "file", required=True),
+      _arg("max-kb", "超过多大开始轮转（KB）", "number", default="1024"),
+      _arg("keep", "保留备份份数（至少 1）", "number", default="3"),
+      _arg("apply", "真的执行轮转", "check"),
+      _arg("json", "输出 JSON", "check")], True),
+    ("automation", "text_replace", "批量文本查找替换", "automation/text_replace.py",
+     "递归扫描目录中匹配 --include 的 UTF-8 文本文件（跳过二进制/非 UTF-8），按字面量或正则替换；默认干跑只给计划，--apply 才写回；--backup 先存 .bak",
+     "批量改文档/配置/题目里的旧地址、旧名字或 TODO：先干跑看会改哪些文件，再落盘并留备份。",
+     "--dir 目录；--find 查找；--replace 替换；--include '*.md'；--regex；--apply；--backup。",
+     "scanned/skipped_binary/skipped_encoding/files_matched/replacements/files。",
+     [_arg("dir", "要扫描的目录", "file", required=True),
+      _arg("find", "查找的文本（或 --regex 时的正则）", "text", required=True),
+      _arg("replace", "替换成什么（默认空=删除）", "text"),
+      _arg("include", "文件名通配符（; 分隔，默认 *）", "text", advanced=True, default="*"),
+      _arg("regex", "把 --find 当正则", "check", advanced=True),
+      _arg("ignore-case", "忽略大小写", "check", advanced=True),
+      _arg("apply", "真的写回文件", "check"),
+      _arg("backup", "写回前生成 .bak 备份", "check", advanced=True),
+      _arg("json", "输出 JSON", "check")], True),
+    ("automation", "jsonl_report", "JSONL 日志筛选与聚合", "automation/jsonl_report.py",
+     "读 JSONL（每行一个 JSON 对象）：统计总行/坏行，按 --where key=value（可多次，AND，支持 a.b 点路径）过滤，按 --group-by 分组计数并输出样例；坏行容错跳过",
+     "watch_history.jsonl / 运行日志：按状态筛记录、按 URL/工具分组统计次数，直接出小结。",
+     "--file x.jsonl；--where status=ok；--group-by url；--top 10；--sample 3。",
+     "total_lines/bad_lines/matched/groups/sample。",
+     [_arg("file", "JSONL 文件", "file", required=True),
+      _arg("where", "过滤条件 key=value（AND，支持 a.b）", "text", advanced=True, placeholder="status=ok"),
+      _arg("group-by", "按该字段分组计数（支持 a.b）", "text", advanced=True),
+      _arg("top", "分组最多显示前 N 项", "number", advanced=True, default="10"),
+      _arg("sample", "输出前 N 条匹配记录作样例", "number", advanced=True, default="3"),
+      _arg("json", "输出 JSON", "check")], False),
+]
+
+EXTRA_TOOLS = EXTRA_TOOLS + R20_TOOLS + R21_TOOLS + R22_TOOLS + R23_TOOLS + R25_TOOLS + R26_TOOLS + R27_TOOLS + R31_TOOLS + R33_TOOLS + R34_TOOLS + R35_TOOLS + R42_TOOLS
 
 EXTRA_PREFIX = {"crypto": "crypto_", "misc": "misc_", "pwn": "pwn_", "ai_security": "ai_", "automation": "auto_", "web": "web_", "reverse": "rev_",
                 "traffic": "traffic_", "forensics": "forensics_", "kernel": "kernel_", "blockchain": "", "mobile": "", "cloud": ""}
@@ -2789,9 +2890,15 @@ EXTRA_SUBGROUPS = {
     # 第 31 轮：学习·题解子类 4 个（学习计划 / 进度打卡 / 题解导出 / 抽认卡）
     "study_plan": "14_automation_study", "study_progress": "14_automation_study",
     "guide_export": "14_automation_study", "study_quiz": "14_automation_study",
+    # 第 42 轮（v1.10.0）：automation 脚本库 +10（新增子类 14_automation_ops 运维·自愈 7 + files 2 + report 1）
+    "env_audit": "14_automation_ops", "disk_scan": "14_automation_ops", "dup_files": "14_automation_ops",
+    "backup_verify": "14_automation_ops", "safe_unzip": "14_automation_ops", "dir_snapshot": "14_automation_ops",
+    "port_probe": "14_automation_ops",
+    "log_rotate": "14_automation_files", "text_replace": "14_automation_files",
+    "jsonl_report": "14_automation_report",
 }
 AUTO_NETWORK = {"http_batch", "lab_smoke", "dir_bust", "watch_url", "watch_run", "watch_loop", "lab_patrol", "watch_alert", "watch_diff",
-                "study_plan", "study_progress", "guide_export", "study_quiz"}
+                "study_plan", "study_progress", "guide_export", "study_quiz", "port_probe"}
 AUTO_R9 = {"pipeline_resume", "pipeline_parallel", "http_batch", "lab_smoke", "dir_bust",
            "win_windows", "win_wait_window", "win_click", "report_compare", "triage"}
 AUTO_R10 = {"batch_rename", "pack_artifacts", "log_scan", "table_export", "win_notify"}
@@ -2831,6 +2938,8 @@ AUTO_R27 = {"watch_snapshot", "watch_trend", "watch_task"}
 AUTO_R31 = {"study_plan", "study_progress", "guide_export", "study_quiz"}
 AUTO_R33 = {"cloud_k8s_netpol_audit", "cloud_trust_policy", "cloud_ci_secrets", "cloud_oss_policy"}
 AUTO_R35 = {"libc_id", "rop_planner", "got_plan", "stack_pivot_calc"}
+AUTO_R42 = {"env_audit", "disk_scan", "dup_files", "backup_verify", "safe_unzip", "dir_snapshot", "port_probe",
+            "log_rotate", "text_replace", "jsonl_report"}
 AUTO_R34 = {"prompt_template_lint", "secret_scan", "rag_chunk_audit", "model_manifest_diff", "bin_grep", "eof_scan", "mp4_atoms", "whitespace_stego", "unicode_escape", "rsa_shared_prime", "keystream_reuse", "sha256_extend"}
 # 第 17 轮（用户答「在大类中再切割成小类方便查看」）：traffic / forensics / kernel 三方向各切 4 个子类（每子类 4 个工具）
 NEWDIR_SUBGROUPS = {
@@ -2971,7 +3080,9 @@ def build_extra_tools():
             grp = NEWDIR_SUBGROUPS.get(tid, EXTRA_GROUP[cat])
         else:
             grp = EXTRA_GROUP[cat]
-        if tid in AUTO_R35:
+        if tid in AUTO_R42:
+            changes = "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py"
+        elif tid in AUTO_R35:
             changes = "2026-12-18 第 35 轮原创落地（pwn 16→20，每子类 +1：libc 指纹 / ROP 链规划 / GOT 劫持 / 栈迁移，v1.6.0）；行为测试见 tests/test_r35_pwn_tools.py"
         elif tid in AUTO_R34:
             changes = "2026-12-18 第 34 轮原创落地（AI Security / Misc / Crypto 各 16→20，每子类 +1，共 12 个，v1.5.0）；行为测试见 tests/test_r34_tools.py"

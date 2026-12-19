@@ -41,7 +41,7 @@ def run_json(script, *args, expect=0):
 def test_manifest_cloud_expansion():
     m = json.load(open(MANIFEST, encoding="utf-8"))
     ts = m["tools"]
-    assert len(ts) >= 305 and m["app"]["version"] >= "1.4.0"
+    assert len(ts) >= 305 and tuple(int(x) for x in m["app"]["version"].split(".")) >= (1, 4, 0)
     cloud = [t for t in ts if t["category"] == "cloud"]
     assert len(cloud) == 12, len(cloud)
     assert all(t["id"].startswith("cloud_") for t in cloud)

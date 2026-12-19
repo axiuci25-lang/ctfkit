@@ -3,7 +3,7 @@
 """verify.py — CTFkit 一键校验（T16）：把本机所有测试串起来跑一遍。
 
 用法（在 ctfkit 目录下）：
-    python tools/verify.py                 # 默认 full：Python 侧 66 套 471 条测试（67 步）
+    python tools/verify.py                 # 默认 full：Python 侧 67 套 482 条测试（68 步）
     python tools/verify.py --tier smoke     # 只跑契约（compileall + manifest，约 2 秒）
     python tools/verify.py --tier fast      # 静态集（契约+靶场+最近两轮）+ 按历史耗时自适应补齐不足 90 秒的步骤
     python tools/verify.py --timings        # 只打印历史耗时表（verify_timings.json），不执行
@@ -109,6 +109,7 @@ PY_STEPS = [
     ("r38 S3 --since-git 变更驱动（6）", ["tests/test_r38_verify_since_git.py"], 120, {"default"}),
     ("r39 靶场错题本（6）", ["tests/test_r39_mistakes.py"], 180, {"lab"}),
     ("r40 内置字典：哈希识别/爆破+目录探测（6）", ["tests/test_r40_builtin_dicts.py"], 240, {"default"}),
+    ("r42 automation 运维/自愈+文件批处理+JSONL（11）", ["tests/test_r42_automation_ops.py"], 240, {"default"}),
 ]
 GRADLE_TASKS = [("Kotlin 自测 selfTest/t07Test/t08Test", ["--no-daemon", "--console=plain", "selfTest", "t07Test", "t08Test"], 1200)]
 
@@ -306,8 +307,9 @@ def select_steps(tier, steps=None, timings=None, budget=None):
         return list(steps)
     if tier == "smoke":
         return [s for s in steps if "contract" in s[3]]
-    rounds = [r for r in (_round_of(_basenames(s[1])[0]) for s in steps) if r]
-    newest = max(rounds) if rounds else 0
+    # 最近两轮「有 Python 测试」的轮次（中间可能夹着纯 GUI/文档补丁轮，例如 r41 无独立测试文件）
+    rounds = sorted({r for r in (_round_of(_basenames(s[1])[0]) for s in steps) if r})
+    recent_rounds = set(rounds[-2:]) if rounds else set()
     picked = []
     extra = []
     for s in steps:
@@ -316,7 +318,7 @@ def select_steps(tier, steps=None, timings=None, budget=None):
             continue
         base = _basenames(s[1])[0]
         r = _round_of(base)
-        if "contract" in tags or "lab" in tags or (r is not None and r >= newest - 1):
+        if "contract" in tags or "lab" in tags or (r is not None and r in recent_rounds):
             picked.append(s)
         else:
             extra.append(s)

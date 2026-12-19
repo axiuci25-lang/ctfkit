@@ -66,9 +66,9 @@ def run_json(script, args, expect=0):
 def test_manifest_registration_and_network_flags():
     m = json.load(open(MANIFEST, encoding="utf-8"))
     ts = m["tools"]
-    assert len(ts) == 321 and m["app"]["version"] == "1.9.2"
+    assert len(ts) == 331 and m["app"]["version"] == "1.10.0"
     auto = [t for t in ts if t["category"] == "automation"]
-    assert len(auto) == 40
+    assert len(auto) == 50
     study = [t for t in auto if t["group"] == "14_automation_study"]
     assert [t["id"] for t in study] == ["auto_study_plan", "auto_study_progress", "auto_guide_export", "auto_study_quiz"]
     by = {t["id"]: t for t in study}

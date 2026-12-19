@@ -20,7 +20,7 @@ def names(steps):
 
 def test_step_shape():
     """每条步骤都是 (name, args, timeout, tags) 四元组，tags 非空且都在允许集合内。"""
-    assert len(V.PY_STEPS) == 67, len(V.PY_STEPS)
+    assert len(V.PY_STEPS) == 68, len(V.PY_STEPS)
     allowed = {"contract", "lab", "heavy", "default"}
     for s in V.PY_STEPS:
         assert len(s) == 4, s
@@ -36,7 +36,7 @@ def test_subset_smoke_fast_full():
     full = names(V.select_steps("full"))
     fast = names(V.select_steps("fast"))
     smoke = names(V.select_steps("smoke"))
-    assert len(full) == 67 and len(set(full)) == 67
+    assert len(full) == 68 and len(set(full)) == 68
     assert set(smoke) <= set(fast) <= set(full), (len(smoke), len(fast), len(full))
     assert set(smoke) < set(fast) < set(full), "档位必须有真实差别"
 
@@ -70,8 +70,8 @@ def test_fast_covers_recent_rounds_and_lab():
     """fast 必须覆盖最近两轮新增测试，以及靶场组（互相耦合，拆开会误判）。"""
     fast = names(V.select_steps("fast"))
     rounds = sorted({r for r in (V._round_of(os.path.basename(s[1][0])) for s in V.PY_STEPS) if r})
-    newest = rounds[-1]
-    for r in (newest, newest - 1):
+    newest_rounds = rounds[-2:] if len(rounds) >= 2 else rounds
+    for r in newest_rounds:
         assert any(V._round_of(os.path.basename(s[1][0])) == r for s in V.PY_STEPS if s[0] in fast), r
     assert any("靶场" in n for n in fast)
 

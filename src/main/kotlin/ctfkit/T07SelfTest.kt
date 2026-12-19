@@ -31,8 +31,8 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.9.2", "${m.appName}/${m.author}/${m.appVersion}")
-    check("manifest-count-321", m.tools.size == 321, "${m.tools.size}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.10.0", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
     // 方向落地会让 ready/planned 变动（T10 后 82/15），这里只钉住不变量，不写死数字：
     check(
         "manifest-ready-planned-partition",
@@ -48,7 +48,7 @@ fun main() {
     )
     check(
         "manifest-new-directions-counts",
-        m.toolsOf("misc").size == 20 && m.toolsOf("ai_security").size == 20 && m.toolsOf("pwn").size == 20 && m.toolsOf("automation").size == 40 &&
+        m.toolsOf("misc").size == 20 && m.toolsOf("ai_security").size == 20 && m.toolsOf("pwn").size == 20 && m.toolsOf("automation").size == 50 &&
             listOf("traffic", "forensics", "kernel").all { m.toolsOf(it).size == 20 } && m.toolsOf("blockchain").size == 16 && m.toolsOf("cloud").size == 12,
         (listOf("misc", "pwn", "ai_security", "automation", "traffic", "forensics", "kernel", "blockchain", "mobile", "cloud")).joinToString { "${it}=${m.toolsOf(it).size}" }
     )
@@ -128,7 +128,7 @@ fun main() {
         "manifest-automation-subgroups",
         m.toolsOf("automation").map { it.group }.toSet() == setOf(
             "14_automation_pipeline", "14_automation_files", "14_automation_lab", "14_automation_rpa",
-            "14_automation_report", "14_automation_watch", "14_automation_study",
+            "14_automation_report", "14_automation_watch", "14_automation_study", "14_automation_ops",
         ),
         m.toolsOf("automation").map { "${it.id}:${it.group}" }.toString()
     )
@@ -143,7 +143,7 @@ fun main() {
     check(
         "manifest-misc-pwn-ai-auto-all-ready",
         listOf("misc", "pwn", "ai_security").all { c -> m.toolsOf(c).size == 20 && m.toolsOf(c).all { it.status == "ready" } } &&
-            m.toolsOf("automation").size == 40 && m.toolsOf("automation").all { it.status == "ready" } &&
+            m.toolsOf("automation").size == 50 && m.toolsOf("automation").all { it.status == "ready" } &&
             listOf("traffic", "forensics", "kernel").all { c -> m.toolsOf(c).size == 20 && m.toolsOf(c).all { it.status == "ready" } },
         (listOf("misc", "pwn", "ai_security", "automation", "traffic", "forensics", "kernel")).joinToString { c -> "$c=${m.toolsOf(c).count { it.status == "ready" }}/${m.toolsOf(c).size}" }
     )
@@ -192,7 +192,7 @@ fun main() {
     server.start()
     try {
         val h = RunnerClient.health(server.port, server.token)
-        check("client-health", h.ok && h.tools == 321, "ok=${h.ok} tools=${h.tools} err=${h.error}")
+        check("client-health", h.ok && h.tools == 331, "ok=${h.ok} tools=${h.tools} err=${h.error}")
         val bad = RunnerClient.health(server.port, "wrong-token")
         check("client-health-bad-token", !bad.ok && bad.error != null, "${bad.error}")
 

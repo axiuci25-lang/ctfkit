@@ -42,7 +42,7 @@ def rj(rel, *args, expect=0):
 def test_manifest_round34():
     m = json.load(open(MANIFEST, encoding="utf-8"))
     ts = m["tools"]
-    assert len(ts) >= 317 and m["app"]["version"] >= "1.5.0"
+    assert len(ts) >= 317 and tuple(int(x) for x in m["app"]["version"].split(".")) >= (1, 5, 0)
     expect_subs = {
         "ai_security": ["90_ai_prompt", "91_ai_leak", "92_ai_rag_agent", "93_ai_supply"],
         "misc": ["70_misc_file", "71_misc_stego", "72_misc_media", "73_misc_text"],

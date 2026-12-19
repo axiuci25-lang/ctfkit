@@ -1,12 +1,12 @@
-# Windows MSI 打包说明（v1.9.2）
+# Windows MSI 打包说明（v1.10.0）
 
 ## 产物
 
-`CTFkit-1.9.2.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
+`CTFkit-1.10.0.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
 
 - `runtime/`：jlink 裁剪的 Java 21 Windows 运行时（无需另装 JDK）
 - `app/ctfkit.jar` + `app/lib/*.jar`（Compose Desktop / Miuix / Windows skiko）
-- `resources/scripts/`（321 个工具 + `manifest.json` + 34 关本地靶场 + 题解 + `dicts/` 内置字典 + `_dicts.py`）
+- `resources/scripts/`（331 个工具 + `manifest.json` + 34 关本地靶场 + 题解 + `dicts/` 内置字典 + `_dicts.py` + `_ops_common.py`）
 - `resources/recipes/`（23 个一键配方）
 - 开始菜单 + 桌面快捷方式（目标 `runtime\bin\javaw.exe`，传入 `-Dcompose.application.resources.dir` 与 `-Dctfkit.scripts`，工作目录为安装目录）
 
@@ -20,9 +20,9 @@
 gradle packageMsi
 ```
 
-产物位于 `build/compose/binaries/main/msi/CTFkit-1.9.2.msi`。
+产物位于 `build/compose/binaries/main/msi/CTFkit-1.10.0.msi`。
 
-`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.9.2`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
+`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.10.0`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
 
 ## 运行时如何找到脚本
 
@@ -48,3 +48,8 @@ gradle packageMsi
 - 打包内容与 v1.9.1 同为 622 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.9.2`）。
 - 校验口径同 v1.9.1：`msiinfo` 外键无悬挂，`msiextract` 完整解出 622 文件。
 - v1.9.2 实测：622 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.9.2`，`msiextract` 622 文件；`CTFkit-1.9.2.msi` 70,436,352 字节，SHA-256 `32f25add17b25510b9abff3e9e35d07234e22c7e2683dd64c1e7a71ba35bed67`；Release 已注明「补丁版（patch）：GUI 体验打磨 + 修 bug」。
+
+## v1.10.0 说明（次版本 minor）
+
+- 新增 10 个 automation 脚本（新子类 `14_automation_ops` 运维·自愈 7 个 + 文件批处理 2 + 报告 1）与 `_ops_common.py`；工具 321→331、automation 40→50；测试 67 步 / 67 套 482 条。
+- 同步 `packaging/resources/scripts/` 的新脚本、`_ops_common.py` 与 `manifest.json`；安装包文件数 622→633（新增 10 个脚本 + `_ops_common.py`，manifest 替换），版本号 `ProductVersion=1.10.0`。

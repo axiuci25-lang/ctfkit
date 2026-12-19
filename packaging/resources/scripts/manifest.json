@@ -4,10 +4,10 @@
   "name": "CTFkit",
   "package": "com.better.ctfkit",
   "author": "axiuci",
-  "version": "1.9.2"
+  "version": "1.10.0"
  },
  "generated_by": "tools/build_manifest.py",
- "generated_at": "2026-12-19 10:09:27",
+ "generated_at": "2026-12-19 11:02:22",
  "directions": [
   {
    "id": "web",
@@ -27565,6 +27565,803 @@
    "capabilities": [],
    "examples": [],
    "checksum": "cbea22231812560fa44d81a68346b0095cd4b0750010508e6a829693039c75ef"
+  },
+  {
+   "id": "auto_env_audit",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "本机环境体检",
+   "desc": "检查操作系统 / Python 版本 / 常用命令行工具（python/pip/git/java/node/curl/docker 等）/ 代理环境变量是否存在 / 当前磁盘剩余空间，输出体检表与警告（只读，不联网）",
+   "when": "换机器或排查为什么脚本跑不起来：先一键看 Python、git、代理和磁盘，不用逐条命令试。",
+   "need": "无必填参数；--json 机读。",
+   "got": "os/release/machine/python/executable/commands/proxies_present/disk/checks/warnings。",
+   "entry": "automation/env_audit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "e911430eeff8d01ef678ca63f2d0e1bf28d12c1c29c8da97910fc159d0eee93e"
+  },
+  {
+   "id": "auto_disk_scan",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "目录空间体检",
+   "desc": "统计目录总大小、文件数、按扩展名分布、Top N 大文件（可设 --min-mb 只看超过阈值的文件）；只读扫描，不删除任何文件",
+   "when": "C 盘/项目目录突然满了，或安装包太大：先看清空间被哪些文件和类型占了。",
+   "need": "--dir 目录；--top 10；--min-mb 0（MB）。",
+   "got": "root/file_count/total_bytes/by_ext/top_files/over_min_count。",
+   "entry": "automation/disk_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "dir",
+     "label": "要扫描的目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "top",
+     "label": "列出最大的前 N 个文件",
+     "type": "number",
+     "required": false,
+     "advanced": false,
+     "default": "10",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "min-mb",
+     "label": "只列大于等于该大小的文件（MB）",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "0",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "db95ea5813d9ea5654b0f849f6f564c559a696728f3d6472583bc5bec5537eba"
+  },
+  {
+   "id": "auto_dup_files",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "重复文件检测",
+   "desc": "先按大小分组、再对同大小文件算 SHA-256，找出重复文件组与可释放空间（wasted_bytes = size × 多余份数）；只读不删除",
+   "when": "下载目录/素材库重复副本太多：找出完全相同的文件，再决定是否手动清理。",
+   "need": "--dir 目录；可选 --min-size/--max-size（字节）。",
+   "got": "scanned/duplicate_groups/duplicate_extra_files/wasted_bytes/groups。",
+   "entry": "automation/dup_files.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "dir",
+     "label": "要扫描的目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "min-size",
+     "label": "最小字节数（默认 0）",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "0",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "max-size",
+     "label": "最大字节数（0=不限）",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "0",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "5ca0654e9e1b32debd8ab2229462d44ef20b7c6e5ca431a1109945a3646e69ff"
+  },
+  {
+   "id": "auto_backup_verify",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "目录备份一致性校验",
+   "desc": "对比源目录与备份目录的所有普通文件（相对路径 + 大小 + SHA-256），列出 missing/extra/changed/same；一致退出 0，有差异退出 1，只读",
+   "when": "复制/同步完目录后不确定有没有漏文件或覆盖旧版本：一键校验备份是否与源完全一致。",
+   "need": "--src 源目录；--backup 备份目录。",
+   "got": "ok/source_files/backup_files/same/missing/extra/changed。",
+   "entry": "automation/backup_verify.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "src",
+     "label": "源目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "backup",
+     "label": "备份目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "3a13e213383aa650f9c1017f4c1348dec91c77a6d6ad034cddee3832f35f66de"
+  },
+  {
+   "id": "auto_safe_unzip",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "安全解压 zip",
+   "desc": "逐条检查 zip：路径穿越（../）、绝对路径、盘符、符号链接、解压后总大小上限（防 zip 炸弹）；默认干跑只给计划，--apply 才解压；目标已存在默认拒绝，--overwrite 才覆盖",
+   "when": "CTF 附件/陌生 zip 不敢直接解压：先查有没有恶意路径和炸弹，再安全解。",
+   "need": "--zip 文件；--out 目标目录；--max-mb 50；确认后加 --apply（--overwrite 允许覆盖）。",
+   "got": "ok/entries/files/total_bytes/suspicious/extracted/files_written/plan。",
+   "entry": "automation/safe_unzip.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "zip",
+     "label": "要检查/解压的 zip 文件",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "out",
+     "label": "解压目标目录",
+     "type": "text",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": "out/",
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "apply",
+     "label": "真的解压（不加只干跑）",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "overwrite",
+     "label": "允许覆盖已存在文件",
+     "type": "check",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "解压后总大小上限（MB）",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "50",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": true,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "4cd6e1c71ecec51e8e6dbdca5535daa796b6a4fc299d9762b5c68a9ac5f66d87"
+  },
+  {
+   "id": "auto_dir_snapshot",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "目录 SHA-256 快照与对比",
+   "desc": "把目录里所有普通文件的相对路径/大小/SHA-256 存成快照 JSON；之后 --compare 对比 added/removed/changed/same；一致退出 0，有差异退出 1",
+   "when": "改代码/整理文件前后想确认到底动了哪些文件；或给目录做完整性基线。",
+   "need": "--dir 目录；--save snapshot.json；--compare snapshot.json（至少给一个）。",
+   "got": "root/files/total_bytes/saved/compare.{same,added,removed,changed}。",
+   "entry": "automation/dir_snapshot.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "dir",
+     "label": "要快照/对比的目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "save",
+     "label": "保存快照到该 JSON 文件",
+     "type": "text",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": "snapshot.json",
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "compare",
+     "label": "读取旧快照并与当前目录对比",
+     "type": "file",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": true,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "7235d1645001cc56bc121469f1f3194032daf66ddfeca73492c599f68d8b9a6f"
+  },
+  {
+   "id": "auto_port_probe",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_ops",
+   "name": "TCP 端口探测",
+   "desc": "对给定 host 的一组端口做 TCP connect 探测（默认 127.0.0.1），支持 22,80,8000-8005；并发探测，输出 open 端口列表与每端口状态；仅用于本机排障、CTF 靶场与授权目标",
+   "when": "靶场/本地服务起没起来不确定：快速看 8899 等端口是否在监听；只做连接尝试不发数据。",
+   "need": "--ports 22,80,8000-8005；--host 默认 127.0.0.1；--timeout 0.3。",
+   "got": "host/checked/open_count/open/ports[{port,open,error}]。",
+   "entry": "automation/port_probe.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "host",
+     "label": "目标主机（默认 127.0.0.1）",
+     "type": "text",
+     "required": false,
+     "advanced": true,
+     "default": "127.0.0.1",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "ports",
+     "label": "端口列表（22,80,8000-8005）",
+     "type": "text",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": "8899,22,80",
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "单端口连接超时秒数",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "0.3",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "workers",
+     "label": "并发数",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "32",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": true,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "3e3897089eae4dc45317d1fbac7ba4b6eef70a53827c02fe53b7c1e0166f6dca"
+  },
+  {
+   "id": "auto_log_rotate",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_files",
+   "name": "日志轮转",
+   "desc": "当日志文件大于 --max-kb 时轮转：file → file.1、file.1 → file.2 …，只保留最近 --keep 份，更老删除；默认干跑，--apply 才真的改名/删除；未超阈值幂等不动",
+   "when": "watch_tick.log 之类的运行日志越长越大：设阈值和保留份数，定期轮转防止撑爆磁盘。",
+   "need": "--file 日志；--max-kb 1024；--keep 3；确认后加 --apply。",
+   "got": "needed/reason/size/plan/executed。",
+   "entry": "automation/log_rotate.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "日志文件路径",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "max-kb",
+     "label": "超过多大开始轮转（KB）",
+     "type": "number",
+     "required": false,
+     "advanced": false,
+     "default": "1024",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "keep",
+     "label": "保留备份份数（至少 1）",
+     "type": "number",
+     "required": false,
+     "advanced": false,
+     "default": "3",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "apply",
+     "label": "真的执行轮转",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": true,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "914401962d3755d31c2630778c7a18b8bc0cc4cd20af5df3f1a549698f051d53"
+  },
+  {
+   "id": "auto_text_replace",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_files",
+   "name": "批量文本查找替换",
+   "desc": "递归扫描目录中匹配 --include 的 UTF-8 文本文件（跳过二进制/非 UTF-8），按字面量或正则替换；默认干跑只给计划，--apply 才写回；--backup 先存 .bak",
+   "when": "批量改文档/配置/题目里的旧地址、旧名字或 TODO：先干跑看会改哪些文件，再落盘并留备份。",
+   "need": "--dir 目录；--find 查找；--replace 替换；--include '*.md'；--regex；--apply；--backup。",
+   "got": "scanned/skipped_binary/skipped_encoding/files_matched/replacements/files。",
+   "entry": "automation/text_replace.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "dir",
+     "label": "要扫描的目录",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "find",
+     "label": "查找的文本（或 --regex 时的正则）",
+     "type": "text",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "replace",
+     "label": "替换成什么（默认空=删除）",
+     "type": "text",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "include",
+     "label": "文件名通配符（; 分隔，默认 *）",
+     "type": "text",
+     "required": false,
+     "advanced": true,
+     "default": "*",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "regex",
+     "label": "把 --find 当正则",
+     "type": "check",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "ignore-case",
+     "label": "忽略大小写",
+     "type": "check",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "apply",
+     "label": "真的写回文件",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "backup",
+     "label": "写回前生成 .bak 备份",
+     "type": "check",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": true,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "3ddbce78faf8650a227b93891354f03c61f6ddfdc9c43d3eb70c84ad92202fb5"
+  },
+  {
+   "id": "auto_jsonl_report",
+   "category": "automation",
+   "kit": "ctfkit",
+   "group": "14_automation_report",
+   "name": "JSONL 日志筛选与聚合",
+   "desc": "读 JSONL（每行一个 JSON 对象）：统计总行/坏行，按 --where key=value（可多次，AND，支持 a.b 点路径）过滤，按 --group-by 分组计数并输出样例；坏行容错跳过",
+   "when": "watch_history.jsonl / 运行日志：按状态筛记录、按 URL/工具分组统计次数，直接出小结。",
+   "need": "--file x.jsonl；--where status=ok；--group-by url；--top 10；--sample 3。",
+   "got": "total_lines/bad_lines/matched/groups/sample。",
+   "entry": "automation/jsonl_report.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "JSONL 文件",
+     "type": "file",
+     "required": true,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "where",
+     "label": "过滤条件 key=value（AND，支持 a.b）",
+     "type": "text",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": "status=ok",
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "group-by",
+     "label": "按该字段分组计数（支持 a.b）",
+     "type": "text",
+     "required": false,
+     "advanced": true,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "top",
+     "label": "分组最多显示前 N 项",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "10",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "sample",
+     "label": "输出前 N 条匹配记录作样例",
+     "type": "number",
+     "required": false,
+     "advanced": true,
+     "default": "3",
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "advanced": false,
+     "default": null,
+     "placeholder": null,
+     "options": null,
+     "positional": false
+    }
+   ],
+   "deps": [
+    "stdlib"
+   ],
+   "source": "原创（CTFkit 内置，axiuci 原创）",
+   "author": "axiuci",
+   "license": "MIT（Copyright (c) 2026 axiuci）",
+   "changes": "2026-12-19 第 42 轮原创落地（automation 脚本库 +10：运维·自愈 7 + 文件批处理 2 + 报告 1，v1.10.0）；行为测试见 tests/test_r42_automation_ops.py",
+   "risk": "low",
+   "network": false,
+   "writes_files": false,
+   "capabilities": [],
+   "examples": [],
+   "checksum": "feb51166440bd45f6b354422991c8c1a9c819934e9efb4df2b89c0eecb9ead9c"
   }
  ]
 }

@@ -12,7 +12,7 @@
   INV-E（EIP-55）eip55 幂等 + 大小写不敏感（随机 30 个 20 字节地址：eip55(eip55(a)) == eip55(a)，eip55(小写/大写) 相同）。
   INV-F（兜底）  第 24 轮加过 guard 的 23 个 legacy reverse 脚本：给不存在的文件/目录当输入，不出现 Python Traceback、退出码 ∈ {0,1,2}、且 stderr+stdout 有友好报错。
   INV-G（JSON 契约）packer_id --json：坏文件 → {"ok": false} 且退出 2；缺参数 → {"ok": false} 且退出 2；run_report 写文件失败（--json）→ {"ok": false}。
-  INV-H（猴子）  tools/monkey_cli.py 对全部 256 个非联网工具（第 35 轮 Pwn +4 离线脚本后；联网工具 61 个） × 3 轮随机乱传参数：0 违例（无 Traceback / 无坏 JSON / 无超时 / 退出码仅 0·1·2）。
+  INV-H（猴子）  tools/monkey_cli.py 对全部 265 个非联网工具（第 42 轮 automation +10 中 9 个离线；联网工具 62 个） × 3 轮随机乱传参数：0 违例（无 Traceback / 无坏 JSON / 无超时 / 退出码仅 0·1·2）。
   INV-H2（检测器精度）traceback 判定只认 Traceback (most recent call last): 头，普通输出里的 Traceback 单词不算崩溃。
   INV-I（第 33 轮 monkey 修 bug）pipeline_parallel 步骤里未闭合引号 → 不 Traceback、退出码 2、--json 输出 {"ok": false}。
 """
@@ -107,7 +107,7 @@ def test_manifest_args_have_flags():
             needle = k if k.startswith("-") else ("--" + k)  # 短键（-C / -n / -o）本身就是 flag；长键前面加 --
             if needle not in src:
                 bad.append((t["id"], k))
-    assert checked == 270, checked
+    assert checked == 280, checked
     assert bad == [], bad[:20]
 
 
@@ -343,7 +343,7 @@ def test_monkey_cli_all_non_network_tools_clean():
     rep = json.load(open(report, encoding="utf-8"))
     assert code == 0, (out[-800:], err[-300:])
     assert rep["violations"] == [], rep["violations"][:8]
-    assert rep["tools"] == 256 and rep["runs"] == 768, (rep["tools"], rep["runs"])
+    assert rep["tools"] == 265 and rep["runs"] == 795, (rep["tools"], rep["runs"])
     assert set(rep["rc_stats"]) <= {"0", "1", "2"}, rep["rc_stats"]
 
 

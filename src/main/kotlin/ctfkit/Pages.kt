@@ -248,7 +248,7 @@ fun WorkbenchPage(
             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("概览")
                 Text("方向 ${manifest?.directions?.size ?: 13}")
-                Text("工具 ${manifest?.readyCount ?: 321}")
+                Text("工具 ${manifest?.readyCount ?: 331}")
                 Text("靶场 34 关")
                 Text("已提交 ${flagRecords.size} 个 flag")
                 Text(if (labState.running) "本地靶场：运行中" else "本地靶场：未启动")
@@ -677,7 +677,8 @@ private fun autoSubLabel(group: String): String? = when (group) {
     "14_automation_rpa" -> "桌面 RPA"
     "14_automation_report" -> "报告 / 计划"
     "14_automation_watch" -> "定时 · 巡检"
-    "14_automation_study" -> "学习 · 题解"      // 第 31 轮：学习计划 / 进度打卡 / 题解导出 / 抽认卡
+    "14_automation_study" -> "学习 · 题解"
+    "14_automation_ops" -> "运维 · 自愈"      // 第 31 轮：学习计划 / 进度打卡 / 题解导出 / 抽认卡
     // 第 17 轮：流量分析 4 子类
     "30_traffic_pcap" -> "总览 · 基础"
     "30_traffic_http" -> "HTTP / Web 流量"
@@ -1377,10 +1378,10 @@ fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text("关于 CTFkit")
                     Spacer(Modifier.height(2.dp))
-                    Text("v1.9.2 · 作者 axiuci · © 2026 axiuci")
+                    Text("v1.10.0 · 作者 axiuci · © 2026 axiuci")
                     Spacer(Modifier.height(2.dp))
-                    Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 321} 个（全部 ready） ｜ 配方：23 个")
-                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：66 套 471 条")
+                    Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 331} 个（全部 ready） ｜ 配方：23 个")
+                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：67 套 482 条")
                     Spacer(Modifier.height(6.dp))
                     Text("LICENSES 汇总（来自 manifest 的来源注明）")
                     if (manifest != null) {
