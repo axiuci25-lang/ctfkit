@@ -1,8 +1,8 @@
-# Windows MSI 打包说明（v1.10.1）
+# Windows MSI 打包说明（v1.10.2）
 
 ## 产物
 
-`CTFkit-1.10.1.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
+`CTFkit-1.10.2.msi`（约 70 MB）：按用户安装到 `%LocalAppData%\Programs\CTFkit`，包含：
 
 - `runtime/`：jlink 裁剪的 Java 21 Windows 运行时（无需另装 JDK）
 - `app/ctfkit.jar` + `app/lib/*.jar`（Compose Desktop / Miuix / Windows skiko）
@@ -20,9 +20,9 @@
 gradle packageMsi
 ```
 
-产物位于 `build/compose/binaries/main/msi/CTFkit-1.10.1.msi`。
+产物位于 `build/compose/binaries/main/msi/CTFkit-1.10.2.msi`。
 
-`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.10.1`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
+`build.gradle.kts` 的 `compose.desktop.application.nativeDistributions` 已配置：`packageName=CTFkit`、`packageVersion=1.10.2`、`perUserInstall=true`、`iconFile=src/main/resources/ctfkit.ico`、`appResourcesRootDir=packaging/resources`。
 
 ## 运行时如何找到脚本
 
@@ -60,3 +60,8 @@ gradle packageMsi
 - 补丁内容为 GUI 表单默认值修复 + 大输出/IO 打磨（无新工具、无测试计数变化：331 工具、68 步 / 67 套 482 条、Kotlin 19/41/21）；Release 文案需明确注明「补丁版（patch）：GUI 修 bug + 体验打磨」。
 - 打包内容与 v1.10.0 同为 633 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.10.1`）。
 - v1.10.1 实测：633 文件 / 98 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.10.1`，`msiextract` 633 文件；manifest v1.10.1 / 331 工具 / automation 50；`CTFkit-1.10.1.msi` 70,467,584 字节，SHA-256 `0e7278b1db218b81c4b444dd9f07a630b1ad9c9a164bdcf210e03886b5fb4804`；Release 注明补丁版（patch）。
+
+## v1.10.2 说明（补丁版 patch）
+
+- 补丁内容为前端界面重做（Apple 式克制留白 + SamePursuit 暮色暖光配色，无衬线字体；全局外壳/工作台/方向页/工具库与详情/设置页统一；浅色主题同步暖白纸感）+ 版本号 1.10.1→1.10.2；无新工具、无测试计数变化（331 工具、68 步 / 67 套 482 条、Kotlin 19/41/21）。
+- 打包内容与 v1.10.1 同为 633 文件，仅 `ctfkit.jar`、`resources/scripts/manifest.json` 与版本元数据更新（`ProductVersion=1.10.2`）；Release 文案需注明「补丁版（patch）：前端界面整体重做 + 浅色主题同步」。

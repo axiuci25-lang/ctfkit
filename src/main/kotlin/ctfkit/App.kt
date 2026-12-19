@@ -1,10 +1,35 @@
 package ctfkit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -13,19 +38,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ctfkit.runner.LabManager
 import ctfkit.runner.RunnerServer
-import top.yukonga.miuix.kmp.basic.NavigationRail
-import top.yukonga.miuix.kmp.basic.NavigationRailItem
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Tab(val label: String) {
@@ -64,6 +93,13 @@ fun resolveRunsDir(): File {
     return System.getProperty("ctfkit.runs")?.let { File(it) } ?: File("runs")
 }
 
+private fun tabPageTitle(tab: Tab): String = when (tab) {
+    Tab.Workbench -> "工作台"
+    Tab.Directions -> "方向导航"
+    Tab.Toolbox -> "工具库"
+    Tab.Settings -> "设置"
+}
+
 @Composable
 fun App() {
     val scriptsDir = remember { resolveScriptsDir() }
@@ -75,7 +111,8 @@ fun App() {
     val runner = remember { RunnerServer(scriptsDir, runsDir, null) }
     val lab = remember { LabManager(scriptsDir, runsDir) { runner.pythonPath } }
 
-    var themeMode by remember { mutableStateOf(ThemeMode.System) }
+    // 第 44 轮：深色科技感默认主题（用户对话框选定「深色科技感 类 Linear/Vercel」）；设置页仍可切浅色/跟随系统
+    var themeMode by remember { mutableStateOf(ThemeMode.Dark) }
     val controller = remember(themeMode) { ThemeController(themeMode.toColorSchemeMode()) }
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeMode) {
@@ -137,115 +174,281 @@ fun App() {
                         .getOrDefault(emptyList())
                 }
             }
-            Scaffold(
-                topBar = {
-                    SmallTopAppBar(title = "CTFkit", subtitle = "Compose Multiplatform + Miuix · v1.10.1")
-                }
-            ) { padding ->
-                Row(Modifier.fillMaxSize().padding(padding)) {
-                    NavigationRail(expanded = true) {
-                        Tab.entries.forEach { t ->
-                            NavigationRailItem(
-                                selected = tab == t,
-                                onClick = {
-                                    tab = t
-                                    if (t == Tab.Toolbox) { toolboxFilter = null; toolboxSearch = null }
+            AppBackground {
+                Row(Modifier.fillMaxSize()) {
+                    AppSidebar(
+                        tab = tab,
+                        onSelect = { t ->
+                            tab = t
+                            if (t == Tab.Toolbox) {
+                                toolboxFilter = null
+                                toolboxSearch = null
+                            }
+                        },
+                        runnerUp = runnerUp,
+                        labRunning = labState.running,
+                        version = "v1.10.2",
+                    )
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        AppTopBar(tab = tab, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 22.dp)) {
+                            AnimatedContent(
+                                targetState = tab,
+                                transitionSpec = {
+                                    (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 26 }) togetherWith
+                                        (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 34 })
                                 },
-                                icon = tabIcon(t),
-                                label = t.label,
-                            )
-                        }
-                    }
-                    Box(Modifier.fillMaxSize().padding(24.dp)) {
-                        when (tab) {
-                            Tab.Workbench -> WorkbenchPage(
-                                manifest = manifest,
-                                runsDir = runsDir,
-                                watchDir = watchDir,
-                                runsVersion = runsVersion,
-                                noPersist = noPersist,
-                                labState = labState,
-                                onLabToggle = {
-                                    labState = if (labState.running) lab.stop() else lab.start(8899)
-                                },
-                                flagsFile = flagsFile,
-                                flagRecords = flagRecords,
-                                onFlagRecordsChange = { flagRecords = it },
-                                onRunsChanged = { runsVersion++ },
-                                onOpenDirection = { cat ->
-                                    // 工作台点方向卡片 → 工具页并筛选到该方向（默认选该方向第一个工具）
-                                    selectedToolId = null
-                                    toolboxFilter = cat
-                                    toolboxSearch = null
-                                    tab = Tab.Toolbox
-                                },
-                                onOpenWatch = {
-                                    // 第 26 轮：工作台「定时巡检入口」→ 工具页并搜索 watch_（定时巡检 11 个工具）
-                                    selectedToolId = null
-                                    toolboxFilter = null
-                                    toolboxSearch = "watch_"
-                                    tab = Tab.Toolbox
-                                },
-                                onOpenTool = { id ->
-                                    // 第 28 轮：巡检概览交互按钮（报告/告警/趋势/靶场巡检）→ 直接打开工具页对应工具
-                                    selectedToolId = id
-                                    toolboxFilter = null
-                                    toolboxSearch = null
-                                    tab = Tab.Toolbox
-                                },
-                                onOpenDirections = { tab = Tab.Directions },
-                            )
-                            Tab.Directions -> DirectionsPage(
-                                manifest = manifest,
-                                onOpenTool = { id ->
-                                    selectedToolId = id
-                                    toolboxFilter = null
-                                    toolboxSearch = null
-                                    tab = Tab.Toolbox
-                                },
-                            )
-                            Tab.Toolbox -> ToolboxPage(
-                                manifest = manifest,
-                                runnerPort = if (runnerUp) runner.port else 0,
-                                runnerToken = runner.token,
-                                initialToolId = selectedToolId,
-                                categoryFilter = toolboxFilter,
-                                initialQuery = toolboxSearch,
-                                favorites = favoriteToolIds,
-                                onToggleFavorite = { id ->
-                                    favoriteToolIds = if (id in favoriteToolIds) favoriteToolIds - id else favoriteToolIds + id
-                                    saveFavoriteIds(favoritesFile, favoriteToolIds)
-                                },
-                                recentToolIds = recentToolIds,
-                                onFilterChange = { toolboxFilter = it },
-                                noPersist = noPersist,
-                                onRunFinished = { runsVersion++ },
-                            )
-                            Tab.Settings -> SettingsPage(
-                                manifest = manifest,
-                                runnerPort = if (runnerUp) runner.port else 0,
-                                scriptsDir = scriptsDir,
-                                runsDir = runsDir,
-                                themeMode = themeMode,
-                                onThemeMode = { themeMode = it },
-                                pythonPath = pythonPath,
-                                onPythonPath = { pythonPath = it },
-                                noPersist = noPersist,
-                                onNoPersist = { noPersist = it },
-                                flagRecords = flagRecords,
-                                onClearFlags = {
-                                    flagRecords = emptyList()
-                                    runCatching { saveFlagRecords(flagsFile, emptyList()) }
-                                    if (labState.running) {
-                                        val url = labState.url
-                                        Thread { syncProgressToLab(url, emptyList()) }.start()
-                                    }
-                                },
-                            )
+                                modifier = Modifier.fillMaxSize(),
+                                label = "pageTransition",
+                            ) { currentTab ->
+                                when (currentTab) {
+                                    Tab.Workbench -> WorkbenchPage(
+                                        manifest = manifest,
+                                        runsDir = runsDir,
+                                        watchDir = watchDir,
+                                        runsVersion = runsVersion,
+                                        noPersist = noPersist,
+                                        labState = labState,
+                                        onLabToggle = {
+                                            labState = if (labState.running) lab.stop() else lab.start(8899)
+                                        },
+                                        flagsFile = flagsFile,
+                                        flagRecords = flagRecords,
+                                        onFlagRecordsChange = { flagRecords = it },
+                                        onRunsChanged = { runsVersion++ },
+                                        onOpenDirection = { cat ->
+                                            // 工作台点方向卡片 → 工具页并筛选到该方向（默认选该方向第一个工具）
+                                            selectedToolId = null
+                                            toolboxFilter = cat
+                                            toolboxSearch = null
+                                            tab = Tab.Toolbox
+                                        },
+                                        onOpenWatch = {
+                                            // 第 26 轮：工作台「定时巡检入口」→ 工具页并搜索 watch_（定时巡检 11 个工具）
+                                            selectedToolId = null
+                                            toolboxFilter = null
+                                            toolboxSearch = "watch_"
+                                            tab = Tab.Toolbox
+                                        },
+                                        onOpenTool = { id ->
+                                            // 第 28 轮：巡检概览交互按钮（报告/告警/趋势/靶场巡检）→ 直接打开工具页对应工具
+                                            selectedToolId = id
+                                            toolboxFilter = null
+                                            toolboxSearch = null
+                                            tab = Tab.Toolbox
+                                        },
+                                        onOpenDirections = { tab = Tab.Directions },
+                                    )
+                                    Tab.Directions -> DirectionsPage(
+                                        manifest = manifest,
+                                        onOpenTool = { id ->
+                                            selectedToolId = id
+                                            toolboxFilter = null
+                                            toolboxSearch = null
+                                            tab = Tab.Toolbox
+                                        },
+                                    )
+                                    Tab.Toolbox -> ToolboxPage(
+                                        manifest = manifest,
+                                        runnerPort = if (runnerUp) runner.port else 0,
+                                        runnerToken = runner.token,
+                                        initialToolId = selectedToolId,
+                                        categoryFilter = toolboxFilter,
+                                        initialQuery = toolboxSearch,
+                                        favorites = favoriteToolIds,
+                                        onToggleFavorite = { id ->
+                                            favoriteToolIds = if (id in favoriteToolIds) favoriteToolIds - id else favoriteToolIds + id
+                                            saveFavoriteIds(favoritesFile, favoriteToolIds)
+                                        },
+                                        recentToolIds = recentToolIds,
+                                        onFilterChange = { toolboxFilter = it },
+                                        noPersist = noPersist,
+                                        onRunFinished = { runsVersion++ },
+                                    )
+                                    Tab.Settings -> SettingsPage(
+                                        manifest = manifest,
+                                        runnerPort = if (runnerUp) runner.port else 0,
+                                        scriptsDir = scriptsDir,
+                                        runsDir = runsDir,
+                                        themeMode = themeMode,
+                                        onThemeMode = { themeMode = it },
+                                        pythonPath = pythonPath,
+                                        onPythonPath = { pythonPath = it },
+                                        noPersist = noPersist,
+                                        onNoPersist = { noPersist = it },
+                                        flagRecords = flagRecords,
+                                        onClearFlags = {
+                                            flagRecords = emptyList()
+                                            runCatching { saveFlagRecords(flagsFile, emptyList()) }
+                                            if (labState.running) {
+                                                val url = labState.url
+                                                Thread { syncProgressToLab(url, emptyList()) }.start()
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第 44 轮：自定义应用外壳（左侧栏 + 顶栏），替代旧 Miuix Scaffold + TopAppBar + NavigationRail
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun AppSidebar(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+    runnerUp: Boolean,
+    labRunning: Boolean,
+    version: String,
+) {
+    val p = LocalPalette.current
+    Row(Modifier.width(216.dp).fillMaxHeight().background(p.bgElevated.copy(alpha = 0.55f))) {
+        Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp, vertical = 22.dp)) {
+            // 品牌：极简琥珀菱形标记 + 衬线字标（SamePursuit 的暮色点缀感）
+            Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(9.dp).graphicsLayer { rotationZ = 45f }.clip(RoundedCornerShape(2.dp)).background(p.accent)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    BasicText(
+                        "CTFkit",
+                        style = TextStyle(color = p.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp),
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    BasicText(
+                        "CTF TOOLKIT",
+                        style = TextStyle(color = p.placeholder, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.9.sp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(30.dp))
+            BasicText(
+                "WORKSPACE",
+                style = TextStyle(color = p.placeholder, fontSize = 9.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.7.sp),
+                modifier = Modifier.padding(start = 11.dp, bottom = 8.dp),
+            )
+            Tab.entries.forEach { t ->
+                SidebarNavItem(t, selected = tab == t) { onSelect(t) }
+                Spacer(Modifier.height(2.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            // 安静的状态区：不再用卡片包一层
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.7f)))
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (runnerUp) PulseDot(p.success, size = 5.dp) else Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.danger))
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    if (runnerUp) "Runner 在线" else "Runner 离线",
+                    style = TextStyle(color = p.subText, fontSize = 11.5.sp),
+                )
+                Spacer(Modifier.weight(1f))
+                BasicText(version, style = TextStyle(color = p.placeholder, fontSize = 10.sp, letterSpacing = 0.4.sp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(if (labRunning) p.accent2 else p.placeholder.copy(alpha = 0.6f)))
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    if (labRunning) "本地靶场运行中" else "本地靶场未启动",
+                    style = TextStyle(color = p.subText.copy(alpha = 0.85f), fontSize = 11.5.sp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            BasicText(
+                "© 2026 axiuci · MIT",
+                style = TextStyle(color = p.placeholder.copy(alpha = 0.75f), fontSize = 10.sp),
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.cardBorder.copy(alpha = 0.55f)))
+    }
+}
+
+@Composable
+private fun SidebarNavItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(9.dp)
+    val bg by animateColorAsState(
+        when {
+            selected -> p.selectedBg
+            hovered -> p.surfaceHover.copy(alpha = 0.75f)
+            else -> Color.Transparent
+        },
+        tween(180),
+        label = "navBg",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NavGlyph(tab, selected)
+        Spacer(Modifier.width(11.dp))
+        BasicText(
+            tab.label,
+            style = TextStyle(
+                color = if (selected || hovered) p.text else p.subText,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                letterSpacing = 0.3.sp,
+            ),
+        )
+        Spacer(Modifier.weight(1f))
+        if (selected) {
+            Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent.copy(alpha = 0.9f)))
+        }
+    }
+}
+
+@Composable
+private fun AppTopBar(tab: Tab, runnerUp: Boolean, labRunning: Boolean, themeMode: ThemeMode) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            "CTFkit  /  ${tabPageTitle(tab)}",
+            style = TextStyle(color = p.placeholder, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+        )
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(
+                text = if (runnerUp) "Runner 在线" else "Runner 离线",
+                color = if (runnerUp) p.success else p.danger,
+                pulse = runnerUp,
+            )
+            StatusChip(
+                text = if (labRunning) "靶场运行中" else "靶场未启动",
+                color = if (labRunning) p.accent2 else p.placeholder,
+                pulse = labRunning,
+            )
+            BasicText(themeMode.label, style = TextStyle(color = p.placeholder, fontSize = 11.sp, letterSpacing = 0.4.sp))
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, color: Color, pulse: Boolean) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (pulse) PulseDot(color, size = 5.dp) else Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(color))
+        Spacer(Modifier.width(6.dp))
+        BasicText(text, style = TextStyle(color = p.subText, fontSize = 11.sp, letterSpacing = 0.2.sp))
     }
 }

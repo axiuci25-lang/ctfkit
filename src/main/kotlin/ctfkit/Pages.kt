@@ -5,8 +5,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,9 +72,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,7 +83,8 @@ import java.util.Locale
 
 @Composable
 private fun PageTitle(text: String) {
-    Text(text = text)
+    val p = LocalPalette.current
+    BasicText(text = text, style = TextStyle(color = p.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
     Spacer(Modifier.height(4.dp))
 }
 
@@ -115,25 +124,26 @@ private fun InputField(
 ) {
     val p = LocalPalette.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(10.dp)
     val borderColor = if (focused) p.fieldFocus else p.fieldBorder
+    val bg by animateColorAsState(if (focused) p.surface else p.fieldBg, tween(140), label = "inputBg")
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(p.fieldBg)
-            .border(if (focused) 1.5.dp else 1.dp, borderColor, shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) {
-            BasicText(text = placeholder, style = TextStyle(color = p.placeholder, fontSize = 14.sp))
+            BasicText(text = placeholder, style = TextStyle(color = p.placeholder, fontSize = 13.sp))
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = singleLine,
             minLines = if (singleLine) 1 else minLines,
-            textStyle = TextStyle(color = p.text, fontSize = 14.sp),
+            textStyle = TextStyle(color = p.text, fontSize = 13.sp, lineHeight = 20.sp),
             cursorBrush = SolidColor(p.fieldFocus),
             modifier = Modifier
                 .fillMaxWidth()
@@ -179,10 +189,15 @@ private fun FileField(value: String, onValueChange: (String) -> Unit, multi: Boo
         )
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = {
-                val picked = pickFiles(multi)
-                if (picked.isNotEmpty()) onValueChange(picked.joinToString("\n") { it })
-            }) { Text(if (multi) "选择多个文件…" else "选择文件…") }
+            UiButton(
+                text = if (multi) "选择多个文件…" else "选择文件…",
+                kind = UiButtonKind.Secondary,
+                compact = true,
+                onClick = {
+                    val picked = pickFiles(multi)
+                    if (picked.isNotEmpty()) onValueChange(picked.joinToString("\n") { it })
+                },
+            )
             BasicText("也可把文件直接拖进窗口", style = TextStyle(color = p.placeholder, fontSize = 12.sp))
         }
     }
@@ -244,158 +259,144 @@ fun WorkbenchPage(
     LaunchedEffect(runsDir, runsVersion) {
         recentRecords = withContext(Dispatchers.IO) { runCatching { RunsStore.list(runsDir) }.getOrDefault(emptyList()) }
     }
-    PageScroll {
-        PageTitle("工作台")
-        Text(
-            if (manifest != null) "${manifest.directions.size} 个方向，点卡片直接进入对应工具；Web 新手可以先照下面的六步走一遍。"
-            else "没找到 scripts/manifest.json —— 请在 ctfkit 项目目录下启动（gradle run），或用 -Dctfkit.scripts=... 指定。"
-        )
-        Spacer(Modifier.height(12.dp))
 
-        // 第 33 轮（v1.4.0）工作台体验：顶部概览条（方向 / 工具 / 靶场 / 提交记录 / 靶场状态）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("概览")
-                Text("方向 ${manifest?.directions?.size ?: 13}")
-                Text("工具 ${manifest?.readyCount ?: 331}")
-                Text("靶场 34 关")
-                Text("已提交 ${flagRecords.size} 个 flag")
-                Text(if (labState.running) "本地靶场：运行中" else "本地靶场：未启动")
+    // ---- 第 44 轮：卡片内容先用局部 @Composable lambda 定义，再按窗口宽度自适应单列/双列排版 ----
+    val heroCard: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        "WORKBENCH",
+                        style = TextStyle(color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
+                    )
+                    BasicText("·", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                    BasicText(
+                        if (labState.running) "本地靶场在线" else "离线可用",
+                        style = TextStyle(color = p.subText, fontSize = 11.sp, letterSpacing = 0.4.sp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "工作台",
+                    style = TextStyle(
+                        color = p.text,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = DisplayFont,
+                        letterSpacing = 0.8.sp,
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    if (manifest != null) {
+                        "把复杂留给工具，把专注留给解题。${manifest.directions.size} 个方向、${manifest.readyCount} 个脚本和 34 关靶场都在这里。"
+                    } else {
+                        "没找到 scripts/manifest.json —— 请在 ctfkit 项目目录下启动，或用 -Dctfkit.scripts=... 指定。"
+                    },
+                    style = TextStyle(color = p.subText, fontSize = 13.sp, lineHeight = 21.sp, letterSpacing = 0.2.sp),
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val labLeading: (@Composable () -> Unit)? = if (labState.running) {
+                        { PulseDot(Color(0xFF1B140C), size = 5.dp) }
+                    } else null
+                    UiButton(
+                        text = if (labState.running) "停止本地靶场" else "启动本地靶场",
+                        onClick = onLabToggle,
+                        leading = labLeading,
+                    )
+                    UiButton("查看方向", onClick = onOpenDirections, kind = UiButtonKind.Secondary)
+                    UiButton("学习计划", onClick = { onOpenTool("auto_study_plan") }, kind = UiButtonKind.Ghost)
+                }
+                Spacer(Modifier.height(12.dp))
+                BasicText(
+                    if (labState.running) "本地靶场运行中 · 入口 ${labState.url}/（34 关故事地图）" else labState.hint,
+                    style = TextStyle(color = if (labState.running) p.accent2 else p.placeholder, fontSize = 11.sp, letterSpacing = 0.2.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(24.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                ProgressRing(
+                    progress = flagRecords.size / 33f,
+                    centerLabel = "${flagRecords.size}/33",
+                    centerSub = "FLAGS",
+                    size = 98.dp,
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText("学习进度", style = TextStyle(color = p.placeholder, fontSize = 11.sp, letterSpacing = 0.5.sp))
             }
         }
-        Spacer(Modifier.height(16.dp))
+    }
 
-        if (manifest != null) {
-            manifest.directions.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { d ->
-                        val tools = manifest.toolsOf(d.id)
-                        val ready = tools.count { it.status == "ready" }
-                        val planned = tools.count { it.status == "planned" }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onOpenDirection(d.id) }
-                        ) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        DirectionBadge(d.id, 40.dp)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            BasicText(
-                                                d.name,
-                                                style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            BasicText(
-                                                "$ready 个可用" + if (planned > 0) " · $planned 个计划中" else "",
-                                                style = TextStyle(color = p.subText, fontSize = 13.sp),
-                                            )
-                                        }
-                                        BasicText("→", style = TextStyle(color = p.accent, fontSize = 16.sp))
-                                    }
-                                    Spacer(Modifier.height(10.dp))
-                                    // 第 22 轮：tagline 最多 2 行（超长省略）——方向卡在网格里高度一致，不会因文案长短参差
-                                    BasicText(
-                                        d.tagline,
-                                        style = TextStyle(color = p.subText, fontSize = 13.sp),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+    val flagCard: @Composable () -> Unit = {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("Flag 提交", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                    Spacer(Modifier.height(3.dp))
+                    BasicText("把页面或题解里拿到的 flag 粘进来，通过后计入学习进度。", style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Pill("${flagRecords.size} / 33", p.accent2)
+            }
+            Spacer(Modifier.height(12.dp))
+            if (flagRecords.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    flagRecords.takeLast(3).reversed().forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.success))
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(
+                                r.title,
+                                style = TextStyle(color = p.text, fontSize = 12.sp),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(
+                                r.flag,
+                                style = TextStyle(color = p.subText, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                    if (row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
-        }
-
-        Button(onClick = onOpenDirections) { Text("查看方向页") }
-        Spacer(Modifier.height(16.dp))
-
-        // 本地靶场一键起停（T08）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("本地靶场（CTF 新手村 · 34 关 · 127.0.0.1:8899）")
-                Spacer(Modifier.height(4.dp))
-                Text(labState.hint + if (labState.running) " · 入口 ${labState.url}/（34 关故事地图）" else " · 脚本 scripts/web/lab/vuln_lab.py")
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onLabToggle) { Text(if (labState.running) "停止本地靶场" else "启动本地靶场") }
+            BasicText("所属关卡（提交错误时记入错题本）", style = TextStyle(color = p.subText, fontSize = 11.sp))
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectDropdown(
+                    options = challengeOptions,
+                    selectedIndex = challengeSel,
+                    onSelect = { challengeSel = it },
+                    defaultLabel = "不指定（未归因）",
+                    modifier = Modifier.weight(1f),
+                )
+                UiButton("刷新", onClick = { challengeRefresh++ }, kind = UiButtonKind.Secondary, compact = true)
             }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 第 31 轮（v1.2.0）：学习模式入口（题解 / 学习计划 / 进度打卡 / 抽认卡 → 工具页直接打开对应工具）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("学习模式（题解 / 学习计划 / 进度打卡 / 抽认卡）")
-                Spacer(Modifier.height(4.dp))
-                Text("靶场学习模式：/guide 分步题解 + 4 个新学习工具（生成学习计划、导出题解 Markdown、打卡进度、按剧情抽认卡）。")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onOpenTool("auto_study_plan") }) { Text("学习计划") }
-                    Button(onClick = { onOpenTool("auto_guide_export") }) { Text("导出题解") }
-                    Button(onClick = { onOpenTool("auto_study_progress") }) { Text("进度打卡") }
-                    Button(onClick = { onOpenTool("auto_study_quiz") }) { Text("抽认卡") }
-                    // 第 34 轮（v1.5.0）：按靶场进度推荐下一关（/api/next）
-                    Button(onClick = {
-                        if (!labState.running) {
-                            nextMsg = "本地靶场未启动：先点上方「启动本地靶场」再获取推荐"
-                        } else if (!nextBusy) {
-                            nextBusy = true
-                            flagScope.launch {
-                                val r = withContext(Dispatchers.IO) { fetchNextFromLab(labState.url) }
-                                nextMsg = r.message
-                                nextBusy = false
-                            }
-                        }
-                    }) { Text(if (nextBusy) "获取中..." else "下一关推荐") }
-                }
-                if (nextMsg.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(nextMsg)
-                }
+            if (labState.running && challengeOptions.isEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                BasicText("关卡列表还没加载出来：点「刷新」重试（不影响提交）。", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
             }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 第 32 轮（v1.3.0）：Flag 提交界面（校验正确 → 显示完成 → 本地记录 + 同步靶场进度；可清空记录）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Flag 提交（学习模式）")
-                Spacer(Modifier.height(4.dp))
-                Text("把页面/题解里拿到的 flag 粘进来提交：本地靶场校验通过会显示完成并计入记录（lab_flags.json），同时把进度同步到靶场 /progress；清空提交记录会连同靶场进度一起清零。")
-                Spacer(Modifier.height(6.dp))
-                Text("已提交记录：${flagRecords.size} 个 flag" + if (flagRecords.isEmpty()) "（还没有提交记录）" else "")
-                flagRecords.takeLast(5).reversed().forEach { r ->
-                    Text("· 已完成「${r.title}」（${r.challengeId}）· ${r.flag}")
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("所属关卡（提交错误时记入错题本）")
-                    SelectDropdown(
-                        options = challengeOptions,
-                        selectedIndex = challengeSel,
-                        onSelect = { challengeSel = it },
-                        defaultLabel = "不指定（未归因）",
-                    )
-                    Button(onClick = { challengeRefresh++ }) { Text("刷新关卡") }
-                }
-                if (labState.running && challengeOptions.isEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("关卡列表还没加载出来：点「刷新关卡」重试（不影响提交，只是错题归属下拉暂空）。")
-                }
-                Spacer(Modifier.height(6.dp))
-                InputField(value = flagInput, onValueChange = { flagInput = it }, placeholder = "flag{...}")
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = {
+            Spacer(Modifier.height(10.dp))
+            InputField(value = flagInput, onValueChange = { flagInput = it }, placeholder = "flag{...}")
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                UiButton(
+                    text = if (flagBusy) "提交中…" else "提交 Flag",
+                    enabled = !flagBusy,
+                    compact = true,
+                    onClick = {
                         val txt = flagInput.trim()
-                        if (flagBusy) return@Button
+                        if (flagBusy) return@UiButton
                         if (txt.isEmpty()) {
                             flagMsg = withStatusIcon(false, "请先输入 flag")
                         } else if (!labState.running) {
@@ -426,8 +427,13 @@ fun WorkbenchPage(
                                 }
                             }
                         }
-                    }) { Text(if (flagBusy) "提交中…" else "提交 Flag") }
-                    Button(onClick = {
+                    },
+                )
+                UiButton(
+                    text = if (confirmClearFlags) "确认清空" else "清空记录",
+                    kind = if (confirmClearFlags) UiButtonKind.Danger else UiButtonKind.Ghost,
+                    compact = true,
+                    onClick = {
                         if (!confirmClearFlags) {
                             confirmClearFlags = true
                         } else {
@@ -441,124 +447,404 @@ fun WorkbenchPage(
                             flagMsg = "🧹 已清空提交记录（原 $old 条" +
                                 if (labState.running) "，靶场进度已归零）" else "；靶场未启动，未同步进度）"
                         }
-                    }) { Text(if (confirmClearFlags) "再点一次确认清空" else "清空提交记录") }
-                    if (confirmClearFlags) {
-                        Button(onClick = { confirmClearFlags = false }) { Text("取消") }
-                    }
-                }
+                    },
+                )
                 if (confirmClearFlags) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("⚠ 再次点击「再点一次确认清空」将清空本地 flag 记录，并同步把靶场进度归零（不可撤销）。")
-                }
-                if (flagMsg.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(flagMsg)
+                    UiButton("取消", onClick = { confirmClearFlags = false }, kind = UiButtonKind.Ghost, compact = true)
                 }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 第 26 轮：工作台定时巡检入口（→ 工具页并搜索 watch_，列出 11 个巡检工具）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("定时巡检入口（URL / 靶场定时巡检）")
-                Spacer(Modifier.height(4.dp))
-                Text("14 个巡检工具：指纹快照 / 清单 / 到期判定 / 执行器 / 循环 / 报告 / 靶场巡检 / 告警 / 响应体 diff / 通知 / 报告对比 / 状态管理 / 趋势 / 定时任务")
+            if (confirmClearFlags) {
+                Spacer(Modifier.height(5.dp))
+                BasicText("⚠ 再次点击「确认清空」将清空本地 flag 记录，并同步把靶场进度归零（不可撤销）。", style = TextStyle(color = p.danger, fontSize = 11.sp))
+            }
+            if (flagMsg.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onOpenWatch) { Text("打开巡检工具") }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .background((if (flagMsg.contains("✅") || flagMsg.contains("🎉") || flagMsg.contains("🧹")) p.success else p.danger).copy(alpha = 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(flagMsg, style = TextStyle(color = p.text, fontSize = 12.sp, lineHeight = 17.sp))
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
+    }
 
-        // 第 27 轮：巡检概览面板（读 watch_history.jsonl / watch_state.json，空态给提示）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("巡检概览")
-                    Spacer(Modifier.width(12.dp))
-                    Button(onClick = { watchRefresh++ }) { Text("刷新") }
+    val learningCard: @Composable () -> Unit = {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("学习模式", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                    Spacer(Modifier.height(3.dp))
+                    BasicText("题解 / 学习计划 / 进度打卡 / 抽认卡 / 下一关推荐", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Pill("GUIDE", p.accent)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                UiButton("学习计划", onClick = { onOpenTool("auto_study_plan") }, kind = UiButtonKind.Secondary, compact = true)
+                UiButton("导出题解", onClick = { onOpenTool("auto_guide_export") }, kind = UiButtonKind.Secondary, compact = true)
+                UiButton("进度打卡", onClick = { onOpenTool("auto_study_progress") }, kind = UiButtonKind.Secondary, compact = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                UiButton("抽认卡", onClick = { onOpenTool("auto_study_quiz") }, kind = UiButtonKind.Secondary, compact = true)
+                UiButton(
+                    text = if (nextBusy) "获取中…" else "下一关推荐",
+                    kind = UiButtonKind.Secondary,
+                    compact = true,
+                    enabled = !nextBusy,
+                    onClick = {
+                        if (!labState.running) {
+                            nextMsg = "本地靶场未启动：先点上方「启动本地靶场」再获取推荐"
+                        } else if (!nextBusy) {
+                            nextBusy = true
+                            flagScope.launch {
+                                val r = withContext(Dispatchers.IO) { fetchNextFromLab(labState.url) }
+                                nextMsg = r.message
+                                nextBusy = false
+                            }
+                        }
+                    },
+                )
+            }
+            if (nextMsg.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                BasicText(nextMsg, style = TextStyle(color = p.accent2, fontSize = 12.sp, lineHeight = 17.sp))
+            }
+        }
+    }
+
+    val watchCard: @Composable () -> Unit = {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("巡检概览", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                    Spacer(Modifier.height(3.dp))
+                    BasicText("watch_history.jsonl · 定时巡检状态", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                }
+                UiButton("刷新", onClick = { watchRefresh++ }, kind = UiButtonKind.Ghost, compact = true)
+            }
+            Spacer(Modifier.height(10.dp))
+            if (!watchOv.historyFound) {
+                EmptyState(
+                    title = "还没有巡检历史",
+                    hint = "运行 watch_run / watch_loop 后，这里会显示事件数 / 变更 / 失败与最近 5 条事件（watch_history.jsonl）。",
+                )
+            } else {
+                val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("事件 ${watchOv.events}", p.accent)
+                    Pill("目标 ${watchOv.targetCount}", p.accent2)
                 }
                 Spacer(Modifier.height(6.dp))
-                if (!watchOv.historyFound) {
-                    Text("还没有巡检历史：运行 watch_run / watch_loop 后，这里会显示事件数 / 变更 / 失败与最近 5 条事件（watch_history.jsonl）。")
-                } else {
-                    val fmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
-                    Text("事件 ${watchOv.events} 条 · 目标 ${watchOv.targetCount} 个 · 变更 ${watchOv.changeEvents} 次 · 失败 ${watchOv.failEvents} 次" + if (watchOv.stateTargets > 0) " · 状态里 ${watchOv.stateTargets} 个目标" else "")
-                    if (watchOv.lastTs > 0) Text("最近事件时间：${fmt.format(Date(watchOv.lastTs * 1000))}")
-                    Spacer(Modifier.height(6.dp))
-                    if (watchOv.recent.isEmpty()) {
-                        Text("历史里还没有有效事件。")
-                    }
-                    watchOv.recent.forEach { e ->
-                        val tag = if (!e.ok) "FAIL" else if (e.changed.isNotEmpty()) "变更" else "OK"
-                        val chg = if (e.changed.isNotEmpty()) " [" + e.changed.joinToString(",") + "]" else ""
-                        val nm = if (e.name.isNotBlank()) "（${e.name}）" else ""
-                        val head = if (e.ts > 0) fmt.format(Date(e.ts * 1000)) + " · " else ""
-                        Text("${head}[${e.status}] $tag · ${e.url}$nm$chg")
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("变更 ${watchOv.changeEvents}", p.warning)
+                    Pill("失败 ${watchOv.failEvents}", if (watchOv.failEvents > 0) p.danger else p.subText)
+                    if (watchOv.stateTargets > 0) Pill("状态 ${watchOv.stateTargets}", p.subText)
+                }
+                if (watchOv.lastTs > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    BasicText("最近事件 · ${fmt.format(Date(watchOv.lastTs * 1000))}", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
                 }
                 Spacer(Modifier.height(8.dp))
-                // 第 28 轮：巡检概览交互按钮（直接打开对应巡检工具）
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onOpenTool("auto_watch_report") }) { Text("报告工具") }
-                    Button(onClick = { onOpenTool("auto_watch_alert") }) { Text("告警工具") }
-                    Button(onClick = { onOpenTool("auto_watch_trend") }) { Text("趋势") }
-                    Button(onClick = { onOpenTool("auto_lab_patrol") }) { Text("靶场巡检") }
+                if (watchOv.recent.isEmpty()) {
+                    BasicText("历史里还没有有效事件。", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                }
+                watchOv.recent.take(5).forEach { e ->
+                    val tagColor = if (!e.ok) p.danger else if (e.changed.isNotEmpty()) p.warning else p.success
+                    val tag = if (!e.ok) "FAIL" else if (e.changed.isNotEmpty()) "变更" else "OK"
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 5.dp).size(5.dp).clip(RoundedCornerShape(999.dp)).background(tagColor))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            BasicText(
+                                e.url,
+                                style = TextStyle(color = p.text, fontSize = 12.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val meta = buildString {
+                                if (e.ts > 0) append(fmt.format(Date(e.ts * 1000))).append(" · ")
+                                append("[${e.status}] $tag")
+                                if (e.name.isNotBlank()) append(" · ${e.name}")
+                                if (e.changed.isNotEmpty()) append(" · ").append(e.changed.joinToString(","))
+                            }
+                            BasicText(meta, style = TextStyle(color = p.subText, fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                UiButton("报告", onClick = { onOpenTool("auto_watch_report") }, kind = UiButtonKind.Ghost, compact = true)
+                UiButton("告警", onClick = { onOpenTool("auto_watch_alert") }, kind = UiButtonKind.Ghost, compact = true)
+                UiButton("趋势", onClick = { onOpenTool("auto_watch_trend") }, kind = UiButtonKind.Ghost, compact = true)
+                UiButton("靶场巡检", onClick = { onOpenTool("auto_lab_patrol") }, kind = UiButtonKind.Ghost, compact = true)
+            }
+            Spacer(Modifier.height(4.dp))
+            UiButton("打开巡检工具 →", onClick = onOpenWatch, kind = UiButtonKind.Secondary, compact = true)
         }
-        Spacer(Modifier.height(16.dp))
+    }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("新手路径 · Web 六步")
-                Spacer(Modifier.height(8.dp))
-                newcomerSteps.forEachIndexed { i, step ->
-                    Text("${i + 1}. $step")
-                    Spacer(Modifier.height(4.dp))
+    val recentCard: @Composable () -> Unit = {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("最近任务", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        if (noPersist) "不落盘已开启：新任务不写入 runs/" else "runs/ 最近运行记录",
+                        style = TextStyle(color = if (noPersist) p.warning else p.subText, fontSize = 12.sp),
+                    )
+                }
+                val recordsAll = recentRecords
+                if (recordsAll.isNotEmpty()) {
+                    UiButton(
+                        text = "清空",
+                        kind = UiButtonKind.Ghost,
+                        compact = true,
+                        onClick = {
+                            val n = RunsStore.clear(runsDir)
+                            // 删完复查一次：如果还有剩余（比如文件被占用），明确告诉用户，而不是假装清空了
+                            val left = RunsStore.list(runsDir).size
+                            clearNote = if (left == 0) "已清空历史任务（删除 $n 条）" else "还有 $left 条未能删除（可能被其他程序占用，关掉占用后重试）"
+                            onRunsChanged()
+                        },
+                    )
                 }
             }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        val records = recentRecords
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("最近任务" + if (noPersist) "（不落盘已开启：新任务不写入 runs/）" else "")
-                Spacer(Modifier.height(4.dp))
-                if (records.isEmpty()) {
-                    Text("还没有运行记录。跑过的任务会出现在这里（runs/run-*/）。")
-                } else {
-                    val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-                    records.take(8).forEach { r ->
-                        val status = if (r.timedOut) "超时" else "exit ${r.exitCode}"
-                        // 第 21 轮体验打磨：历史任务显示工具中文名（拿不到再退回 id）
-                        val tName = manifest?.tools?.firstOrNull { it.id == r.toolId }?.name ?: r.toolId
-                        Text("${fmt.format(Date(r.startedAt))} · $tName（${r.toolId}） · $status · ${r.durationMs} ms")
+            Spacer(Modifier.height(10.dp))
+            val records = recentRecords
+            if (records.isEmpty()) {
+                EmptyState(title = "还没有运行记录", hint = "跑过的任务会出现在这里（runs/run-*/）。")
+            } else {
+                val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+                val item: @Composable (ctfkit.runner.RunRecord) -> Unit = { r ->
+                    val statusColor = if (r.timedOut) p.warning else if (r.exitCode == 0) p.success else p.danger
+                    val statusText = if (r.timedOut) "超时" else "exit ${r.exitCode}"
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(statusColor))
+                            Spacer(Modifier.width(8.dp))
+                            val tName = manifest?.tools?.firstOrNull { it.id == r.toolId }?.name ?: r.toolId
+                            BasicText(
+                                tName,
+                                style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            BasicText(
+                                "${fmt.format(Date(r.startedAt))} · $statusText · ${r.durationMs} ms",
+                                style = TextStyle(color = p.subText, fontSize = 11.sp),
+                                maxLines = 1,
+                            )
+                        }
                         val firstLine = r.stdout().trim().lines().firstOrNull { it.isNotBlank() } ?: ""
                         if (firstLine.isNotBlank()) {
-                            Mono(firstLine.take(160))
+                            Spacer(Modifier.height(2.dp))
+                            BasicText(
+                                firstLine.take(120),
+                                style = TextStyle(color = p.placeholder, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.padding(start = 13.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Spacer(Modifier.height(6.dp))
                     }
-                    if (records.size > 8) {
-                        Text("… 共 ${records.size} 条，仅显示最近 8 条")
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    Button(onClick = {
-                        val n = RunsStore.clear(runsDir)
-                        // 删完复查一次：如果还有剩余（比如文件被占用），明确告诉用户，而不是假装清空了
-                        val left = RunsStore.list(runsDir).size
-                        clearNote = if (left == 0) "已清空历史任务（删除 $n 条）" else "还有 $left 条未能删除（可能被其他程序占用，关掉占用后重试）"
-                        onRunsChanged()
-                    }) { Text("清空历史（${records.size} 条）") }
-                    if (clearNote.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        BasicText(clearNote, style = TextStyle(color = p.subText, fontSize = 13.sp))
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val wideRec = maxWidth >= 680.dp
+                    Column(Modifier.fillMaxWidth()) {
+                        if (wideRec) {
+                            records.take(8).chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                    pair.forEach { r ->
+                                        Box(Modifier.weight(1f)) { item(r) }
+                                    }
+                                    if (pair.size < 2) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            if (records.size > 8) {
+                                Spacer(Modifier.height(4.dp))
+                                BasicText("… 共 ${records.size} 条，仅显示最近 8 条", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                            }
+                        } else {
+                            records.take(6).forEach { r -> item(r) }
+                            if (records.size > 6) {
+                                Spacer(Modifier.height(4.dp))
+                                BasicText("… 共 ${records.size} 条，仅显示最近 6 条", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                            }
+                        }
                     }
                 }
             }
+            if (clearNote.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                BasicText(clearNote, style = TextStyle(color = p.subText, fontSize = 12.sp))
+            }
         }
+    }
+
+    val newcomerCard: @Composable () -> Unit = {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText("新手路径 · Web 六步", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                Spacer(Modifier.width(8.dp))
+                Pill("START HERE", p.accent2)
+            }
+            Spacer(Modifier.height(8.dp))
+            newcomerSteps.forEachIndexed { i, step ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(p.accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText("${i + 1}", style = TextStyle(color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(step, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 16.sp), modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
+    PageScroll {
+        AnimatedEntrance(0) { heroCard() }
+        Spacer(Modifier.height(20.dp))
+        AnimatedEntrance(1) {
+            TechCard(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    StatTile("方向", manifest?.directions?.size ?: 13, "DIRECTIONS", p.accent, Modifier.weight(1f))
+                    Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
+                    StatTile("可用工具", manifest?.readyCount ?: 331, "SCRIPTS", p.accent2, Modifier.weight(1f))
+                    Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
+                    StatTile("靶场关卡", 34, "33 FLAGS", p.warning, Modifier.weight(1f))
+                    Box(Modifier.width(1.dp).height(44.dp).background(p.cardBorder))
+                    StatTile("已提交", flagRecords.size, "OF 33", p.success, Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        AnimatedEntrance(5) {
+            SectionHeader(
+                title = "探索方向",
+                subtitle = "点卡片进入对应工具库；每个方向都有专属徽标色与工具分组",
+                trailing = { UiButton("查看全部 →", onClick = onOpenDirections, kind = UiButtonKind.Ghost, compact = true) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        if (manifest != null) {
+            manifest.directions.chunked(3).forEachIndexed { rowIdx, row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { d ->
+                        val tools = manifest.toolsOf(d.id)
+                        val ready = tools.count { it.status == "ready" }
+                        val planned = tools.count { it.status == "planned" }
+                        AnimatedEntrance(6 + rowIdx, Modifier.weight(1f)) {
+                            WorkbenchDirectionCard(
+                                d = d,
+                                ready = ready,
+                                planned = planned,
+                                onClick = { onOpenDirection(d.id) },
+                            )
+                        }
+                    }
+                    if (row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val wide = maxWidth >= 820.dp
+            if (wide) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1.06f)) {
+                        AnimatedEntrance(12) { flagCard() }
+                        Spacer(Modifier.height(14.dp))
+                        AnimatedEntrance(13) { learningCard() }
+                    }
+                    Column(Modifier.weight(0.94f)) {
+                        AnimatedEntrance(14) { watchCard() }
+                        Spacer(Modifier.height(14.dp))
+                        AnimatedEntrance(15) { newcomerCard() }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    AnimatedEntrance(12) { flagCard() }
+                    Spacer(Modifier.height(14.dp))
+                    AnimatedEntrance(13) { learningCard() }
+                    Spacer(Modifier.height(14.dp))
+                    AnimatedEntrance(14) { watchCard() }
+                    Spacer(Modifier.height(14.dp))
+                    AnimatedEntrance(15) { newcomerCard() }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        AnimatedEntrance(16) { recentCard() }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 工作台方向卡：悬停上浮 + 描边强调 + 箭头位移；底部一条方向色强调短线。 */
+@Composable
+private fun WorkbenchDirectionCard(
+    d: DirectionSpec,
+    ready: Int,
+    planned: Int,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val color = badgeColor(d.id)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val arrowX by animateDpAsState(if (hovered) 3.dp else 0.dp, tween(180), label = "dirArrow")
+    val arrowColor by animateColorAsState(if (hovered) p.accent else p.placeholder, tween(180), label = "dirArrowColor")
+    val shape = RoundedCornerShape(14.dp)
+    val bg by animateColorAsState(if (hovered) p.surfaceHover else p.surface, tween(200), label = "dirBg")
+    val border by animateColorAsState(if (hovered) p.accent.copy(alpha = 0.40f) else p.cardBorder, tween(200), label = "dirBorder")
+    val lift by animateDpAsState(if (hovered) (-1).dp else 0.dp, tween(180), label = "dirLift")
+    Column(
+        Modifier
+            .offset(y = lift)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DirectionBadge(d.id, 38.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText(d.name, style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.4.sp))
+                Spacer(Modifier.height(2.dp))
+                BasicText(
+                    "$ready 个可用" + if (planned > 0) " · $planned 个计划中" else " · 全部就绪",
+                    style = TextStyle(color = p.subText, fontSize = 12.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicText("→", style = TextStyle(color = arrowColor, fontSize = 14.sp), modifier = Modifier.offset(x = arrowX))
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.width(22.dp).height(1.5.dp).clip(RoundedCornerShape(999.dp)).background(color.copy(alpha = 0.6f)))
+        Spacer(Modifier.height(9.dp))
+        BasicText(
+            d.tagline,
+            style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 19.sp),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -571,104 +857,195 @@ fun DirectionsPage(manifest: ManifestData?, onOpenTool: (String) -> Unit) {
     if (manifest == null) {
         PageScroll {
             PageTitle("方向")
-            Text("manifest 未加载。")
+            BasicText("manifest 未加载。", style = TextStyle(color = p.subText, fontSize = 13.sp))
         }
         return
     }
     var current by remember(manifest) { mutableStateOf(manifest.directions.firstOrNull()?.id ?: "") }
     var query by remember { mutableStateOf("") }
     PageScroll {
-        PageTitle("方向")
-        Text("选一个方向看它的工具；点工具卡片直接进入工具页。")
-        Spacer(Modifier.height(12.dp))
-
-        manifest.directions.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { d ->
-                    val sel = d.id == current
-                    val tools = manifest.toolsOf(d.id)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .then(if (sel) Modifier.border(2.dp, p.accent, RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable {
-                                current = d.id
-                                query = ""
-                            }
-                    ) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                DirectionBadge(d.id, 42.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    BasicText(
-                                        d.name,
-                                        style = TextStyle(
-                                            color = if (sel) p.accent else p.text,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    BasicText("${tools.count { it.status == "ready" }} 个工具", style = TextStyle(color = p.subText, fontSize = 13.sp))
+        AnimatedEntrance(0) {
+            Column {
+                BasicText(
+                    "DIRECTIONS",
+                    style = TextStyle(color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
+                )
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "方向",
+                    style = TextStyle(color = p.text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    "选一个方向看它的工具；点工具卡片直接进入工具库。",
+                    style = TextStyle(color = p.subText, fontSize = 13.sp, lineHeight = 21.sp),
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        AnimatedEntrance(1) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val cols = if (maxWidth >= 760.dp) 4 else 3
+                Column(Modifier.fillMaxWidth()) {
+                    manifest.directions.chunked(cols).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { d ->
+                                val tools = manifest.toolsOf(d.id)
+                                DirectionPickCard(
+                                    d = d,
+                                    ready = tools.count { it.status == "ready" },
+                                    selected = d.id == current,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    current = d.id
+                                    query = ""
                                 }
                             }
+                            if (row.size < cols) repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                         }
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
-                if (row.size < 3) repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            Spacer(Modifier.height(10.dp))
         }
-
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         val dir = manifest.directions.firstOrNull { it.id == current }
         val allTools = manifest.toolsOf(current)
         val shown = if (query.isBlank()) allTools else allTools.filter {
             it.name.contains(query, ignoreCase = true) || it.id.contains(query, ignoreCase = true) || it.desc.contains(query, ignoreCase = true)
         }
-        BasicText(
-            "${dir?.name ?: current} · ${allTools.size} 个工具" + if (query.isNotBlank()) "（搜到 ${shown.size} 个）" else "　${dir?.tagline ?: ""}",
-            style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-        )
-        Spacer(Modifier.height(8.dp))
-        InputField(value = query, onValueChange = { query = it }, placeholder = "搜这个方向的工具名 / id / 描述…")
-        Spacer(Modifier.height(12.dp))
-
-        if (shown.isEmpty()) {
-            BasicText("没有匹配的工具。", style = TextStyle(color = p.subText, fontSize = 13.sp))
+        AnimatedEntrance(2) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText(
+                        dir?.name ?: current,
+                        style = TextStyle(color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        "${allTools.size} 个工具" + if (query.isNotBlank()) "（搜到 ${shown.size} 个）" else "　${dir?.tagline ?: ""}",
+                        style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                DirectionBadge(current, 40.dp)
+            }
         }
-        shown.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { t ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onOpenTool(t.id) }
-                    ) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    BasicText(
-                                        t.name,
-                                        style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    BasicText(t.id, style = TextStyle(color = p.subText, fontSize = 12.sp))
-                                    Spacer(Modifier.weight(1f))
-                                    BasicText("→", style = TextStyle(color = p.accent, fontSize = 14.sp))
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                BasicText(t.desc, style = TextStyle(color = p.subText, fontSize = 13.sp))
-                            }
+        Spacer(Modifier.height(12.dp))
+        AnimatedEntrance(3) {
+            InputField(value = query, onValueChange = { query = it }, placeholder = "搜这个方向的工具名 / id / 描述…")
+        }
+        Spacer(Modifier.height(14.dp))
+        if (shown.isEmpty()) {
+            TechCard(Modifier.fillMaxWidth()) {
+                EmptyState(title = "没有匹配的工具", hint = "换个关键词试试，或清空搜索回到该方向全部工具。")
+            }
+        } else {
+            shown.chunked(2).forEachIndexed { rowIdx, pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { t ->
+                        AnimatedEntrance(4 + rowIdx, Modifier.weight(1f)) {
+                            DirectionToolCard(t) { onOpenTool(t.id) }
                         }
                     }
+                    if (pair.size < 2) Spacer(Modifier.weight(1f))
                 }
-                if (pair.size < 2) Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(10.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun DirectionPickCard(
+    d: DirectionSpec,
+    ready: Int,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    val bg by animateColorAsState(
+        when {
+            selected -> p.selectedBg
+            hovered -> p.surfaceHover
+            else -> p.surface
+        },
+        tween(180),
+        label = "pickBg",
+    )
+    val border by animateColorAsState(
+        when {
+            selected -> p.accent.copy(alpha = 0.62f)
+            hovered -> p.accent.copy(alpha = 0.30f)
+            else -> p.cardBorder
+        },
+        tween(180),
+        label = "pickBorder",
+    )
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DirectionBadge(d.id, 34.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                d.name,
+                style = TextStyle(
+                    color = p.text,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    letterSpacing = 0.2.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            BasicText("$ready 个工具", style = TextStyle(color = p.subText, fontSize = 11.sp), maxLines = 1)
+        }
+        if (selected) {
+            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.accent))
+        }
+    }
+}
+
+@Composable
+private fun DirectionToolCard(t: ToolSpec, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    TechCard(modifier = Modifier.fillMaxWidth(), onClick = onClick, padding = PaddingValues(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        t.name,
+                        style = TextStyle(color = p.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    MonoChip(t.id)
+                }
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    t.desc,
+                    style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            BasicText("→", style = TextStyle(color = p.placeholder, fontSize = 14.sp))
         }
     }
 }
@@ -762,8 +1139,10 @@ fun ToolboxPage(
 ) {
     val p = LocalPalette.current
     if (manifest == null) {
-        PageTitle("工具")
-        Text("manifest 未加载。")
+        PageScroll {
+            PageTitle("工具")
+            BasicText("manifest 未加载。", style = TextStyle(color = p.subText, fontSize = 13.sp))
+        }
         return
     }
     val readyTools = remember(manifest) { manifest.tools.filter { it.status == "ready" } }
@@ -833,41 +1212,62 @@ fun ToolboxPage(
         if (selIndex >= 0) listState.animateScrollToItem((selIndex - 1).coerceAtLeast(0))
     }
 
-    Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(320.dp)) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // ---- 左列：工具库导航（玻璃面板 + 高亮选中行） ----
+        Column(
+            Modifier
+                .width(292.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(14.dp))
+                .background(p.surface.copy(alpha = 0.72f))
+                .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
             val dirName = manifest.directions.firstOrNull { it.id == categoryFilter }?.name ?: (categoryFilter ?: "")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(
-                    when {
-                        categoryFilter == null && query.isBlank() -> "可用工具（${readyTools.size}）"
-                        categoryFilter == null -> "搜索「${query.trim()}」· ${filtered.size} 个"
-                        // 第 22 轮：在某方向里搜索时也把关键词显示出来（此前只显示「方向 · N 个」看不出是过滤后的）
-                        query.isNotBlank() -> "$dirName · 搜索「${query.trim()}」· ${filtered.size} 个"
-                        else -> "$dirName · ${filtered.size} 个"
-                    },
-                    style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText("工具库", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                Spacer(Modifier.width(8.dp))
+                Pill("${filtered.size}/${readyTools.size}", p.accent)
                 Spacer(Modifier.weight(1f))
                 if (categoryFilter != null) {
-                    Button(onClick = { onFilterChange(null) }) { Text("← 全部方向") }
+                    UiButton("← 全部", onClick = { onFilterChange(null) }, kind = UiButtonKind.Ghost, compact = true)
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            InputField(value = query, onValueChange = { query = it }, placeholder = "搜工具名 / id / 描述…")
+            Spacer(Modifier.height(4.dp))
+            BasicText(
+                when {
+                    categoryFilter == null && query.isBlank() -> "全部方向 · 按子类分组 · 最近与收藏置顶"
+                    categoryFilter == null -> "搜索「${query.trim()}」· ${filtered.size} 个结果"
+                    query.isNotBlank() -> "$dirName · 搜索「${query.trim()}」· ${filtered.size} 个结果"
+                    else -> "$dirName · ${filtered.size} 个工具"
+                },
+                style = TextStyle(color = p.subText, fontSize = 11.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(10.dp))
+            InputField(value = query, onValueChange = { query = it }, placeholder = "搜索工具名 / id / 描述…")
             if (query.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Button(onClick = { query = "" }) { Text("清空搜索") }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        "关键词「${query.trim()}」",
+                        style = TextStyle(color = p.accent2, fontSize = 11.sp),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    UiButton("清空搜索", onClick = { query = "" }, kind = UiButtonKind.Ghost, compact = true)
+                }
             }
             Spacer(Modifier.height(6.dp))
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 // 第 23 轮体验打磨：搜索/筛选没有结果时给空状态提示（此前左列一片空白，右侧还停在旧提示）
                 if (rows.isEmpty()) {
                     item {
-                        BasicText(
-                            if (query.isNotBlank()) "没有匹配「${query.trim()}」的工具\n换个关键词或点「清空搜索」"
-                            else "这个方向暂无可用工具",
-                            style = TextStyle(color = p.subText, fontSize = 13.sp),
-                            modifier = Modifier.padding(12.dp),
+                        EmptyState(
+                            title = if (query.isNotBlank()) "没有匹配的工具" else "这个方向暂无可用工具",
+                            hint = if (query.isNotBlank()) "换个关键词，或点「清空搜索」回到全部工具" else "稍后再来看看",
                         )
                     }
                 }
@@ -877,66 +1277,40 @@ fun ToolboxPage(
                         val sub = row.sub
                         if (sub != null) {
                             Row(
-                                Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 2.dp),
+                                Modifier.fillMaxWidth().padding(start = 6.dp, top = 10.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2.copy(alpha = 0.85f)))
+                                Spacer(Modifier.width(6.dp))
                                 BasicText(
-                                    "▸ $sub",
-                                    style = TextStyle(color = p.subText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                    sub,
+                                    style = TextStyle(color = p.subText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
                                 )
                             }
                         } else {
                             val cat = row.cat ?: ""
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                DirectionBadge(cat, 22.dp)
-                                Spacer(Modifier.width(8.dp))
+                            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DirectionBadge(cat, 20.dp)
+                                Spacer(Modifier.width(7.dp))
                                 BasicText(
-                                    "— ${manifest.directions.firstOrNull { it.id == cat }?.name ?: cat} —",
-                                    style = TextStyle(color = p.subText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                                    manifest.directions.firstOrNull { it.id == cat }?.name ?: cat,
+                                    style = TextStyle(color = p.subText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 )
                             }
                         }
                     } else {
-                        val sel = t.id == selectedId
-                        val shape = RoundedCornerShape(12.dp)
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
-                                .clip(shape)
-                                .then(if (sel) Modifier.border(2.dp, p.accent, shape) else Modifier)
-                                .clickable { selectedId = t.id }
-                        ) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .then(if (sel) Modifier.background(p.selectedBg) else Modifier)
-                                        .padding(10.dp)
-                                ) {
-                                    BasicText(
-                                        (if (sel) "● " else "") + t.name,
-                                        style = TextStyle(
-                                            color = if (sel) p.accent else p.text,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                        ),
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    BasicText(t.id, style = TextStyle(color = p.subText, fontSize = 12.sp))
-                                }
-                            }
-                        }
+                        ToolListRow(tool = t, selected = t.id == selectedId, favorite = t.id in favorites) { selectedId = t.id }
                     }
                 }
             }
         }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState())) {
+        // ---- 右列：工具详情（整列滚动） ----
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
             if (tool == null) {
-                Text(
-                    if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具（左侧换个关键词，或点「清空搜索」回到全部工具）"
-                    else "在左侧选一个工具。"
+                EmptyState(
+                    title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
+                    hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
+                    modifier = Modifier.padding(top = 48.dp),
                 )
             } else {
                 ToolDetail(tool, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = tool.id in favorites, onToggleFavorite = { onToggleFavorite(tool.id) })
@@ -945,9 +1319,82 @@ fun ToolboxPage(
     }
 }
 
+/** 工具列表单行：选中时靛蓝底 + 左边渐变指示条，悬停时表面层提亮。 */
+@Composable
+private fun ToolListRow(tool: ToolSpec, selected: Boolean, favorite: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(9.dp)
+    val bg by animateColorAsState(
+        when {
+            selected -> p.selectedBg
+            hovered -> p.surfaceHover
+            else -> Color.Transparent
+        },
+        tween(150),
+        label = "toolRowBg",
+    )
+    val border by animateColorAsState(
+        when {
+            selected -> p.accent.copy(alpha = 0.42f)
+            hovered -> p.cardBorder.copy(alpha = 0.8f)
+            else -> Color.Transparent
+        },
+        tween(150),
+        label = "toolRowBorder",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) p.accent else Color.Transparent)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                tool.name,
+                style = TextStyle(
+                    color = if (selected) p.text else if (hovered) p.text else p.text.copy(alpha = 0.86f),
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            BasicText(
+                tool.id,
+                style = TextStyle(
+                    color = if (selected) p.subText else p.placeholder,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (favorite) {
+            Spacer(Modifier.width(6.dp))
+            BasicText("★", style = TextStyle(color = p.warning, fontSize = 11.sp))
+        }
+    }
+}
+
 /**
- * 第 19 轮（v0.8.0）修「下拉没有二级菜单」：原实现点击只是静默循环切换选项，看不见有哪些可选。
- * 现在点击展开 Popup 选项列表（「默认（不传）」+ 各 option），点某项即选中并收起；点外面收起。
+ * 下拉选择（第 19 轮修过 Popup 宽度约束；第 44 轮改为深色科技感样式）。
  */
 @Composable
 private fun SelectDropdown(
@@ -955,18 +1402,42 @@ private fun SelectDropdown(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     defaultLabel: String = "默认（不传）",
+    modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     var open by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     val cur = if (selectedIndex in options.indices) selectedIndex else -1
     val curLabel = if (cur >= 0) options[cur].label else defaultLabel
-    Box {
-        Button(onClick = { open = !open }) { Text("$curLabel  ${if (open) "▴" else "▾"}") }
+    val shape = RoundedCornerShape(9.dp)
+    val border by animateColorAsState(if (open) p.accent else if (hovered) p.accent.copy(alpha = 0.45f) else p.fieldBorder, tween(140), label = "selBorder")
+    Box(modifier) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(p.fieldBg)
+                .border(1.dp, border, shape)
+                .clickable(interactionSource = interaction, indication = null) { open = !open }
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                curLabel,
+                style = TextStyle(color = p.text, fontSize = 13.sp),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+            BasicText(if (open) "▴" else "▾", style = TextStyle(color = p.subText, fontSize = 12.sp))
+        }
         if (open) {
             Popup(
                 alignment = Alignment.TopStart,
-                offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
+                offset = IntOffset(0, with(density) { 42.dp.roundToPx() }),
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
@@ -976,7 +1447,7 @@ private fun SelectDropdown(
                         .widthIn(min = 260.dp, max = 380.dp)
                         .heightIn(max = 320.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (p.dark) Color(0xFF23262B) else Color(0xFFF6F7F9))
+                        .background(p.surfaceHigh)
                         .border(1.dp, p.cardBorder, RoundedCornerShape(12.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 4.dp),
@@ -986,24 +1457,39 @@ private fun SelectDropdown(
                     options.forEachIndexed { i, o -> items.add(i to o.label) }
                     items.forEach { (idx, text) ->
                         val active = idx == cur
+                        val itemInteraction = remember(idx) { MutableInteractionSource() }
+                        val itemHovered by itemInteraction.collectIsHoveredAsState()
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .background(if (active) p.selectedBg else Color.Transparent)
-                                .clickable {
+                                .background(
+                                    when {
+                                        active -> p.selectedBg
+                                        itemHovered -> p.surfaceHover
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable(interactionSource = itemInteraction, indication = null) {
                                     onSelect(idx)
                                     open = false
                                 }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             BasicText(
-                                (if (active) "✓  " else "     ") + text,
+                                if (active) "✓" else " ",
+                                style = TextStyle(color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                modifier = Modifier.width(14.dp),
+                            )
+                            BasicText(
+                                text,
                                 style = TextStyle(
                                     color = if (active) p.accent else p.text,
                                     fontSize = 13.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1044,6 +1530,50 @@ private fun tailForDisplay(text: String, maxLines: Int): String {
     return "… 已省略前 ${lines.size - maxLines} 行（复制输出仍为完整内容）\n" + lines.takeLast(maxLines).joinToString("\n")
 }
 
+/** 自定义开关（参数 check 用）：轨道颜色 + 滑块 160ms 缓动，点击整行切换。 */
+@Composable
+private fun TechSwitch(checked: Boolean, onChange: () -> Unit, text: String) {
+    val p = LocalPalette.current
+    val thumb by animateDpAsState(if (checked) 16.dp else 2.dp, tween(160), label = "switchThumb")
+    val track by animateColorAsState(if (checked) p.accent else p.cardBorder, tween(160), label = "switchTrack")
+    val shape = RoundedCornerShape(9.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.fieldBg)
+            .border(1.dp, if (checked) p.accent.copy(alpha = 0.38f) else p.fieldBorder, shape)
+            .clickable(onClick = onChange)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(34.dp).height(20.dp).clip(RoundedCornerShape(999.dp)).background(track),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(Modifier.offset(x = thumb).size(16.dp).clip(RoundedCornerShape(999.dp)).background(Color.White))
+        }
+        Spacer(Modifier.width(10.dp))
+        BasicText(text, style = TextStyle(color = p.text, fontSize = 12.sp))
+    }
+}
+
+/** 代码/输出块：等宽字体 + 深色底 + 可选中文本。 */
+@Composable
+private fun CodeBlock(text: String, borderColor: Color = LocalPalette.current.cardBorder) {
+    val p = LocalPalette.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(p.fieldBg)
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .padding(12.dp)
+    ) {
+        SelectionContainer { Mono(text) }
+    }
+}
+
 @Composable
 private fun ToolDetail(
     tool: ToolSpec,
@@ -1064,199 +1594,296 @@ private fun ToolDetail(
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        DirectionBadge(tool.category, 34.dp)
-        Spacer(Modifier.width(10.dp))
+    // ---- 头部：徽标 + 中文名 + id + 简介 + 收藏 ----
+    Row(verticalAlignment = Alignment.Top) {
+        DirectionBadge(tool.category, 44.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(
-                "${tool.name}（${tool.id}）",
-                style = TextStyle(color = p.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-            )
-            Spacer(Modifier.height(2.dp))
-            BasicText(tool.desc, style = TextStyle(color = p.subText, fontSize = 13.sp))
-        }
-        Spacer(Modifier.width(8.dp))
-        // 第 29 轮（v1.0.0）：收藏按钮（★ 置顶到左侧「★ 收藏」分组）
-        Button(onClick = onToggleFavorite) { Text(if (isFavorite) "★ 已收藏" else "☆ 收藏") }
-    }
-    Spacer(Modifier.height(10.dp))
-
-    listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).forEach { (title, body) ->
-        if (body.isNotBlank()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(title)
-                    Spacer(Modifier.height(2.dp))
-                    Text(body)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    tool.name,
+                    style = TextStyle(color = p.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.4.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                Pill(tool.category.uppercase(), badgeColor(tool.category))
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MonoChip(tool.id, color = p.accent)
+                Spacer(Modifier.width(8.dp))
+                BasicText(
+                    tool.source.ifBlank { tool.kit.ifBlank { "原创" } },
+                    style = TextStyle(color = p.subText, fontSize = 11.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(Modifier.height(8.dp))
+            BasicText(tool.desc, style = TextStyle(color = p.subText, fontSize = 13.sp, lineHeight = 20.sp))
         }
+        Spacer(Modifier.width(12.dp))
+        // 第 29 轮（v1.0.0）：收藏按钮（★ 置顶到左侧「★ 收藏」分组）
+        UiButton(
+            text = if (isFavorite) "★ 已收藏" else "☆ 收藏",
+            onClick = onToggleFavorite,
+            kind = if (isFavorite) UiButtonKind.Secondary else UiButtonKind.Ghost,
+            compact = true,
+        )
     }
+    Spacer(Modifier.height(14.dp))
 
     if (tool.status != "ready") {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("这个工具是计划项（${tool.status}），脚本还没落地。")
-            }
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            BasicText("这个工具是计划项（${tool.status}），脚本还没落地。", style = TextStyle(color = p.warning, fontSize = 13.sp))
         }
         return
     }
 
-    val visible = tool.args.filter { showAdvanced || !it.advanced }
-    if (visible.isNotEmpty()) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("参数（* 为必填；高级参数 ${tool.args.count { it.advanced }} 个）")
-                    Spacer(Modifier.width(12.dp))
-                    // 第 33 轮（v1.4.0）工具页体验：一键重置参数回默认值
-                    Button(onClick = {
-                        values.clear(); checks.clear(); selects.clear()
-                        values.putAll(initialValues(tool)); checks.putAll(initialChecks(tool)); selects.putAll(initialSelects(tool))
-                    }) { Text("重置参数") }
-                }
-                Spacer(Modifier.height(10.dp))
-                visible.forEach { a ->
-                    val tag = if (a.positional) "（位置参数）" else a.flag
-                    Text(a.label + (if (a.required) " *" else "") + "    " + tag)
-                    Spacer(Modifier.height(6.dp))
-                    when (a.type) {
-                        "check" -> {
-                            val on = checks[a.key] == true
-                            Button(onClick = { checks[a.key] = !on }) { Text((if (on) "☑ " else "☐ ") + a.label) }
-                        }
-                        "select" -> {
-                            SelectDropdown(
-                                options = a.options,
-                                selectedIndex = selects[a.key] ?: -1,
-                                onSelect = { selects[a.key] = it },
-                            )
-                        }
-                        "textarea" -> {
-                            InputField(
-                                value = values[a.key] ?: "",
-                                onValueChange = { values[a.key] = it },
-                                placeholder = a.placeholder ?: if (a.required) "必填（可多行）" else "",
-                                singleLine = false,
-                                minLines = 4,
-                            )
-                        }
-                        "file", "filelist" -> {
-                            FileField(
-                                value = values[a.key] ?: "",
-                                onValueChange = { values[a.key] = it },
-                                multi = a.type == "filelist",
-                                placeholder = a.placeholder ?: if (a.required) "文件路径（可选文件或直接拖进来）" else "",
-                            )
-                        }
-                        else -> {
-                            InputField(
-                                value = values[a.key] ?: "",
-                                onValueChange = { values[a.key] = it },
-                                placeholder = a.placeholder ?: if (a.required) "必填" else "",
-                            )
+    // ---- 说明三栏：什么时候用 / 需要准备什么 / 会得到什么 ----
+    val metaItems = listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).filter { it.second.isNotBlank() }
+    if (metaItems.isNotEmpty()) {
+        TechCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wideMeta = maxWidth >= 520.dp
+                if (wideMeta) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        metaItems.forEach { (title, body) ->
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
+                                    Spacer(Modifier.width(6.dp))
+                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
+                            }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        metaItems.forEach { (title, body) ->
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
+                                    Spacer(Modifier.width(6.dp))
+                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
+                            }
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Button(onClick = {
-            if (!running) {
-                val args = buildCliArgs(tool, values, checks, selects)
-                running = true
-                outcome = null
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) {
-                        if (runnerPort == 0) {
-                            RunOutcome(false, -1, false, 0, "", "", "", "runner 未启动")
-                        } else {
-                            RunnerClient.run(runnerPort, runnerToken, tool.id, args)
-                        }
+    // ---- 参数配置 ----
+    val visible = tool.args.filter { showAdvanced || !it.advanced }
+    if (tool.args.isNotEmpty()) {
+        TechCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    BasicText("参数配置", style = TextStyle(color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = DisplayFont, letterSpacing = 0.5.sp))
+                    Spacer(Modifier.height(3.dp))
+                    BasicText(
+                        "必填 ${tool.args.count { it.required }} 项 · 高级 ${tool.args.count { it.advanced }} 项 · 默认值已从清单载入",
+                        style = TextStyle(color = p.subText, fontSize = 11.sp),
+                    )
+                }
+                // 第 33 轮（v1.4.0）工具页体验：一键重置参数回默认值
+                UiButton(
+                    text = "重置参数",
+                    kind = UiButtonKind.Ghost,
+                    compact = true,
+                    onClick = {
+                        values.clear(); checks.clear(); selects.clear()
+                        values.putAll(initialValues(tool)); checks.putAll(initialChecks(tool)); selects.putAll(initialSelects(tool))
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (visible.isEmpty()) {
+                BasicText("高级参数已全部收起：点下方「高级选项」展开。", style = TextStyle(color = p.subText, fontSize = 12.sp))
+            }
+            visible.forEachIndexed { idx, a ->
+                if (idx > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.55f)))
+                    Spacer(Modifier.height(12.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(a.label, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium))
+                    if (a.required) {
+                        Spacer(Modifier.width(5.dp))
+                        Pill("必填", p.danger)
                     }
-                    outcome = r
-                    running = false
-                    onRunFinished()
+                    Spacer(Modifier.weight(1f))
+                    MonoChip(if (a.positional) "位置参数" else a.flag)
+                }
+                Spacer(Modifier.height(6.dp))
+                when (a.type) {
+                    "check" -> {
+                        val on = checks[a.key] == true
+                        TechSwitch(checked = on, onChange = { checks[a.key] = !on }, text = if (on) "已开启" else "未开启")
+                    }
+                    "select" -> {
+                        SelectDropdown(
+                            options = a.options,
+                            selectedIndex = selects[a.key] ?: -1,
+                            onSelect = { selects[a.key] = it },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    "textarea" -> {
+                        InputField(
+                            value = values[a.key] ?: "",
+                            onValueChange = { values[a.key] = it },
+                            placeholder = a.placeholder ?: if (a.required) "必填（可多行）" else "",
+                            singleLine = false,
+                            minLines = 4,
+                        )
+                    }
+                    "file", "filelist" -> {
+                        FileField(
+                            value = values[a.key] ?: "",
+                            onValueChange = { values[a.key] = it },
+                            multi = a.type == "filelist",
+                            placeholder = a.placeholder ?: if (a.required) "文件路径（可选文件或直接拖进来）" else "",
+                        )
+                    }
+                    else -> {
+                        InputField(
+                            value = values[a.key] ?: "",
+                            onValueChange = { values[a.key] = it },
+                            placeholder = a.placeholder ?: if (a.required) "必填" else "",
+                        )
+                    }
                 }
             }
-        }) {
-            Text(if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "运行")
         }
+        Spacer(Modifier.height(14.dp))
+    }
+
+    // ---- 运行按钮 + 高级选项 ----
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val runLeading: (@Composable () -> Unit)? = if (running) {
+            { PulseDot(Color(0xFF070A0F), size = 5.dp) }
+        } else null
+        UiButton(
+            text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "运行",
+            enabled = !running && runnerPort != 0,
+            leading = runLeading,
+            onClick = {
+                if (!running) {
+                    val args = buildCliArgs(tool, values, checks, selects)
+                    running = true
+                    outcome = null
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            if (runnerPort == 0) {
+                                RunOutcome(false, -1, false, 0, "", "", "", "runner 未启动")
+                            } else {
+                                RunnerClient.run(runnerPort, runnerToken, tool.id, args)
+                            }
+                        }
+                        outcome = r
+                        running = false
+                        onRunFinished()
+                    }
+                }
+            },
+        )
         if (tool.args.any { it.advanced }) {
-            Button(onClick = { showAdvanced = !showAdvanced }) { Text(if (showAdvanced) "收起高级选项 ▴" else "高级选项 ▾") }
+            UiButton(
+                text = if (showAdvanced) "收起高级选项 ▴" else "高级选项 ▾",
+                kind = UiButtonKind.Secondary,
+                onClick = { showAdvanced = !showAdvanced },
+            )
         }
     }
     Spacer(Modifier.height(12.dp))
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            val shown = buildCliArgs(tool, values, checks, selects)
-            val cmdText = buildCommandPreview(tool.entry, shown)
-            var copied by remember(toolKey, cmdText) { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("等价命令行")
-                Spacer(Modifier.width(12.dp))
-                // 第 29 轮（v1.0.0）：一键复制等价命令行（终端里直接粘贴运行）
-                Button(onClick = {
+    // ---- 等价命令行 ----
+    TechCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(14.dp)) {
+        val shown = buildCliArgs(tool, values, checks, selects)
+        val cmdText = buildCommandPreview(tool.entry, shown)
+        var copied by remember(toolKey, cmdText) { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText("等价命令行", style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
+            Spacer(Modifier.weight(1f))
+            // 第 29 轮（v1.0.0）：一键复制等价命令行（终端里直接粘贴运行）
+            UiButton(
+                text = if (copied) "已复制 ✓" else "复制命令",
+                kind = UiButtonKind.Ghost,
+                compact = true,
+                onClick = {
                     copied = runCatching {
                         java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(cmdText), null)
                         true
                     }.getOrDefault(false)
-                }) { Text(if (copied) "已复制 ✓" else "复制命令") }
-            }
-            Spacer(Modifier.height(4.dp))
-            Mono(cmdText)
+                },
+            )
         }
+        Spacer(Modifier.height(8.dp))
+        CodeBlock(cmdText)
     }
     Spacer(Modifier.height(12.dp))
 
+    // ---- 运行输出 ----
     val o = outcome
     if (o != null) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                if (o.error != null) {
-                    Text("请求失败：${o.error}")
-                } else {
-                    var copiedOut by remember(toolKey, o) { mutableStateOf(false) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            when {
-                                o.timedOut -> "超时被终止 · ${o.durationMs} ms"
-                                o.exitCode == 0 -> "完成 · exit 0 · ${o.durationMs} ms"
-                                else -> "退出码 ${o.exitCode} · ${o.durationMs} ms"
-                            }
-                        )
-                        if (o.stdout.isNotEmpty() || o.stderr.isNotEmpty()) {
-                            Spacer(Modifier.width(12.dp))
-                            // 第 33 轮（v1.4.0）工具页体验：一键复制运行输出
-                            Button(onClick = {
+        TechCard(modifier = Modifier.fillMaxWidth(), borderAccent = o.error == null && o.exitCode == 0 && !o.timedOut) {
+            if (o.error != null) {
+                Pill("请求失败", p.danger)
+                Spacer(Modifier.height(8.dp))
+                BasicText("请求失败：${o.error}", style = TextStyle(color = p.danger, fontSize = 13.sp))
+            } else {
+                var copiedOut by remember(toolKey, o) { mutableStateOf(false) }
+                val (statusText, statusColor) = when {
+                    o.timedOut -> "超时被终止" to p.warning
+                    o.exitCode == 0 -> "执行成功 · exit 0" to p.success
+                    else -> "退出码 ${o.exitCode}" to p.warning
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill(statusText, statusColor)
+                    Spacer(Modifier.width(10.dp))
+                    BasicText("${o.durationMs} ms", style = TextStyle(color = p.subText, fontSize = 12.sp, fontFamily = FontFamily.Monospace))
+                    Spacer(Modifier.weight(1f))
+                    if (o.stdout.isNotEmpty() || o.stderr.isNotEmpty()) {
+                        // 第 33 轮（v1.4.0）工具页体验：一键复制运行输出
+                        UiButton(
+                            text = if (copiedOut) "已复制输出 ✓" else "复制输出",
+                            kind = UiButtonKind.Ghost,
+                            compact = true,
+                            onClick = {
                                 val txt = listOf(o.stdout.trimEnd(), o.stderr.trimEnd()).filter { it.isNotEmpty() }.joinToString("\n")
                                 copiedOut = runCatching {
                                     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(txt), null)
                                     true
                                 }.getOrDefault(false)
-                            }) { Text(if (copiedOut) "已复制输出 ✓" else "复制输出") }
-                        }
+                            },
+                        )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    if (o.stdout.isNotEmpty()) Mono(tailForDisplay(o.stdout, 300))
-                    if (o.stderr.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("stderr")
-                        Mono(tailForDisplay(o.stderr, 120))
-                    }
-                    if (o.runDir.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("任务目录：${o.runDir}")
-                    } else if (noPersist) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("任务目录：不落盘（临时目录已按设置清理）")
-                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (o.stdout.isNotEmpty()) CodeBlock(tailForDisplay(o.stdout, 300))
+                if (o.stderr.isNotEmpty()) {
+                    if (o.stdout.isNotEmpty()) Spacer(Modifier.height(8.dp))
+                    BasicText("STDERR", style = TextStyle(color = p.danger, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp))
+                    Spacer(Modifier.height(4.dp))
+                    CodeBlock(tailForDisplay(o.stderr, 120), borderColor = p.danger.copy(alpha = 0.30f))
+                }
+                if (o.runDir.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    BasicText("任务目录：${o.runDir}", style = TextStyle(color = p.placeholder, fontSize = 11.sp, fontFamily = FontFamily.Monospace), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (noPersist) {
+                    Spacer(Modifier.height(8.dp))
+                    BasicText("任务目录：不落盘（临时目录已按设置清理）", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
                 }
             }
         }
@@ -1266,6 +1893,59 @@ private fun ToolDetail(
 // ---------------------------------------------------------------------------
 // 设置
 // ---------------------------------------------------------------------------
+@Composable
+private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(9.dp)
+    val bg by animateColorAsState(
+        when {
+            selected -> p.selectedBg
+            hovered -> p.surfaceHover
+            else -> Color.Transparent
+        },
+        tween(160),
+        label = "choiceBg",
+    )
+    val border by animateColorAsState(if (selected) p.accent.copy(alpha = 0.55f) else p.cardBorder, tween(160), label = "choiceBorder")
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selected) {
+            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(p.accent))
+            Spacer(Modifier.width(7.dp))
+        }
+        BasicText(
+            text,
+            style = TextStyle(
+                color = if (selected) p.text else p.subText,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SettingsCardTitle(title: String, trailing: (@Composable () -> Unit)? = null) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            title,
+            style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) trailing()
+    }
+}
+
 @Composable
 fun SettingsPage(
     manifest: ManifestData?,
@@ -1281,28 +1961,44 @@ fun SettingsPage(
     flagRecords: List<FlagRecord> = emptyList(),
     onClearFlags: () -> Unit = {},
 ) {
+    val p = LocalPalette.current
     var confirmClear by remember { mutableStateOf(false) }
     PageScroll {
-        PageTitle("设置")
-        Spacer(Modifier.height(8.dp))
+        AnimatedEntrance(0) {
+            Column {
+                BasicText(
+                    "SETTINGS",
+                    style = TextStyle(color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
+                )
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "设置",
+                    style = TextStyle(color = p.text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp),
+                )
+                Spacer(Modifier.height(8.dp))
+                BasicText(
+                    "外观、运行时与学习记录都集中在这里。",
+                    style = TextStyle(color = p.subText, fontSize = 13.sp, lineHeight = 21.sp),
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
 
         // 外观：主题三选（T08，接 ThemeController）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("外观")
+        AnimatedEntrance(1) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsCardTitle("外观")
                 Spacer(Modifier.height(4.dp))
-                Text("主题：${themeMode.label}（切换后立即生效）")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicText("主题：${themeMode.label}（切换后立即生效）", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ThemeMode.entries.forEach { m ->
-                        Button(onClick = { onThemeMode(m) }) {
-                            Text((if (m == themeMode) "● " else "○ ") + m.label)
-                        }
+                        ChoiceChip(text = m.label, selected = m == themeMode) { onThemeMode(m) }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 运行时：Python 自动探测 + 手动指定路径（T08）；v1.9.2：探测放到 IO 线程并做 250ms 防抖，输入路径不再卡界面
         val manual = pythonPath.trim()
@@ -1311,121 +2007,217 @@ fun SettingsPage(
             delay(250)
             probe = withContext(Dispatchers.IO) { PythonProbe.detect(manual.ifEmpty { null }) }
         }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("运行时")
-                Spacer(Modifier.height(4.dp))
+        AnimatedEntrance(2) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
                 val pr = probe
-                Text(
+                SettingsCardTitle("运行时") {
                     when {
-                        pr == null -> "正在检测 Python…"
-                        pr.found -> "Python：${pr.version}（${pr.command.joinToString(" ")}）"
-                        else -> pr.hint
+                        pr == null -> Pill("检测中", p.placeholder)
+                        pr.found -> Pill("已找到", p.success)
+                        else -> Pill("未找到", p.danger)
                     }
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("手动指定 python.exe 路径（留空 = 自动探测）")
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(
+                            when {
+                                pr == null -> p.placeholder
+                                pr.found -> p.success
+                                else -> p.danger
+                            }
+                        )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(
+                        when {
+                            pr == null -> "正在检测 Python…"
+                            pr.found -> "Python：${pr.version}（${pr.command.joinToString(" ")}）"
+                            else -> pr.hint
+                        },
+                        style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                BasicText("手动指定 python.exe 路径（留空 = 自动探测）", style = TextStyle(color = p.subText, fontSize = 12.sp))
                 Spacer(Modifier.height(6.dp))
                 InputField(
                     value = pythonPath,
                     onValueChange = onPythonPath,
                     placeholder = "C:\\Python313\\python.exe",
                 )
-                Spacer(Modifier.height(4.dp))
-                Text("当前生效：${if (manual.isEmpty()) "自动探测" else manual}")
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("本地 runner")
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (runnerPort > 0) "运行中：http://127.0.0.1:$runnerPort（随机端口 + 每次启动随机 token，仅本机可访问）"
-                    else "未启动（端口被占用或初始化失败）"
+                Spacer(Modifier.height(7.dp))
+                BasicText(
+                    "当前生效：${if (manual.isEmpty()) "自动探测" else manual}",
+                    style = TextStyle(color = p.placeholder, fontSize = 11.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("工作目录")
-                Spacer(Modifier.height(4.dp))
-                Text("脚本目录：${scriptsDir.absolutePath}")
-                Text("任务目录：${runsDir.absolutePath}（runs/run-<时间戳>-<随机>/）")
-                if (manifest != null) {
-                    Text("工具清单：${manifest.tools.size} 条（可用 ${manifest.readyCount} · 计划中 ${manifest.plannedCount}）")
-                } else {
-                    Text("工具清单：未加载（找不到 scripts/manifest.json）")
+        AnimatedEntrance(3) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsCardTitle("本地 runner") {
+                    Pill(if (runnerPort > 0) "运行中" else "未启动", if (runnerPort > 0) p.success else p.danger)
                 }
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { onNoPersist(!noPersist) }) {
-                    Text((if (noPersist) "☑ " else "☐ ") + "不落盘敏感输入（新任务放系统临时目录，跑完即删）")
-                }
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    if (runnerPort > 0) "http://127.0.0.1:$runnerPort（随机端口 + 每次启动随机 token，仅本机可访问）"
+                    else "未启动（端口被占用或初始化失败）",
+                    style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+                )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
+
+        AnimatedEntrance(4) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsCardTitle("工作目录")
+                Spacer(Modifier.height(12.dp))
+                BasicText("脚本目录", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                Spacer(Modifier.height(3.dp))
+                BasicText(
+                    scriptsDir.absolutePath,
+                    style = TextStyle(color = p.mono, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+                )
+                Spacer(Modifier.height(10.dp))
+                BasicText("任务目录", style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                Spacer(Modifier.height(3.dp))
+                BasicText(
+                    runsDir.absolutePath + "（runs/run-<时间戳>-<随机>/）",
+                    style = TextStyle(color = p.mono, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 17.sp),
+                )
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    if (manifest != null) {
+                        "工具清单：${manifest.tools.size} 条（可用 ${manifest.readyCount} · 计划中 ${manifest.plannedCount}）"
+                    } else {
+                        "工具清单：未加载（找不到 scripts/manifest.json）"
+                    },
+                    style = TextStyle(color = p.subText, fontSize = 12.sp),
+                )
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.6f)))
+                Spacer(Modifier.height(14.dp))
+                TechSwitch(
+                    checked = noPersist,
+                    onChange = { onNoPersist(!noPersist) },
+                    text = "不落盘敏感输入（新任务放系统临时目录，跑完即删）",
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
 
         // 第 32 轮（v1.3.0）：学习记录（flag 提交记录管理，设置/关于页）
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("学习记录（Flag 提交）")
-                Spacer(Modifier.height(4.dp))
-                Text("已提交 flag：${flagRecords.size} 个（保存在 lab_flags.json；工作台可提交，这里可一键清空）")
-                flagRecords.takeLast(5).reversed().forEach { r ->
-                    Text("· ${r.title}（${r.challengeId}）· ${r.flag}")
+        AnimatedEntrance(5) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
+                SettingsCardTitle("学习记录（Flag 提交）") {
+                    Pill("${flagRecords.size} 个", p.accent2)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                BasicText(
+                    "已提交 flag：${flagRecords.size} 个（保存在 lab_flags.json；工作台可提交，这里可一键清空）",
+                    style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp),
+                )
+                flagRecords.takeLast(5).reversed().forEach { r ->
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.success))
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            "${r.title}（${r.challengeId}）",
+                            style = TextStyle(color = p.text, fontSize = 12.sp),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        BasicText(
+                            r.flag,
+                            style = TextStyle(color = p.subText, fontSize = 11.sp, fontFamily = FontFamily.Monospace),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = {
-                        if (!confirmClear) {
-                            confirmClear = true
-                        } else {
-                            confirmClear = false
-                            onClearFlags()
-                        }
-                    }) { Text(if (confirmClear) "再点一次确认清空（不可撤销）" else "清空提交记录（含靶场进度）") }
+                    UiButton(
+                        text = if (confirmClear) "再点一次确认清空（不可撤销）" else "清空提交记录（含靶场进度）",
+                        kind = if (confirmClear) UiButtonKind.Danger else UiButtonKind.Secondary,
+                        compact = true,
+                        onClick = {
+                            if (!confirmClear) {
+                                confirmClear = true
+                            } else {
+                                confirmClear = false
+                                onClearFlags()
+                            }
+                        },
+                    )
                     if (confirmClear) {
-                        Button(onClick = { confirmClear = false }) { Text("取消") }
+                        UiButton("取消", onClick = { confirmClear = false }, kind = UiButtonKind.Ghost, compact = true)
                     }
                 }
                 if (confirmClear) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("⚠ 再次点击将清空本地 flag 记录，并把靶场进度归零。")
+                    Spacer(Modifier.height(7.dp))
+                    BasicText("⚠ 再次点击将清空本地 flag 记录，并把靶场进度归零。", style = TextStyle(color = p.danger, fontSize = 11.sp))
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource("ctfkit_256.png"),
-                    contentDescription = "CTFkit",
-                    modifier = Modifier.size(64.dp),
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("关于 CTFkit")
-                    Spacer(Modifier.height(2.dp))
-                    Text("v1.10.1 · 作者 axiuci · © 2026 axiuci")
-                    Spacer(Modifier.height(2.dp))
-                    Text("方向：${manifest?.directions?.size ?: 13} 个 ｜ 工具：${manifest?.tools?.size ?: 331} 个（全部 ready） ｜ 配方：23 个")
-                    Text("本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：67 套 482 条")
-                    Spacer(Modifier.height(6.dp))
-                    Text("LICENSES 汇总（来自 manifest 的来源注明）")
-                    if (manifest != null) {
-                        manifest.licenses().forEach { (kit, _source, lic) ->
-                            Text("· $kit：$lic")
-                        }
-                    } else {
-                        Text("· （manifest 未加载）")
+        AnimatedEntrance(6) {
+            TechCard(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource("ctfkit_256.png"),
+                        contentDescription = "CTFkit",
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
+                        Spacer(Modifier.height(3.dp))
+                        BasicText("v1.10.2 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
+                    Pill("MIT", p.accent2)
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("${manifest?.directions?.size ?: 13} 个方向", p.accent)
+                    Pill("${manifest?.tools?.size ?: 331} 个工具", p.accent2)
+                    Pill("34 关靶场", p.warning)
+                    Pill("23 个配方", p.success)
+                }
+                Spacer(Modifier.height(10.dp))
+                BasicText(
+                    "本地靶场：34 关 · 33 颗 flag ｜ 学习模式：34 份分步题解 + 下一关推荐 ｜ 校验：67 套 482 条",
+                    style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 19.sp),
+                )
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.6f)))
+                Spacer(Modifier.height(12.dp))
+                BasicText(
+                    "LICENSES 汇总（来自 manifest 的来源注明）",
+                    style = TextStyle(color = p.subText, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
+                )
+                Spacer(Modifier.height(8.dp))
+                if (manifest != null) {
+                    manifest.licenses().forEach { (kit, _source, lic) ->
+                        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MonoChip(kit, color = p.accent)
+                            Spacer(Modifier.width(9.dp))
+                            BasicText(lic, style = TextStyle(color = p.placeholder, fontSize = 11.sp))
+                        }
+                    }
+                } else {
+                    BasicText("· （manifest 未加载）", style = TextStyle(color = p.subText, fontSize = 12.sp))
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }

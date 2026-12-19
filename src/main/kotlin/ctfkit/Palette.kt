@@ -19,9 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 自己的一套配色（2026-12-17 第 8 轮加）：
- * 之前 InputField / Mono 的颜色写死成深色主题色（白字浅灰），切浅色主题后白底浅字看不清。
- * 这里按深/浅两套给出正文、次要文字、输入框底色/描边/聚焦色、等宽输出色、方向徽标色。
+ * 自己的一套配色：
+ * 第 44 轮（前端高保真样张）：深色科技感（类 Linear / Vercel）——
+ * 近黑画布、细描边卡片、靛蓝→薄荷青渐变强调色；浅色主题保留同结构的高对比配色。
  */
 data class Palette(
     val dark: Boolean,
@@ -35,6 +35,16 @@ data class Palette(
     val accent: Color,
     val selectedBg: Color,
     val cardBorder: Color,
+    // 第 44 轮：设计系统 token（背景 / 表面层 / 渐变强调 / 语义色）
+    val bg: Color = Color(0xFF08090C),
+    val bgElevated: Color = Color(0xFF0C0E13),
+    val surface: Color = Color(0xFF101218),
+    val surfaceHover: Color = Color(0xFF151822),
+    val surfaceHigh: Color = Color(0xFF181C26),
+    val accent2: Color = Color(0xFF5EEAD4),
+    val success: Color = Color(0xFF34D399),
+    val warning: Color = Color(0xFFFBBF24),
+    val danger: Color = Color(0xFFF87171),
 )
 
 private val BadgeColors = mapOf(
@@ -55,30 +65,48 @@ private val BadgeColors = mapOf(
 
 val DarkPalette = Palette(
     dark = true,
-    text = Color(0xFFECEEF1),
-    subText = Color(0xFFB4BAC3),
-    placeholder = Color(0xFF7C828C),
-    fieldBg = Color(0xFF15171A),
-    fieldBorder = Color(0xFF4A505A),
-    fieldFocus = Color(0xFF8AB4F8),
-    mono = Color(0xFFD7DADF),
-    accent = Color(0xFF8AB4F8),
-    selectedBg = Color(0xFF1E2530),
-    cardBorder = Color(0xFF3B414B),
+    bg = Color(0xFF080C12),
+    bgElevated = Color(0xFF0B1018),
+    surface = Color(0xFF10151E),
+    surfaceHover = Color(0xFF141A25),
+    surfaceHigh = Color(0xFF1A212E),
+    text = Color(0xFFF4EEE2),
+    subText = Color(0xFFA19F96),
+    placeholder = Color(0xFF6B6D68),
+    fieldBg = Color(0xFF0A0F17),
+    fieldBorder = Color(0xFF262E3A),
+    fieldFocus = Color(0xFFF2B36B),
+    mono = Color(0xFFD8D1C2),
+    accent = Color(0xFFF2B36B),
+    accent2 = Color(0xFF9BC4A0),
+    selectedBg = Color(0xFF221B14),
+    cardBorder = Color(0xFF1D2530),
+    success = Color(0xFF97C49D),
+    warning = Color(0xFFFFDA83),
+    danger = Color(0xFFE58B7A),
 )
 
 val LightPalette = Palette(
     dark = false,
-    text = Color(0xFF1A1C20),
-    subText = Color(0xFF525862),
-    placeholder = Color(0xFF878D97),
+    bg = Color(0xFFF5F4F0),
+    bgElevated = Color(0xFFEFEDE6),
+    surface = Color(0xFFFDFCFA),
+    surfaceHover = Color(0xFFF7F5F0),
+    surfaceHigh = Color(0xFFEFECE4),
+    text = Color(0xFF1D1D1F),
+    subText = Color(0xFF6E6A63),
+    placeholder = Color(0xFF99958C),
     fieldBg = Color(0xFFFFFFFF),
-    fieldBorder = Color(0xFFAEB5C0),
-    fieldFocus = Color(0xFF2F6FED),
-    mono = Color(0xFF1F2328),
-    accent = Color(0xFF2F6FED),
-    selectedBg = Color(0xFFE6EEFD),
-    cardBorder = Color(0xFFC2C8D2),
+    fieldBorder = Color(0xFFDAD6CC),
+    fieldFocus = Color(0xFFB8652A),
+    mono = Color(0xFF3A352D),
+    accent = Color(0xFFB8652A),
+    accent2 = Color(0xFF557A5E),
+    selectedBg = Color(0xFFF1E6D9),
+    cardBorder = Color(0xFFE3DED3),
+    success = Color(0xFF3F7A52),
+    warning = Color(0xFFB7791F),
+    danger = Color(0xFFC0453A),
 )
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
@@ -109,14 +137,14 @@ fun DirectionBadge(category: String, size: Dp = 38.dp) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp))
-            .background(color.copy(alpha = 0.20f))
-            .border(1.5.dp, color, RoundedCornerShape(10.dp)),
+            .clip(RoundedCornerShape(11.dp))
+            .background(color.copy(alpha = 0.12f))
+            .border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             text = badgeText(category),
-            style = TextStyle(color = color, fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = color, fontSize = (size.value * 0.34f).sp, fontWeight = FontWeight.SemiBold),
         )
     }
 }
