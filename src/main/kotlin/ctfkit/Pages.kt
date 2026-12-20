@@ -1351,16 +1351,17 @@ fun ToolboxPage(
                 }
             }
         }
-        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.5 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
+        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.6 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
         key(selectedId) {
-            val detailScroll = rememberScrollState()
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(detailScroll)) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (tool == null) {
-                    EmptyState(
-                        title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
-                        hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
-                        modifier = Modifier.padding(top = 48.dp),
-                    )
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        EmptyState(
+                            title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
+                            hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
+                            modifier = Modifier.padding(top = 48.dp),
+                        )
+                    }
                 } else {
                     ToolDetail(tool, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = tool.id in favorites, onToggleFavorite = { onToggleFavorite(tool.id) })
                 }
@@ -1641,6 +1642,32 @@ private fun CodeBlock(text: String, borderColor: Color = LocalPalette.current.ca
     }
 }
 
+/** 第 51 轮（v1.13.6）：把「接着该干什么」写进固定头部，跑完输出后也能一眼看到下一步。 */
+private fun nextStepHint(tool: ToolSpec, values: Map<String, String>, selects: Map<String, Int>): String? {
+    fun choice(key: String): String {
+        val arg = tool.args.firstOrNull { it.key == key } ?: return values[key].orEmpty()
+        val idx = selects[key] ?: -1
+        return if (idx in arg.options.indices) arg.options[idx].value else (values[key] ?: "")
+    }
+    return when (tool.id) {
+        "orderby_probe" -> "记下报错前的列数/报错位置，下一步用 union_probe 找哪几列会回显。"
+        "union_probe" -> "记下回显列序号，下一步用 union_extract 先枚举表名（取什么=tables）。"
+        "bool_compare", "bool_engine", "bool_probe" -> "先用探测/比较确认布尔盲注成立，再用引擎按条件逐字符猜解目标字段，拿到 flag 去工作台提交。"
+        "time_calibrate", "time_engine", "time_probe" -> "先用校准测出延迟基线，再用时间引擎猜字符；输出拿到 flag 后去工作台提交。"
+        "union_extract" -> {
+            val table = values["table"].orEmpty().ifBlank { "<表名>" }
+            when (choice("what").lowercase()) {
+                "tables", "" -> "下一步：把「取什么」切到「列名 (columns)」，表名填刚看到的表（如 secrets / users），点 ▶ 运行 枚举列。"
+                "columns" -> "下一步：切「取什么=数据 (values)」，表名保持 $table，列名填刚列出的字段（如 username / password），点 ▶ 运行 取内容。"
+                "values" -> "下一步：在输出里找 flag{...} 或关键字段；拿到后切到「工作台」提交，或对照题解检查是否需要换表/换列。"
+                else -> "先枚举表名（tables），再对目标表跑 columns 找列名，最后用 values 逐列取数据。"
+            }
+        }
+        "dir_scan", "dir_brute" -> "看输出里的状态码/长度异常项，挑出隐藏目录或备份文件；找到入口后换对应 Web 工具继续。"
+        else -> null
+    }
+}
+
 @Composable
 private fun ToolDetail(
     tool: ToolSpec,
@@ -1660,7 +1687,7 @@ private fun ToolDetail(
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
-    // 第 51 轮（v1.13.5）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
+    // 第 51 轮（v1.13.6）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
     val startRun: () -> Unit = {
         if (!running) {
             val args = buildCliArgs(tool, values, checks, selects)
@@ -1681,7 +1708,8 @@ private fun ToolDetail(
         }
     }
 
-    // ---- 头部：徽标 + 中文名 + id + 简介 + 运行 / 收藏 ----
+    // ---- 第 51 轮（v1.13.6）：头部固定不滚动（标题+描述+下一步+运行始终可见），下方内容单独滚动 ----
+    Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.Top) {
         DirectionBadge(tool.category, 44.dp)
         Spacer(Modifier.width(12.dp))
@@ -1713,7 +1741,7 @@ private fun ToolDetail(
         }
         Spacer(Modifier.width(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // 第 51 轮（v1.13.5）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
+            // 第 51 轮（v1.13.6）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
             UiButton(
                 text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "▶ 运行",
                 enabled = !running && runnerPort != 0,
@@ -1730,15 +1758,25 @@ private fun ToolDetail(
             )
         }
     }
-    Spacer(Modifier.height(14.dp))
-
+    val hintText = nextStepHint(tool, values, selects)
+    if (hintText != null) {
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Pill("下一步", p.accent)
+            Spacer(Modifier.width(8.dp))
+            BasicText(hintText, style = TextStyle(color = p.accent, fontSize = 12.sp, lineHeight = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.55f)))
+    Spacer(Modifier.height(10.dp))
+    val bodyScroll = rememberScrollState()
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll)) {
     if (tool.status != "ready") {
         TechCard(modifier = Modifier.fillMaxWidth()) {
             BasicText("这个工具是计划项（${tool.status}），脚本还没落地。", style = TextStyle(color = p.warning, fontSize = 13.sp))
         }
-        return
-    }
-
+    } else {
     // ---- 说明三栏：什么时候用 / 需要准备什么 / 会得到什么 ----
     val metaItems = listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).filter { it.second.isNotBlank() }
     if (metaItems.isNotEmpty()) {
@@ -1966,6 +2004,10 @@ private fun ToolDetail(
                 }
             }
         }
+    }
+    Spacer(Modifier.height(16.dp))
+    }
+    }
     }
 }
 
@@ -2260,7 +2302,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.5 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.6 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }

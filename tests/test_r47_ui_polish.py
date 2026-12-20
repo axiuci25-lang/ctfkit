@@ -51,7 +51,7 @@ def test_version_sync():
     versions = {"manifest": m, "packaging": pkg, "gradle": gradle, "build_manifest": bm, "data_fallback": data_fb,
                 "sidebar": sidebar_v, "about": about_v, "t07": t07}
     assert len(set(versions.values())) == 1, versions
-    assert m == "1.13.5", versions
+    assert m == "1.13.6", versions
 
 
 def test_lab_meta_matches_guides():
@@ -88,16 +88,18 @@ def test_ui_uses_labmeta_constants():
 
 def test_tool_detail_visible_and_quick_run():
     pages = _read(os.path.join(KOTLIN, "Pages.kt"))
-    # v1.13.5 回归：详情区只能有一个滚动容器，且必须按 selectedId key 重建（不把详情塞进 AnimatedContent 再 verticalScroll）
+    # v1.13.6 回归：按 selectedId key 重建；头部固定（标题/描述/下一步/运行不随滚动消失），正文单独滚动承载输入框与输出
     assert "key(selectedId)" in pages
     assert "toolDetailSwitch" not in pages
-    assert "val detailScroll = rememberScrollState()" in pages
+    assert "val bodyScroll = rememberScrollState()" in pages
+    assert "Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll))" in pages
+    assert "fun nextStepHint" in pages
+    assert 'Pill("下一步", p.accent)' in pages
     # 标题区提供固定可见的「▶ 运行」主按钮；底部运行按钮复用同一个 startRun
     assert "▶ 运行" in pages
     assert "val startRun: () -> Unit" in pages
     assert "onClick = startRun" in pages
     assert pages.count("RunnerClient.run(runnerPort, runnerToken, tool.id, args)") == 1
-
 
 def main():
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

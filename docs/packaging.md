@@ -123,3 +123,8 @@ gradle packageMsi
 
 - 真正修复「描述没有 / 运行按钮不见」：根因是 `AnimatedContent` 包着 `ToolDetail` 再放进 `verticalScroll` 的 `Column`（Compose Desktop 无限高度约束 + 动画容器导致详情错位，只露出等价命令行）；现改为 `key(selectedId)` 独立滚动容器，切换工具自动回到顶部，并把「▶ 运行」主按钮固定到详情标题区（底部按钮保留，逻辑复用 `startRun`）。
 - 版本 1.13.4→1.13.5（补丁版）；口径不变：331 工具 / 54 关；Python 72 步 / 71 套 500 条；Kotlin 19/43/21。
+
+## v1.13.6 说明（补丁版 patch）
+
+- 用户反馈「描述也没有 / 之后该怎么做」：ToolDetail 改为固定头部（标题+描述+动态下一步+▶ 运行/收藏）+ 下方独立滚动正文（参数输入框/等价命令行/输出），滚动到输出时描述和运行按钮仍固定可见，输入区同屏可用。
+- 新增 `nextStepHint`：SQL 注入链（orderby_probe → union_probe → union_extract tables/columns/values）按当前 `--what` 动态给出下一步，tool page 固定头部展示；版本 1.13.5→1.13.6；口径不变 331 工具 / 54 关 / 72 步 71 套 500 条。

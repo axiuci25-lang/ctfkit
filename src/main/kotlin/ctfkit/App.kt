@@ -220,7 +220,7 @@ fun App() {
                         },
                         runnerUp = runnerUp,
                         labRunning = labState.running,
-                        version = "v1.13.5",
+                        version = "v1.13.6",
                     )
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         AppTopBar(tab = tab, inAcademy = showAcademy, runnerUp = runnerUp, labRunning = labState.running, themeMode = themeMode)
