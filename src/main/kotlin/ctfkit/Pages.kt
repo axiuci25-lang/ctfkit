@@ -1239,6 +1239,8 @@ fun ToolboxPage(
         out
     }
     var selectedId by remember { mutableStateOf(initialToolId ?: filtered.firstOrNull()?.id ?: "") }
+    // 第 51 轮（v1.13.7）：再次点击当前工具也回到顶部（重置输入区滚动）
+    var detailNonce by remember { mutableStateOf(0) }
     LaunchedEffect(initialToolId, categoryFilter) {
         if (initialToolId != null && filtered.any { it.id == initialToolId }) {
             selectedId = initialToolId
@@ -1346,13 +1348,13 @@ fun ToolboxPage(
                             }
                         }
                     } else {
-                        ToolListRow(tool = t, selected = t.id == selectedId, favorite = t.id in favorites) { selectedId = t.id }
+                        ToolListRow(tool = t, selected = t.id == selectedId, favorite = t.id in favorites) { if (t.id == selectedId) detailNonce++ else selectedId = t.id }
                     }
                 }
             }
         }
-        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.6 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
-        key(selectedId) {
+        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.7 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
+        key(selectedId, detailNonce) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (tool == null) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -1642,7 +1644,66 @@ private fun CodeBlock(text: String, borderColor: Color = LocalPalette.current.ca
     }
 }
 
-/** 第 51 轮（v1.13.6）：把「接着该干什么」写进固定头部，跑完输出后也能一眼看到下一步。 */
+/** 第 51 轮（v1.13.7）：单个参数控件（标签 + 必填 + flag + 输入控件），供两列参数网格复用。 */
+@Composable
+private fun ArgField(
+    a: ArgSpec,
+    values: MutableMap<String, String>,
+    checks: MutableMap<String, Boolean>,
+    selects: MutableMap<String, Int>,
+) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BasicText(a.label, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (a.required) {
+            Spacer(Modifier.width(5.dp))
+            Pill("必填", p.danger)
+        }
+        Spacer(Modifier.weight(1f))
+        MonoChip(if (a.positional) "位置参数" else a.flag)
+    }
+    Spacer(Modifier.height(6.dp))
+    when (a.type) {
+        "check" -> {
+            val on = checks[a.key] == true
+            TechSwitch(checked = on, onChange = { checks[a.key] = !on }, text = if (on) "已开启" else "未开启")
+        }
+        "select" -> {
+            SelectDropdown(
+                options = a.options,
+                selectedIndex = selects[a.key] ?: -1,
+                onSelect = { selects[a.key] = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        "textarea" -> {
+            InputField(
+                value = values[a.key] ?: "",
+                onValueChange = { values[a.key] = it },
+                placeholder = a.placeholder ?: if (a.required) "必填（可多行）" else "",
+                singleLine = false,
+                minLines = 4,
+            )
+        }
+        "file", "filelist" -> {
+            FileField(
+                value = values[a.key] ?: "",
+                onValueChange = { values[a.key] = it },
+                multi = a.type == "filelist",
+                placeholder = a.placeholder ?: if (a.required) "文件路径（可选文件或直接拖进来）" else "",
+            )
+        }
+        else -> {
+            InputField(
+                value = values[a.key] ?: "",
+                onValueChange = { values[a.key] = it },
+                placeholder = a.placeholder ?: if (a.required) "必填" else "",
+            )
+        }
+    }
+}
+
+/** 第 51 轮（v1.13.7）：把「接着该干什么」写进固定头部，跑完输出后也能一眼看到下一步。 */
 private fun nextStepHint(tool: ToolSpec, values: Map<String, String>, selects: Map<String, Int>): String? {
     fun choice(key: String): String {
         val arg = tool.args.firstOrNull { it.key == key } ?: return values[key].orEmpty()
@@ -1687,7 +1748,7 @@ private fun ToolDetail(
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
-    // 第 51 轮（v1.13.6）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
+    // 第 51 轮（v1.13.7）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
     val startRun: () -> Unit = {
         if (!running) {
             val args = buildCliArgs(tool, values, checks, selects)
@@ -1708,7 +1769,7 @@ private fun ToolDetail(
         }
     }
 
-    // ---- 第 51 轮（v1.13.6）：头部固定不滚动（标题+描述+下一步+运行始终可见），下方内容单独滚动 ----
+    // ---- 第 51 轮（v1.13.7）：头部固定不滚动（标题+描述+下一步+运行始终可见），下方内容单独滚动 ----
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.Top) {
         DirectionBadge(tool.category, 44.dp)
@@ -1741,7 +1802,7 @@ private fun ToolDetail(
         }
         Spacer(Modifier.width(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // 第 51 轮（v1.13.6）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
+            // 第 51 轮（v1.13.7）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
             UiButton(
                 text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "▶ 运行",
                 enabled = !running && runnerPort != 0,
@@ -1777,46 +1838,6 @@ private fun ToolDetail(
             BasicText("这个工具是计划项（${tool.status}），脚本还没落地。", style = TextStyle(color = p.warning, fontSize = 13.sp))
         }
     } else {
-    // ---- 说明三栏：什么时候用 / 需要准备什么 / 会得到什么 ----
-    val metaItems = listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).filter { it.second.isNotBlank() }
-    if (metaItems.isNotEmpty()) {
-        TechCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val wideMeta = maxWidth >= 520.dp
-                if (wideMeta) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        metaItems.forEach { (title, body) ->
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
-                                    Spacer(Modifier.width(6.dp))
-                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
-                            }
-                        }
-                    }
-                } else {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        metaItems.forEach { (title, body) ->
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
-                                    Spacer(Modifier.width(6.dp))
-                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
-                                }
-                                Spacer(Modifier.height(5.dp))
-                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-
     // ---- 参数配置 ----
     val visible = tool.args.filter { showAdvanced || !it.advanced }
     if (tool.args.isNotEmpty()) {
@@ -1845,58 +1866,33 @@ private fun ToolDetail(
             if (visible.isEmpty()) {
                 BasicText("高级参数已全部收起：点下方「高级选项」展开。", style = TextStyle(color = p.subText, fontSize = 12.sp))
             }
-            visible.forEachIndexed { idx, a ->
-                if (idx > 0) {
-                    Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(p.cardBorder.copy(alpha = 0.55f)))
-                    Spacer(Modifier.height(12.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val twoCol = maxWidth >= 560.dp
+                val argRows: List<List<ArgSpec>> = if (!twoCol) {
+                    visible.map { listOf(it) }
+                } else {
+                    val out = mutableListOf<List<ArgSpec>>()
+                    var i = 0
+                    val fullTypes = setOf("textarea", "file", "filelist")
+                    while (i < visible.size) {
+                        val cur = visible[i]
+                        val nxt = visible.getOrNull(i + 1)
+                        if (cur.type in fullTypes || nxt == null || nxt.type in fullTypes) {
+                            out.add(listOf(cur)); i += 1
+                        } else {
+                            out.add(listOf(cur, nxt)); i += 2
+                        }
+                    }
+                    out
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicText(a.label, style = TextStyle(color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                    if (a.required) {
-                        Spacer(Modifier.width(5.dp))
-                        Pill("必填", p.danger)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    MonoChip(if (a.positional) "位置参数" else a.flag)
-                }
-                Spacer(Modifier.height(6.dp))
-                when (a.type) {
-                    "check" -> {
-                        val on = checks[a.key] == true
-                        TechSwitch(checked = on, onChange = { checks[a.key] = !on }, text = if (on) "已开启" else "未开启")
-                    }
-                    "select" -> {
-                        SelectDropdown(
-                            options = a.options,
-                            selectedIndex = selects[a.key] ?: -1,
-                            onSelect = { selects[a.key] = it },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    "textarea" -> {
-                        InputField(
-                            value = values[a.key] ?: "",
-                            onValueChange = { values[a.key] = it },
-                            placeholder = a.placeholder ?: if (a.required) "必填（可多行）" else "",
-                            singleLine = false,
-                            minLines = 4,
-                        )
-                    }
-                    "file", "filelist" -> {
-                        FileField(
-                            value = values[a.key] ?: "",
-                            onValueChange = { values[a.key] = it },
-                            multi = a.type == "filelist",
-                            placeholder = a.placeholder ?: if (a.required) "文件路径（可选文件或直接拖进来）" else "",
-                        )
-                    }
-                    else -> {
-                        InputField(
-                            value = values[a.key] ?: "",
-                            onValueChange = { values[a.key] = it },
-                            placeholder = a.placeholder ?: if (a.required) "必填" else "",
-                        )
+                argRows.forEachIndexed { rIdx, rowArgs ->
+                    if (rIdx > 0) Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        rowArgs.forEach { a ->
+                            Column(Modifier.weight(1f)) {
+                                ArgField(a, values, checks, selects)
+                            }
+                        }
                     }
                 }
             }
@@ -2005,6 +2001,47 @@ private fun ToolDetail(
             }
         }
     }
+    // ---- 第 51 轮（v1.13.7）：三栏说明后置，首屏优先展示参数输入框 ----
+    // ---- 说明三栏：什么时候用 / 需要准备什么 / 会得到什么 ----
+    val metaItems = listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).filter { it.second.isNotBlank() }
+    if (metaItems.isNotEmpty()) {
+        TechCard(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wideMeta = maxWidth >= 520.dp
+                if (wideMeta) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        metaItems.forEach { (title, body) ->
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
+                                    Spacer(Modifier.width(6.dp))
+                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        metaItems.forEach { (title, body) ->
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp)).background(p.accent2))
+                                    Spacer(Modifier.width(6.dp))
+                                    BasicText(title, style = TextStyle(color = p.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp))
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                BasicText(body, style = TextStyle(color = p.subText, fontSize = 12.sp, lineHeight = 18.sp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+
     Spacer(Modifier.height(16.dp))
     }
     }
@@ -2302,7 +2339,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.6 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.7 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }

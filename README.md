@@ -4,7 +4,7 @@
 
 **把 331 个 CTF 工具、54 关本地靶场、54 份新手题解和六方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.13.6-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.13.7-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
 [![tests](https://img.shields.io/badge/tests-71_suites_500_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -43,7 +43,7 @@
 | **设置 / 关于**：主题三选、校验 71 套 500 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **新手学院（v1.13.6）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
+| **新手学院（v1.13.7）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
 |---|---|
 | ![新手学院](docs/screenshots/academy.png) | ![学院打卡](docs/screenshots/academy-progress.png) |
 
@@ -59,9 +59,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.6.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.6/CTFkit-1.13.6.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.7.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.7/CTFkit-1.13.7.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.6.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.7.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -109,7 +109,7 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
 
-> **v1.13.6 补丁版（patch：详情页头部固定 + 输入区独立滚动 + 「下一步」提示）**：用户反馈滚到输出后看不到描述/不知道下一步；现把工具标题、描述、动态「下一步」提示和「▶ 运行 / ☆ 收藏」固定在右侧顶部不随滚动消失，参数输入框、等价命令行与运行输出放在下方独立滚动区，两者同屏可见。`union_extract` 会根据「取什么」动态提示：tables → columns → values → 去工作台提交 flag。无新增工具（331）、无新关卡（54 关），Python 测试口径 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.6)。
+> **v1.13.7 补丁版（patch：参数输入框两列紧凑布局 + 首屏优先展示输入框）**：用户反馈固定头部下面看不到文字输入框；现把三栏说明后置到底部，参数配置放到滚动区最上方并改两列紧凑网格（`ArgField` 复用），目标 URL/参数名/列名等输入框首屏即可见，描述与「▶ 运行」仍固定顶部；再次点击当前工具也会重置滚动回顶部。无新增工具（331）、无新关卡（54 关），Python 测试口径 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.7)。
 
 > **v1.13.3 补丁版（patch：修复 MSI 快捷方式 classpath 导致安装后打不开）**：安装包创建的桌面/开始菜单快捷方式原 classpath 只有 `app\*`，缺少 `app\lib\*`，双击启动会报 `NoClassDefFoundError: kotlin/jvm/functions/Function3` 且没有窗口；现改为 `-cp "[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*"` 并重打 MSI（WiX 3.14 + WixUI_InstallDir 标准向导：可浏览选择安装目录、MIT 许可页、完成页可选「Launch CTFkit」）。已装旧版的用户可手动把快捷方式参数补上 `app\ctfkit.jar;app\lib\*`，或直接下载 v1.13.3 覆盖安装（版本号保持 1.13.3，不迭代）；无新增工具（331）、无新关卡（54 关），Python 测试口径保持 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.3)。
 
