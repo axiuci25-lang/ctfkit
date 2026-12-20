@@ -60,7 +60,8 @@ def main():
                     choices=["version", "db", "user", "tables", "columns", "data"],
                     help="要取什么：version 版本 / db 库名 / user 当前用户 / tables 所有表 / columns 表结构(需 --table) / data 自定义(需 --sql)")
     ap.add_argument("--sql", help="--what data 时的子查询，例如 \"(SELECT flag FROM users LIMIT 1)\"")
-    ap.add_argument("--table", help="--what columns 时的表名")
+    ap.add_argument("--table", help="--what columns 时的表名；--what data 配 --column 时也用它")
+    ap.add_argument("--column", help="--what data 时直接取某列：配 --table 使用，如 --table secrets --column password")
     ap.add_argument("--quote", default="'", help="闭合引号，数字型传空字符串")
     ap.add_argument("--comment", default="-- -", help="注释符，默认 -- -")
     ap.add_argument("--base", help="参数原始值，默认取 URL 里的")
@@ -80,9 +81,15 @@ def main():
     orig = a.base or (qs.get(key, ["1"])[0] if qs.get(key) else "1")
 
     if a.what == "data":
-        if not a.sql:
-            die("--what data 必须配 --sql，比如 --sql \"(SELECT flag FROM users LIMIT 1)\"")
-        exprs = [a.sql if a.sql.strip().startswith("(") else "(" + a.sql.strip() + ")"]
+        if a.sql:
+            exprs = [a.sql if a.sql.strip().startswith("(") else "(" + a.sql.strip() + ")"]
+        elif a.table and a.column:
+            import re as _re
+            if not _re.fullmatch(r"[A-Za-z0-9_.]+", a.table) or not _re.fullmatch(r"[A-Za-z0-9_]+", a.column):
+                die("--table / --column 只允许字母、数字、下划线和点（表名）；复杂子查询请用 --sql")
+            exprs = ["(SELECT %s FROM %s LIMIT 1)" % (a.column, a.table)]
+        else:
+            die("--what data 需要 --sql，或提供 --table + --column（例如 --table secrets --column flag）")
     elif a.what == "columns":
         if not a.table:
             die("--what columns 必须配 --table，比如 --table users")

@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.13.3"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.13.4"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
@@ -91,15 +91,17 @@ def norm_sqli_field(f):
                 options.append({"value": str(o[0]), "label": str(o[1])})
             elif isinstance(o, dict):
                 options.append({"value": str(o.get("value", "")), "label": str(o.get("label", ""))})
+    t = ARG_TYPE_MAP.get(f.get("type", "text"), "text")
     return {
         "key": f.get("k", ""),
         "label": f.get("label", f.get("k", "")),
-        "type": ARG_TYPE_MAP.get(f.get("type", "text"), "text"),
+        "type": t,
         "required": bool(f.get("req", False)),
         "default": f.get("def"),
         "placeholder": f.get("ph"),
         "advanced": bool(f.get("adv", False)),
         "options": options,
+        "allowCustom": (t == "select") or bool(f.get("allowCustom", False)),
         "positional": False,
     }
 

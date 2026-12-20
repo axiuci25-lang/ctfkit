@@ -27,7 +27,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "CTFkit"
-            packageVersion = "1.13.3"
+            packageVersion = "1.13.4"
             description = "CTFkit — 321 个纯 Python 标准库 CTF 工具 + 34 关本地靶场 + 34 份新手题解"
             vendor = "axiuci"
             copyright = "© 2026 axiuci"

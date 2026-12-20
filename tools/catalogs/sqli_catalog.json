@@ -1744,6 +1744,14 @@
           "adv": false
         },
         {
+          "k": "column",
+          "label": "列名（data 模式，配合表名）",
+          "type": "text",
+          "ph": "如 flag / password / username",
+          "wide": true,
+          "adv": false
+        },
+        {
           "k": "base",
           "label": "参数原始值",
           "type": "text",

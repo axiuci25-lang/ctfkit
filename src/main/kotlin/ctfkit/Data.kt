@@ -135,7 +135,7 @@ object ManifestLoader {
         } ?: emptyList()
         return ManifestData(
             appName = app["name"].str() ?: "CTFkit",
-            appVersion = app["version"].str() ?: "1.13.3",
+            appVersion = app["version"].str() ?: "1.13.4",
             author = app["author"].str() ?: "axiuci",
             directions = dirs,
             tools = tools,
@@ -158,10 +158,17 @@ fun buildCliArgs(tool: ToolSpec, values: Map<String, String>, checks: Map<String
         when (a.type) {
             "check" -> if (checks[a.key] == true) out.add(a.flag)
             "select" -> {
-                val idx = selects[a.key] ?: -1
-                if (idx >= 0 && idx < a.options.size) {
+                // 第 51 轮（防空变数）：下拉预设之外允许手动输入任意字符；非空自定义值优先生效
+                val custom = values[a.key]?.trim().orEmpty()
+                if (custom.isNotEmpty()) {
                     out.add(a.flag)
-                    out.add(a.options[idx].value)
+                    out.add(custom)
+                } else {
+                    val idx = selects[a.key] ?: -1
+                    if (idx >= 0 && idx < a.options.size) {
+                        out.add(a.flag)
+                        out.add(a.options[idx].value)
+                    }
                 }
             }
             else -> {

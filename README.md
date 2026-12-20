@@ -4,7 +4,7 @@
 
 **把 331 个 CTF 工具、54 关本地靶场、54 份新手题解和六方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.13.3-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.13.4-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
 [![tests](https://img.shields.io/badge/tests-71_suites_500_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -43,7 +43,7 @@
 | **设置 / 关于**：主题三选、校验 71 套 500 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **新手学院（v1.13.3）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
+| **新手学院（v1.13.4）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
 |---|---|
 | ![新手学院](docs/screenshots/academy.png) | ![学院打卡](docs/screenshots/academy-progress.png) |
 
@@ -59,9 +59,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.3.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.3/CTFkit-1.13.3.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.4.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.4/CTFkit-1.13.4.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.3.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.4.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -109,7 +109,7 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
 
-> **v1.13.3 补丁版（patch：工具库详情页修复合集 + MSI 向导安装包）**：① 修复 MSI 快捷方式 classpath 缺 `app\lib\*` 导致安装后无窗口；② 修复工具详情页在滚动容器内错位（只剩等价命令行）——改为按 `selectedId` 重建独立滚动容器；③ 头部固定显示工具标题/描述/动态「下一步」提示/「▶ 运行」与收藏，正文独立滚动；参数配置置顶并两列紧凑排列（`ArgField`），目标 URL/参数名/列名等文字输入框首屏可见，三栏说明后置；再次点击当前工具回顶；④ 安装包为 WiX 3.14 + WixUI_InstallDir 标准向导（可选安装目录/MIT 许可/完成页可启动）。无新增工具（331）、无新关卡（54 关），Python 测试 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.3)。
+> **v1.13.4 最终补丁版（patch：详情页固定描述/下一步 + 两列输入框 + 下拉自定义输入防变数 + MSI 向导）**：① 修复 MSI 快捷方式 classpath 缺 `app\lib\*` 导致安装后无窗口；② 移除 `verticalScroll` 中嵌套 `AnimatedContent` 导致的详情子项错位，改为 `key(selectedId, detailNonce)` 独立滚动容器，切工具/再点当前工具都回顶部；③ 头部固定显示标题、完整描述、动态「下一步」提示、「▶ 运行」与收藏，三栏说明后置，参数配置置顶并两列紧凑排列（`ArgField`）；④ **所有 select 下拉预设下方都带可见文字输入框**，可手输任意字符/表名/列名/引号/注释符等，非空时覆盖预设传给脚本并体现在等价命令行；⑤ `union_extract` 新增 `--column` 输入框与 `--table + --column` data 模式（也保留 `--sql` 任意子查询）；⑥ 安装包为 WiX 3.14 + WixUI_InstallDir 标准向导（可选安装目录/MIT 许可/完成页可启动）。无新增工具（331）、无新关卡（54 关），Python 测试 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.4)。
 
 > **v1.13.2 补丁版（patch：verify --audit 自检门禁 + 回归不变量增强）**：① `python tools/verify.py --audit [--json]` 秒级自检，不跑测试即可校验 6 类不变量——步骤名唯一/文件存在且不重复登记、`tests/test_*.py` 全覆盖（2 个第 8 轮合并版遗留副本显式豁免并 warning）、步骤标签 `（N）` 与 AST 实际 `test_*` 数一致、总套数/条数与 `Data.kt` `LabMeta` 强一致、`scripts/` 与 `packaging/resources/scripts/` 5 对打包镜像逐字节一致；② 顺手修掉 r24 步骤标签写 10 实际 11 的旧错；③ 新增 `tests/test_r49_selfcheck_audit.py` 5 条（含反例注入：缺失文件/重复步骤/错误标签必须被 audit 抓出）；④ Python 测试升至 **72 步 / 71 套 500 条**，`LabMeta.TEST_SUITES=71 / TEST_CASES=499`，`test_r36` 步数 71→72；同步修 README 里 Kotlin 自测旧写法 41→43；无新增工具（331）、无新关卡（54 关口径不变），Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.2)。
 

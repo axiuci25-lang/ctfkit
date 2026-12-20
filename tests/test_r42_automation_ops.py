@@ -51,7 +51,7 @@ def write(path, data):
 
 def test_manifest_r42_registration():
     m = json.load(open(MAN, encoding="utf-8"))
-    assert m["app"]["version"] == "1.13.3", m["app"]["version"]
+    assert m["app"]["version"] == "1.13.4", m["app"]["version"]
     assert len(m["tools"]) == 331 and len({t["id"] for t in m["tools"]}) == 331
     auto = [t for t in m["tools"] if t["category"] == "automation"]
     assert len(auto) == 50, len(auto)
