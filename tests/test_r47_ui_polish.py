@@ -97,7 +97,7 @@ def test_tool_detail_visible_and_quick_run():
     assert 'Pill("下一步", p.accent)' in pages
     # v1.13.7：参数输入框两列紧凑排列 + 再次点击同一工具回顶部
     assert "private fun ArgField" in pages
-    assert "val twoCol = maxWidth >= 560.dp" in pages
+    assert "val argRows: List<List<ArgSpec>>" in pages
     assert "key(selectedId, detailNonce)" in pages
     # 标题区提供固定可见的「▶ 运行」主按钮；底部运行按钮复用同一个 startRun
     assert "▶ 运行" in pages

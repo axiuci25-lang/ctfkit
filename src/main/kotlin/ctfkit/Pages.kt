@@ -1866,11 +1866,9 @@ private fun ToolDetail(
             if (visible.isEmpty()) {
                 BasicText("高级参数已全部收起：点下方「高级选项」展开。", style = TextStyle(color = p.subText, fontSize = 12.sp))
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val twoCol = maxWidth >= 560.dp
-                val argRows: List<List<ArgSpec>> = if (!twoCol) {
-                    visible.map { listOf(it) }
-                } else {
+            run {
+                // 第 51 轮（v1.13.7）：参数默认两列紧凑排列（textarea/file 占整行），首屏可完整看到文字输入框
+                val argRows: List<List<ArgSpec>> = run {
                     val out = mutableListOf<List<ArgSpec>>()
                     var i = 0
                     val fullTypes = setOf("textarea", "file", "filelist")
