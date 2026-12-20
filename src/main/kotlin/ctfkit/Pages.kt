@@ -1238,6 +1238,9 @@ fun ToolboxPage(
         out
     }
     var selectedId by remember { mutableStateOf(initialToolId ?: filtered.firstOrNull()?.id ?: "") }
+    // 第 51 轮（v1.13.4）修 bug：右侧详情区滚动位置原来跨工具复用，切换工具后停在「等价命令行/输出」位置，导致标题、描述、参数与运行按钮全部滚出视野；切换选中工具时回到顶部
+    val detailScroll = rememberScrollState()
+    LaunchedEffect(selectedId) { detailScroll.scrollTo(0) }
     LaunchedEffect(initialToolId, categoryFilter) {
         if (initialToolId != null && filtered.any { it.id == initialToolId }) {
             selectedId = initialToolId
@@ -1350,8 +1353,8 @@ fun ToolboxPage(
                 }
             }
         }
-        // ---- 右列：工具详情（整列滚动） ----
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+        // ---- 右列：工具详情（整列滚动；v1.13.4 起切换工具回到顶部） ----
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(detailScroll)) {
             // 第 45 轮（v1.11.0）动效增强：切换工具时详情区淡入 + 轻微上滑（不在列表与详情之间硬切）
             AnimatedContent(
                 targetState = tool,
@@ -2253,7 +2256,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.3 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.4 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }

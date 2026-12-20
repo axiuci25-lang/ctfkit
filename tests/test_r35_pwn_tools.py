@@ -40,7 +40,7 @@ def rj(rel, *args, expect=0):
 def test_manifest_pwn_expansion():
     m = json.load(open(MANIFEST, encoding="utf-8"))
     ts = m["tools"]
-    assert len(ts) == 331 and m["app"]["version"] == "1.13.3"
+    assert len(ts) == 331 and m["app"]["version"] == "1.13.4"
     pwn = [t for t in ts if t["category"] == "pwn"]
     assert len(pwn) == 20, len(pwn)
     groups = [t["group"] for t in pwn]

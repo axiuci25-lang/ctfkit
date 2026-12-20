@@ -112,3 +112,9 @@ gradle packageMsi
 - v1.13.3 实测：`final_b.wxs` 确认 Shortcut Arguments 含 `app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；`CTFkit-1.13.3.msi` 文件数 635 / ProductVersion 1.13.3；Release 标题注明「补丁版 patch：修复 MSI 快捷方式 classpath」。
 
 - 安装体验补全（不迭代版本号，仍为 v1.13.3）：用 WiX Toolset 3.14 + `WixUI_InstallDir` 重做安装包——Welcome / License(MIT) / InstallDir（可浏览修改安装目录，默认 `%LOCALAPPDATA%\Programs\CTFkit`）/ VerifyReady / Progress / Finish（可选 Launch CTFkit）标准向导；桌面 + 开始菜单快捷方式 classpath 为 `[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；635 文件、ProductVersion 1.13.3、ProductCode/UpgradeCode 与旧版一致支持覆盖升级；新资产 70,155,250 字节 SHA-256 `d1c34afd2d807e4f37e9d3cd9d6b5b197588f3dea68aa0744cf55b08cd02c569`（release id 489003870，asset id 905631030）。
+
+## v1.13.4 说明（补丁版 patch）
+
+- 修复：工具库详情区 `Column(verticalScroll(rememberScrollState()))` 滚动状态跨工具复用，切换工具后仍停在旧滚动位置（看到「等价命令行/输出」，标题、描述、参数与运行按钮滚出视野）。新增 `val detailScroll = rememberScrollState()` + `LaunchedEffect(selectedId) { detailScroll.scrollTo(0) }`，切换选中工具自动回到顶部。
+- 安装包继续使用 WiX 3.14 + WixUI_InstallDir 标准向导（Welcome / License(MIT) / InstallDir 可选目录 / VerifyReady / Progress / Finish，可勾选 Launch CTFkit）；桌面/开始菜单快捷方式 classpath 为 `app\ctfkit.jar;app\lib\*`。
+- 口径不变：331 工具 / 13 方向 / 54 关 / 53 颗 flag / 54 份题解；Python 72 步 / 71 套 499 条，Kotlin 19/43/21；版本 1.13.3→1.13.4（补丁版）。
