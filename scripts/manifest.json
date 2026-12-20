@@ -4,10 +4,10 @@
   "name": "CTFkit",
   "package": "com.better.ctfkit",
   "author": "axiuci",
-  "version": "1.13.7"
+  "version": "1.13.3"
  },
  "generated_by": "tools/build_manifest.py",
- "generated_at": "2026-12-20 15:23:56",
+ "generated_at": "2026-12-20 15:33:12",
  "directions": [
   {
    "id": "web",

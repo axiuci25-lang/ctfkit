@@ -51,7 +51,7 @@ def test_version_sync():
     versions = {"manifest": m, "packaging": pkg, "gradle": gradle, "build_manifest": bm, "data_fallback": data_fb,
                 "sidebar": sidebar_v, "about": about_v, "t07": t07}
     assert len(set(versions.values())) == 1, versions
-    assert m == "1.13.7", versions
+    assert m == "1.13.3", versions
 
 
 def test_lab_meta_matches_guides():
@@ -88,14 +88,14 @@ def test_ui_uses_labmeta_constants():
 
 def test_tool_detail_visible_and_quick_run():
     pages = _read(os.path.join(KOTLIN, "Pages.kt"))
-    # v1.13.7 回归：按 selectedId key 重建；头部固定（标题/描述/下一步/运行不随滚动消失），正文单独滚动承载输入框与输出
+    # v1.13.3 回归：按 selectedId key 重建；头部固定（标题/描述/下一步/运行不随滚动消失），正文单独滚动承载输入框与输出
     assert "key(selectedId, detailNonce)" in pages
     assert "toolDetailSwitch" not in pages
     assert "val bodyScroll = rememberScrollState()" in pages
     assert "Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(bodyScroll))" in pages
     assert "fun nextStepHint" in pages
     assert 'Pill("下一步", p.accent)' in pages
-    # v1.13.7：参数输入框两列紧凑排列 + 再次点击同一工具回顶部
+    # v1.13.3：参数输入框两列紧凑排列 + 再次点击同一工具回顶部
     assert "private fun ArgField" in pages
     assert "val argRows: List<List<ArgSpec>>" in pages
     assert "key(selectedId, detailNonce)" in pages

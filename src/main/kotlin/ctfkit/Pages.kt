@@ -1239,7 +1239,7 @@ fun ToolboxPage(
         out
     }
     var selectedId by remember { mutableStateOf(initialToolId ?: filtered.firstOrNull()?.id ?: "") }
-    // 第 51 轮（v1.13.7）：再次点击当前工具也回到顶部（重置输入区滚动）
+    // 第 51 轮（v1.13.3）：再次点击当前工具也回到顶部（重置输入区滚动）
     var detailNonce by remember { mutableStateOf(0) }
     LaunchedEffect(initialToolId, categoryFilter) {
         if (initialToolId != null && filtered.any { it.id == initialToolId }) {
@@ -1353,7 +1353,7 @@ fun ToolboxPage(
                 }
             }
         }
-        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.7 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
+        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.3 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
         key(selectedId, detailNonce) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (tool == null) {
@@ -1644,7 +1644,7 @@ private fun CodeBlock(text: String, borderColor: Color = LocalPalette.current.ca
     }
 }
 
-/** 第 51 轮（v1.13.7）：单个参数控件（标签 + 必填 + flag + 输入控件），供两列参数网格复用。 */
+/** 第 51 轮（v1.13.3）：单个参数控件（标签 + 必填 + flag + 输入控件），供两列参数网格复用。 */
 @Composable
 private fun ArgField(
     a: ArgSpec,
@@ -1703,7 +1703,7 @@ private fun ArgField(
     }
 }
 
-/** 第 51 轮（v1.13.7）：把「接着该干什么」写进固定头部，跑完输出后也能一眼看到下一步。 */
+/** 第 51 轮（v1.13.3）：把「接着该干什么」写进固定头部，跑完输出后也能一眼看到下一步。 */
 private fun nextStepHint(tool: ToolSpec, values: Map<String, String>, selects: Map<String, Int>): String? {
     fun choice(key: String): String {
         val arg = tool.args.firstOrNull { it.key == key } ?: return values[key].orEmpty()
@@ -1748,7 +1748,7 @@ private fun ToolDetail(
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
-    // 第 51 轮（v1.13.7）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
+    // 第 51 轮（v1.13.3）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
     val startRun: () -> Unit = {
         if (!running) {
             val args = buildCliArgs(tool, values, checks, selects)
@@ -1769,7 +1769,7 @@ private fun ToolDetail(
         }
     }
 
-    // ---- 第 51 轮（v1.13.7）：头部固定不滚动（标题+描述+下一步+运行始终可见），下方内容单独滚动 ----
+    // ---- 第 51 轮（v1.13.3）：头部固定不滚动（标题+描述+下一步+运行始终可见），下方内容单独滚动 ----
     Column(Modifier.fillMaxSize()) {
     Row(verticalAlignment = Alignment.Top) {
         DirectionBadge(tool.category, 44.dp)
@@ -1802,7 +1802,7 @@ private fun ToolDetail(
         }
         Spacer(Modifier.width(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // 第 51 轮（v1.13.7）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
+            // 第 51 轮（v1.13.3）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
             UiButton(
                 text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "▶ 运行",
                 enabled = !running && runnerPort != 0,
@@ -1867,7 +1867,7 @@ private fun ToolDetail(
                 BasicText("高级参数已全部收起：点下方「高级选项」展开。", style = TextStyle(color = p.subText, fontSize = 12.sp))
             }
             run {
-                // 第 51 轮（v1.13.7）：参数默认两列紧凑排列（textarea/file 占整行），首屏可完整看到文字输入框
+                // 第 51 轮（v1.13.3）：参数默认两列紧凑排列（textarea/file 占整行），首屏可完整看到文字输入框
                 val argRows: List<List<ArgSpec>> = run {
                     val out = mutableListOf<List<ArgSpec>>()
                     var i = 0
@@ -2001,7 +2001,7 @@ private fun ToolDetail(
             }
         }
     }
-    // ---- 第 51 轮（v1.13.7）：三栏说明后置，首屏优先展示参数输入框 ----
+    // ---- 第 51 轮（v1.13.3）：三栏说明后置，首屏优先展示参数输入框 ----
     // ---- 说明三栏：什么时候用 / 需要准备什么 / 会得到什么 ----
     val metaItems = listOf("什么时候用" to tool.whenText, "需要准备什么" to tool.need, "会得到什么" to tool.got).filter { it.second.isNotBlank() }
     if (metaItems.isNotEmpty()) {
@@ -2339,7 +2339,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.7 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.3 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }
