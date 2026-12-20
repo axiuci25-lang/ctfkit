@@ -1885,12 +1885,14 @@ private fun ToolDetail(
                     }
                     out
                 }
-                argRows.forEachIndexed { rIdx, rowArgs ->
-                    if (rIdx > 0) Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        rowArgs.forEach { a ->
-                            Column(Modifier.weight(1f)) {
-                                ArgField(a, values, checks, selects)
+                Column(Modifier.fillMaxWidth()) {
+                    argRows.forEachIndexed { rIdx, rowArgs ->
+                        if (rIdx > 0) Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            rowArgs.forEach { a ->
+                                Column(Modifier.weight(1f)) {
+                                    ArgField(a, values, checks, selects)
+                                }
                             }
                         }
                     }
