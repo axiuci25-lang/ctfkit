@@ -51,7 +51,7 @@ def test_version_sync():
     versions = {"manifest": m, "packaging": pkg, "gradle": gradle, "build_manifest": bm, "data_fallback": data_fb,
                 "sidebar": sidebar_v, "about": about_v, "t07": t07}
     assert len(set(versions.values())) == 1, versions
-    assert m == "1.13.4", versions
+    assert m == "1.13.5", versions
 
 
 def test_lab_meta_matches_guides():
@@ -84,6 +84,19 @@ def test_ui_uses_labmeta_constants():
     # 关于页的「本地靶场 / 学习模式 / 校验」口径行必须来自常量
     assert "本地靶场：${LabMeta.LEVELS} 关 · ${LabMeta.FLAGS} 颗 flag" in pages
     assert "校验：${LabMeta.TEST_SUITES} 套 ${LabMeta.TEST_CASES} 条" in pages
+
+
+def test_tool_detail_visible_and_quick_run():
+    pages = _read(os.path.join(KOTLIN, "Pages.kt"))
+    # v1.13.5 回归：详情区只能有一个滚动容器，且必须按 selectedId key 重建（不把详情塞进 AnimatedContent 再 verticalScroll）
+    assert "key(selectedId)" in pages
+    assert "toolDetailSwitch" not in pages
+    assert "val detailScroll = rememberScrollState()" in pages
+    # 标题区提供固定可见的「▶ 运行」主按钮；底部运行按钮复用同一个 startRun
+    assert "▶ 运行" in pages
+    assert "val startRun: () -> Unit" in pages
+    assert "onClick = startRun" in pages
+    assert pages.count("RunnerClient.run(runnerPort, runnerToken, tool.id, args)") == 1
 
 
 def main():

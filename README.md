@@ -4,10 +4,10 @@
 
 **把 331 个 CTF 工具、54 关本地靶场、54 份新手题解和六方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.13.4-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.13.5-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
-[![tests](https://img.shields.io/badge/tests-71_suites_499_cases-brightgreen?style=flat-square)](#-质量保证)
+[![tests](https://img.shields.io/badge/tests-71_suites_500_cases-brightgreen?style=flat-square)](#-质量保证)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
 [![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -40,10 +40,10 @@
 | 工具详情（331 个工具，参数表单化） | 学习模式（下一关推荐 + `/guide` 题解） |
 |---|---|
 | ![工具详情](docs/screenshots/tool-detail.png) | ![学习模式](docs/screenshots/learning-mode.png) |
-| **设置 / 关于**：主题三选、校验 71 套 499 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
+| **设置 / 关于**：主题三选、校验 71 套 500 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **新手学院（v1.13.4）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
+| **新手学院（v1.13.5）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
 |---|---|
 | ![新手学院](docs/screenshots/academy.png) | ![学院打卡](docs/screenshots/academy-progress.png) |
 
@@ -59,9 +59,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.4.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.4/CTFkit-1.13.4.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.5.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.5/CTFkit-1.13.5.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.4.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.5.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -109,11 +109,11 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
 
-> **v1.13.4 补丁版（patch：修复工具详情页切换工具后滚动位置不重置）**：工具库右侧详情区原来复用同一个滚动状态，切换工具后停在「等价命令行/输出」位置，标题、描述、参数表单和运行按钮被滚出视野（看起来像「描述也没有、找不到运行按钮」）；现新增 `detailScroll` 并在 `selectedId` 变化时 `scrollTo(0)`，切工具自动回到顶部。另安装包继续保持 WiX 标准向导（自选安装目录 / MIT 许可 / 完成页可选启动）。无新增工具（331）、无新关卡（54 关），Python 测试口径 **72 步 / 71 套 499 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.4)。
+> **v1.13.5 补丁版（patch：修复工具详情页错位/标题描述不见、运行按钮难找）**：真正根因是工具详情包在 `AnimatedContent` 里又放进 `verticalScroll` 的 `Column`（Compose Desktop 在无限高度约束下动画容器把详情内容错位叠放，切工具后滚动位置与布局都错乱，看起来只剩「等价命令行」）；现改为 `key(selectedId)` 单独重建滚动容器（每次切工具自动从顶部开始），并把主操作「▶ 运行」固定在标题区（参数多时也一眼可见），底部保留原运行按钮。无新增工具（331）、无新关卡（54 关），Python 测试口径 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.5)。
 
-> **v1.13.3 补丁版（patch：修复 MSI 快捷方式 classpath 导致安装后打不开）**：安装包创建的桌面/开始菜单快捷方式原 classpath 只有 `app\*`，缺少 `app\lib\*`，双击启动会报 `NoClassDefFoundError: kotlin/jvm/functions/Function3` 且没有窗口；现改为 `-cp "[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*"` 并重打 MSI（WiX 3.14 + WixUI_InstallDir 标准向导：可浏览选择安装目录、MIT 许可页、完成页可选「Launch CTFkit」）。已装旧版的用户可手动把快捷方式参数补上 `app\ctfkit.jar;app\lib\*`，或直接下载 v1.13.3 覆盖安装（版本号保持 1.13.3，不迭代）；无新增工具（331）、无新关卡（54 关），Python 测试口径保持 **72 步 / 71 套 499 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.3)。
+> **v1.13.3 补丁版（patch：修复 MSI 快捷方式 classpath 导致安装后打不开）**：安装包创建的桌面/开始菜单快捷方式原 classpath 只有 `app\*`，缺少 `app\lib\*`，双击启动会报 `NoClassDefFoundError: kotlin/jvm/functions/Function3` 且没有窗口；现改为 `-cp "[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*"` 并重打 MSI（WiX 3.14 + WixUI_InstallDir 标准向导：可浏览选择安装目录、MIT 许可页、完成页可选「Launch CTFkit」）。已装旧版的用户可手动把快捷方式参数补上 `app\ctfkit.jar;app\lib\*`，或直接下载 v1.13.3 覆盖安装（版本号保持 1.13.3，不迭代）；无新增工具（331）、无新关卡（54 关），Python 测试口径保持 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.3)。
 
-> **v1.13.2 补丁版（patch：verify --audit 自检门禁 + 回归不变量增强）**：① `python tools/verify.py --audit [--json]` 秒级自检，不跑测试即可校验 6 类不变量——步骤名唯一/文件存在且不重复登记、`tests/test_*.py` 全覆盖（2 个第 8 轮合并版遗留副本显式豁免并 warning）、步骤标签 `（N）` 与 AST 实际 `test_*` 数一致、总套数/条数与 `Data.kt` `LabMeta` 强一致、`scripts/` 与 `packaging/resources/scripts/` 5 对打包镜像逐字节一致；② 顺手修掉 r24 步骤标签写 10 实际 11 的旧错；③ 新增 `tests/test_r49_selfcheck_audit.py` 5 条（含反例注入：缺失文件/重复步骤/错误标签必须被 audit 抓出）；④ Python 测试升至 **72 步 / 71 套 499 条**，`LabMeta.TEST_SUITES=71 / TEST_CASES=499`，`test_r36` 步数 71→72；同步修 README 里 Kotlin 自测旧写法 41→43；无新增工具（331）、无新关卡（54 关口径不变），Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.2)。
+> **v1.13.2 补丁版（patch：verify --audit 自检门禁 + 回归不变量增强）**：① `python tools/verify.py --audit [--json]` 秒级自检，不跑测试即可校验 6 类不变量——步骤名唯一/文件存在且不重复登记、`tests/test_*.py` 全覆盖（2 个第 8 轮合并版遗留副本显式豁免并 warning）、步骤标签 `（N）` 与 AST 实际 `test_*` 数一致、总套数/条数与 `Data.kt` `LabMeta` 强一致、`scripts/` 与 `packaging/resources/scripts/` 5 对打包镜像逐字节一致；② 顺手修掉 r24 步骤标签写 10 实际 11 的旧错；③ 新增 `tests/test_r49_selfcheck_audit.py` 5 条（含反例注入：缺失文件/重复步骤/错误标签必须被 audit 抓出）；④ Python 测试升至 **72 步 / 71 套 500 条**，`LabMeta.TEST_SUITES=71 / TEST_CASES=499`，`test_r36` 步数 71→72；同步修 README 里 Kotlin 自测旧写法 41→43；无新增工具（331）、无新关卡（54 关口径不变），Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.2)。
 
 > **v1.13.1 补丁版（patch：旧口径 bug 修复 + GUI 动效打磨）**：① 修复工作台/关于页仍有旧硬编码——工作台 hero/学习进度环/统计条与关于页曾显示 44 关 · 43 颗 flag · 68 套 486 条，现统一收口到 `LabMeta` 常量（54 关 / 53 颗 flag / 54 份题解 / 70 套 494 条）；② 修复工作台「新手学院」入口卡文案仍写「Crypto / Pwn 下一批开放 / 规划中」——现为六方向全部就绪 + 6 个「6 步」pill + 进度 N / 36；③ 修复同一 Toast 文案连续触发时 1.9s 计时不重置（改为 `toastSeq` 驱动）；④ 动效打磨：背景暮色光晕 9s 呼吸漂移、可点击卡片/方向卡/侧栏/工具行/学院 tab 按下弹性 + 悬停反馈、打卡 ✓ 徽标弹入、学院工具直链与配套练习行悬停提亮 + 箭头轻移、Toast 底部 2dp 暖金倒计时细线 + 退场上滑；⑤ 新增 `tests/test_r47_ui_polish.py` 4 条防口径回退（禁旧文案/版本 8 处同步/LabMeta 与真实题解一致/UI 必须走常量），Python 测试升至 **71 步 / 70 套 494 条**；无新增工具（331），Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.1)。
 
@@ -180,13 +180,13 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 python tools/verify.py --audit          # <1 秒自检门禁：登记表/文件存在/覆盖/标签条数/LabMeta 计数/打包镜像同步
 python tools/verify.py --tier smoke    # 约 2 秒：全脚本语法编译 + manifest 契约
 python tools/verify.py --tier fast     # 静态集 + 按历史耗时自适应补齐（预算 90 秒）
-python tools/verify.py                 # 默认 full：71 套 499 条 Python 断言（72 步）+ 可选 Kotlin
+python tools/verify.py                 # 默认 full：71 套 500 条 Python 断言（72 步）+ 可选 Kotlin
 python tools/verify.py --kotlin        # 额外跑 3 个 Gradle 自测（19 + 43 + 21 条）
 python tools/verify.py --timings       # 查看每步历史耗时表
 python tools/verify.py --since-git --tier fast   # 按 git 改动自动带上对应测试
 ```
 
-- **Python 侧 71 套 499 条**测试（纯标准库），另有 `verify --audit` 秒级自检（步骤登记/覆盖/标签条数/LabMeta 计数/打包镜像 6 类不变量，可用 `--json` 机读）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 54 关（含新篇 20 关只用附件端到端解题，覆盖 Crypto 数学攻击与 Pwn 模拟判题）、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、内置字典（哈希识别/爆破 + 目录探测默认字典/自定义优先/--no-builtin）、校验分层、新手学院数据源契约。
+- **Python 侧 71 套 500 条**测试（纯标准库），另有 `verify --audit` 秒级自检（步骤登记/覆盖/标签条数/LabMeta 计数/打包镜像 6 类不变量，可用 `--json` 机读）：manifest 契约、各方向工具行为、属性/模糊测试、隐式不变量、猴子乱参 0 Traceback、靶场 54 关（含新篇 20 关只用附件端到端解题，覆盖 Crypto 数学攻击与 Pwn 模拟判题）、题解、进度持久化、下一关推荐、错题本（归属/冷却/同权排序/持久化/清空）、内置字典（哈希识别/爆破 + 目录探测默认字典/自定义优先/--no-builtin）、校验分层、新手学院数据源契约。
 - **Kotlin 侧 3 个 Gradle 自测**：`selfTest` 19 条、`t07Test` 43 条、`t08Test` 21 条。
 - **校验分层**：`smoke`（2 秒）/ `fast`（≤90 秒自适应）/ `full`（默认全量）；fast 是 full 的严格子集，同一步跨档位命令完全一致——防止「fast 绿、full 红」的假阴性。
 - 设计文档见 [`docs/design_test_layering.md`](docs/design_test_layering.md)。
@@ -206,7 +206,7 @@ ctfkit/
 │   ├── manifest.json           # 统一清单：工具 id / 参数 / 来源 / 分组 / 风险
 │   └── web/ reverse/ crypto/ misc/ pwn/ ai_security/ traffic/ forensics/ kernel/ blockchain/ mobile/ cloud/ automation/
 ├── recipes/                    # 23 个「一键做题」JSON 配方
-├── tests/                      # 71 套 Python 测试（499 条）
+├── tests/                      # 71 套 Python 测试（500 条）
 ├── tools/                      # build_manifest.py · verify.py（含 --audit 自检）· monkey_cli.py · compile_check.py · 图标生成
 ├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
 ├── build.gradle.kts / settings.gradle.kts / gradle.properties

@@ -3,7 +3,7 @@
 """verify.py — CTFkit 一键校验（T16）：把本机所有测试串起来跑一遍。
 
 用法（在 ctfkit 目录下）：
-    python tools/verify.py                 # 默认 full：Python 侧 71 套 499 条测试（72 步）
+    python tools/verify.py                 # 默认 full：Python 侧 71 套 500 条测试（72 步）
     python tools/verify.py --audit         # 不跑测试，秒级自检：登记表/文件存在/覆盖/标签条数/LabMeta 计数/打包镜像同步（--json 可机读）
     python tools/verify.py --tier smoke     # 只跑契约（compileall + manifest，约 2 秒）
     python tools/verify.py --tier fast      # 静态集（契约+靶场+最近两轮）+ 按历史耗时自适应补齐不足 90 秒的步骤
@@ -114,7 +114,7 @@ PY_STEPS = [
     ("r42 automation 运维/自愈+文件批处理+JSONL（11）", ["tests/test_r42_automation_ops.py"], 240, {"default"}),
     ("r45 新手学院 + Reverse/Misc 新题（4）", ["tests/test_r45_academy_arena.py"], 180, {"lab"}),
     ("r46 靶场 Crypto+Pwn 新题（4）", ["tests/test_r46_arena_crypto_pwn.py"], 180, {"lab"}),
-    ("r47 UI 文案口径 + 版本同步不变量（4）", ["tests/test_r47_ui_polish.py"], 120, {"default"}),
+    ("r47 UI 文案口径 + 版本同步不变量（5）", ["tests/test_r47_ui_polish.py"], 120, {"default"}),
     ("r49 校验自检审计 + 打包镜像同步（5）", ["tests/test_r49_selfcheck_audit.py"], 120, {"default"}),
 ]
 GRADLE_TASKS = [("Kotlin 自测 selfTest/t07Test/t08Test", ["--no-daemon", "--console=plain", "selfTest", "t07Test", "t08Test"], 1200)]

@@ -31,7 +31,7 @@ fun main() {
         exitProcess(1)
     }
     check("manifest-load", true)
-    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.13.4", "${m.appName}/${m.author}/${m.appVersion}")
+    check("manifest-app", m.appName == "CTFkit" && m.author == "axiuci" && m.appVersion == "1.13.5", "${m.appName}/${m.author}/${m.appVersion}")
     check("manifest-count-331", m.tools.size == 331, "${m.tools.size}")
     // 第 45 轮（v1.11.0）：新手学院唯一数据源 scripts/academy/academy.json 可加载（6 方向 / 新篇 10 关）
     val ac = AcademyLoader.load(resolveAcademyFile(scripts))

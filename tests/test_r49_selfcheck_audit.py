@@ -5,7 +5,7 @@
 覆盖：
   * `python tools/verify.py --audit --json`：退出码 0、ok=true、steps/suites/cases 与 PY_STEPS 实际一致、issues 为空；
   * 登记表结构不变量：步骤名唯一、文件存在且不重复登记、全部 tests/test_*.py 被覆盖（仅 2 个遗留副本豁免）、标签/超时合法；
-  * 标签条数 == AST 统计的 test_* 函数数；总条数/总套数与 Data.kt LabMeta 常量、真实数量完全一致（71 套 / 499 条）；
+  * 标签条数 == AST 统计的 test_* 函数数；总条数/总套数与 Data.kt LabMeta 常量、真实数量完全一致（71 套 / 500 条）；
   * 打包镜像不变量：scripts/ 下 manifest / academy / 靶场三文件与 packaging/resources/scripts/ 字节一致；
   * 反例测试：给 PY_STEPS 注入缺失文件/重复步骤名/标签条数错误时 audit_repo 必须报出对应 issue（防审计永远返回 OK）。
 """
@@ -48,7 +48,7 @@ def test_audit_cli_clean():
     assert p.returncode == 0, p.stdout + p.stderr
     rep = json.loads(p.stdout)
     assert rep["ok"] is True and rep["issues"] == [], rep
-    assert rep["steps"] == 72 and rep["test_suites"] == 71 and rep["test_cases"] == 499, rep
+    assert rep["steps"] == 72 and rep["test_suites"] == 71 and rep["test_cases"] == 500, rep
     assert rep["legacy_ignored"] == ["tests/test_extra_tools.py", "tests/test_round8.py"], rep
     assert any("遗留副本" in w for w in rep["warnings"]), rep
 
@@ -83,7 +83,7 @@ def test_labels_and_labmeta_match_actual_counts():
         cases += step_cases
         m = re.search(r"（(\d+)）\s*$", name)
         assert m and int(m.group(1)) == step_cases, (name, step_cases)
-    assert (suites, cases) == (71, 499), (suites, cases)
+    assert (suites, cases) == (71, 500), (suites, cases)
     lm = _labmeta()
     assert (lm["TEST_SUITES"], lm["TEST_CASES"]) == (suites, cases), lm
     assert (lm["LEVELS"], lm["FLAGS"], lm["GUIDES"], lm["ACADEMY_TOTAL"]) == (54, 53, 54, 36), lm

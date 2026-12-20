@@ -13,7 +13,7 @@ object LabMeta {
     const val FLAGS = 53
     const val GUIDES = 54
     const val TEST_SUITES = 71
-    const val TEST_CASES = 499
+    const val TEST_CASES = 500
     const val ACADEMY_TOTAL = 36
 }
 
@@ -135,7 +135,7 @@ object ManifestLoader {
         } ?: emptyList()
         return ManifestData(
             appName = app["name"].str() ?: "CTFkit",
-            appVersion = app["version"].str() ?: "1.13.4",
+            appVersion = app["version"].str() ?: "1.13.5",
             author = app["author"].str() ?: "axiuci",
             directions = dirs,
             tools = tools,

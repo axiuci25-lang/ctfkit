@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1238,9 +1239,6 @@ fun ToolboxPage(
         out
     }
     var selectedId by remember { mutableStateOf(initialToolId ?: filtered.firstOrNull()?.id ?: "") }
-    // 第 51 轮（v1.13.4）修 bug：右侧详情区滚动位置原来跨工具复用，切换工具后停在「等价命令行/输出」位置，导致标题、描述、参数与运行按钮全部滚出视野；切换选中工具时回到顶部
-    val detailScroll = rememberScrollState()
-    LaunchedEffect(selectedId) { detailScroll.scrollTo(0) }
     LaunchedEffect(initialToolId, categoryFilter) {
         if (initialToolId != null && filtered.any { it.id == initialToolId }) {
             selectedId = initialToolId
@@ -1353,24 +1351,18 @@ fun ToolboxPage(
                 }
             }
         }
-        // ---- 右列：工具详情（整列滚动；v1.13.4 起切换工具回到顶部） ----
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(detailScroll)) {
-            // 第 45 轮（v1.11.0）动效增强：切换工具时详情区淡入 + 轻微上滑（不在列表与详情之间硬切）
-            AnimatedContent(
-                targetState = tool,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 26 }) togetherWith fadeOut(tween(110))
-                },
-                label = "toolDetailSwitch",
-            ) { shown ->
-                if (shown == null) {
+        // ---- 右列：工具详情（整列滚动；第 51 轮 v1.13.5 修 bug：按 selectedId key 重建滚动容器，切工具必回到顶部） ----
+        key(selectedId) {
+            val detailScroll = rememberScrollState()
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(detailScroll)) {
+                if (tool == null) {
                     EmptyState(
                         title = if (query.isNotBlank() && rows.isEmpty()) "没有匹配「${query.trim()}」的工具" else "在左侧选一个工具",
                         hint = if (query.isNotBlank() && rows.isEmpty()) "换个关键词，或点「清空搜索」回到全部工具" else "选择后这里会显示说明、参数表单、等价命令行与运行输出",
                         modifier = Modifier.padding(top = 48.dp),
                     )
                 } else {
-                    ToolDetail(shown, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = shown.id in favorites, onToggleFavorite = { onToggleFavorite(shown.id) })
+                    ToolDetail(tool, runnerPort, runnerToken, noPersist, onRunFinished, isFavorite = tool.id in favorites, onToggleFavorite = { onToggleFavorite(tool.id) })
                 }
             }
         }
@@ -1668,8 +1660,28 @@ private fun ToolDetail(
     var showAdvanced by remember(toolKey) { mutableStateOf(false) }
     var running by remember(toolKey) { mutableStateOf(false) }
     var outcome by remember(toolKey) { mutableStateOf<RunOutcome?>(null) }
+    // 第 51 轮（v1.13.5）：把运行逻辑提成 startRun，详情页头部固定放「▶ 运行」主按钮，参数多时也不用滚到底找按钮
+    val startRun: () -> Unit = {
+        if (!running) {
+            val args = buildCliArgs(tool, values, checks, selects)
+            running = true
+            outcome = null
+            scope.launch {
+                val r = withContext(Dispatchers.IO) {
+                    if (runnerPort == 0) {
+                        RunOutcome(false, -1, false, 0, "", "", "", "runner 未启动")
+                    } else {
+                        RunnerClient.run(runnerPort, runnerToken, tool.id, args)
+                    }
+                }
+                outcome = r
+                running = false
+                onRunFinished()
+            }
+        }
+    }
 
-    // ---- 头部：徽标 + 中文名 + id + 简介 + 收藏 ----
+    // ---- 头部：徽标 + 中文名 + id + 简介 + 运行 / 收藏 ----
     Row(verticalAlignment = Alignment.Top) {
         DirectionBadge(tool.category, 44.dp)
         Spacer(Modifier.width(12.dp))
@@ -1700,13 +1712,23 @@ private fun ToolDetail(
             BasicText(tool.desc, style = TextStyle(color = p.subText, fontSize = 13.sp, lineHeight = 20.sp))
         }
         Spacer(Modifier.width(12.dp))
-        // 第 29 轮（v1.0.0）：收藏按钮（★ 置顶到左侧「★ 收藏」分组）
-        UiButton(
-            text = if (isFavorite) "★ 已收藏" else "☆ 收藏",
-            onClick = onToggleFavorite,
-            kind = if (isFavorite) UiButtonKind.Secondary else UiButtonKind.Ghost,
-            compact = true,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 第 51 轮（v1.13.5）：主操作「▶ 运行」固定在标题区，打开工具即可看到，不必滚过参数表单
+            UiButton(
+                text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "▶ 运行",
+                enabled = !running && runnerPort != 0,
+                kind = UiButtonKind.Primary,
+                compact = true,
+                onClick = startRun,
+            )
+            // 第 29 轮（v1.0.0）：收藏按钮（★ 置顶到左侧「★ 收藏」分组）
+            UiButton(
+                text = if (isFavorite) "★ 已收藏" else "☆ 收藏",
+                onClick = onToggleFavorite,
+                kind = if (isFavorite) UiButtonKind.Secondary else UiButtonKind.Ghost,
+                compact = true,
+            )
+        }
     }
     Spacer(Modifier.height(14.dp))
 
@@ -1853,25 +1875,7 @@ private fun ToolDetail(
             text = if (running) "运行中…" else if (runnerPort == 0) "runner 未启动" else "运行",
             enabled = !running && runnerPort != 0,
             leading = runLeading,
-            onClick = {
-                if (!running) {
-                    val args = buildCliArgs(tool, values, checks, selects)
-                    running = true
-                    outcome = null
-                    scope.launch {
-                        val r = withContext(Dispatchers.IO) {
-                            if (runnerPort == 0) {
-                                RunOutcome(false, -1, false, 0, "", "", "", "runner 未启动")
-                            } else {
-                                RunnerClient.run(runnerPort, runnerToken, tool.id, args)
-                            }
-                        }
-                        outcome = r
-                        running = false
-                        onRunFinished()
-                    }
-                }
-            },
+            onClick = startRun,
         )
         if (tool.args.any { it.advanced }) {
             UiButton(
@@ -2256,7 +2260,7 @@ fun SettingsPage(
                     Column(Modifier.weight(1f)) {
                         BasicText("关于 CTFkit", style = TextStyle(color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                         Spacer(Modifier.height(3.dp))
-                        BasicText("v1.13.4 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
+                        BasicText("v1.13.5 · 作者 axiuci · © 2026 axiuci", style = TextStyle(color = p.subText, fontSize = 12.sp))
                     }
                     Pill("MIT", p.accent2)
                 }

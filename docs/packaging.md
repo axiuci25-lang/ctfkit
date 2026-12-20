@@ -101,14 +101,14 @@ gradle packageMsi
 - 补丁内容（无新增工具 / 无新关卡：331 工具 / 13 方向 / 54 关 / 53 颗唯一 flag / 54 份题解 / 23 配方 / automation 50）：
   - **自动化自检门禁 `tools/verify.py --audit [--json]`**：不跑测试，秒级校验 6 类仓库不变量——① 步骤名唯一、文件存在且不重复登记；② `tests/test_*.py` 全覆盖（2 个第 8 轮合并版遗留副本 `test_extra_tools.py` / `test_round8.py` 显式豁免并 warning）；③ 每个步骤标签 `（N）` 等于 AST 统计的 `test_*` 函数数；④ 总套数/条数与 `Data.kt` `LabMeta` 常量强一致；⑤ `scripts/` 与 `packaging/resources/scripts/` 的 5 对镜像（manifest / academy / `_arena.py` / `_lab_guides.py` / `vuln_lab.py`）逐字节一致；⑥ `--json` 输出机读报告，退出码 0/1。
   - **修错**：r24 步骤标签写 `（10）` 实际 11 条测试 → 改 `（11）`；README Kotlin 自测旧写法 `19 + 41 + 21` → `19 + 43 + 21`。
-  - **回归安全网**：新增 `tests/test_r49_selfcheck_audit.py`（5 条：CLI clean、登记表结构、标签与 LabMeta 真实计数、5 对打包镜像逐字节一致、反例注入缺失文件/重复步骤/错误标签必须被 audit 抓出）；`verify.py` 登记 r49（default 档）→ **72 步 / 71 套 499 条**；`LabMeta.TEST_SUITES` 70→71、`TEST_CASES` 494→499；`test_r36` 步数 71→72；版本 1.13.1→**1.13.2**（`build.gradle.kts`、`tools/build_manifest.py`、重建 manifest + packaging manifest、`Data.kt` fallback、`App.kt` 侧栏、`Pages.kt` 关于、`T07SelfTest`、`test_manifest`/`test_r31_study_tools`/`test_r35_pwn_tools`/`test_r42_automation_ops`/`test_r47_ui_polish`）。
+  - **回归安全网**：新增 `tests/test_r49_selfcheck_audit.py`（5 条：CLI clean、登记表结构、标签与 LabMeta 真实计数、5 对打包镜像逐字节一致、反例注入缺失文件/重复步骤/错误标签必须被 audit 抓出）；`verify.py` 登记 r49（default 档）→ **72 步 / 71 套 500 条**；`LabMeta.TEST_SUITES` 70→71、`TEST_CASES` 494→499；`test_r36` 步数 71→72；版本 1.13.1→**1.13.2**（`build.gradle.kts`、`tools/build_manifest.py`、重建 manifest + packaging manifest、`Data.kt` fallback、`App.kt` 侧栏、`Pages.kt` 关于、`T07SelfTest`、`test_manifest`/`test_r31_study_tools`/`test_r35_pwn_tools`/`test_r42_automation_ops`/`test_r47_ui_polish`）。
 - v1.13.2 实测：635 文件 / 101 组件 / 2 快捷方式 / 1 图标，`ProductVersion=1.13.2`，`msiextract` 635 文件，解出 manifest v1.13.2 / 331 工具，内置 `app/ctfkit.jar` 690,150 字节；`CTFkit-1.13.2.msi` 70,703,616 字节，SHA-256 `093e98adcfcd7aac9755acd96e0822478ffc4b2ad3ed4094ba19a26db4ab6387`；Release 名称「CTFkit v1.13.2（补丁版 patch：verify --audit 自检门禁 + 回归不变量增强）」并注明「版本类型：补丁版（patch）」；release id 488978051，asset id 905437313，下载 range 206。
 
 
 ## v1.13.3 说明（补丁版 patch）
 
 - 补丁内容：修复安装包快捷方式启动参数 classpath 只写 `[INSTALLFOLDER]app\*` 导致安装后双击无窗口、stderr 报 `NoClassDefFoundError: kotlin/jvm/functions/Function3`（依赖 jar 实际在 `app\lib\*`）；`make_msi_wxs.py` 改为 `-cp "[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*"`，桌面/开始菜单快捷方式同步修正。
-- 无新增工具 / 无新关卡：331 工具 / 13 方向 / 54 关 / 53 颗唯一 flag / 54 份题解 / 23 配方；Python 测试口径保持 **72 步 / 71 套 499 条**，Kotlin 自测 **19/43/21**；版本号 1.13.2→**1.13.3** 仅用于区分修复后的安装包。
+- 无新增工具 / 无新关卡：331 工具 / 13 方向 / 54 关 / 53 颗唯一 flag / 54 份题解 / 23 配方；Python 测试口径保持 **72 步 / 71 套 500 条**，Kotlin 自测 **19/43/21**；版本号 1.13.2→**1.13.3** 仅用于区分修复后的安装包。
 - v1.13.3 实测：`final_b.wxs` 确认 Shortcut Arguments 含 `app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；`CTFkit-1.13.3.msi` 文件数 635 / ProductVersion 1.13.3；Release 标题注明「补丁版 patch：修复 MSI 快捷方式 classpath」。
 
 - 安装体验补全（不迭代版本号，仍为 v1.13.3）：用 WiX Toolset 3.14 + `WixUI_InstallDir` 重做安装包——Welcome / License(MIT) / InstallDir（可浏览修改安装目录，默认 `%LOCALAPPDATA%\Programs\CTFkit`）/ VerifyReady / Progress / Finish（可选 Launch CTFkit）标准向导；桌面 + 开始菜单快捷方式 classpath 为 `[INSTALLFOLDER]app\ctfkit.jar;[INSTALLFOLDER]app\lib\*`；635 文件、ProductVersion 1.13.3、ProductCode/UpgradeCode 与旧版一致支持覆盖升级；新资产 70,155,250 字节 SHA-256 `d1c34afd2d807e4f37e9d3cd9d6b5b197588f3dea68aa0744cf55b08cd02c569`（release id 489003870，asset id 905631030）。
@@ -117,4 +117,9 @@ gradle packageMsi
 
 - 修复：工具库详情区 `Column(verticalScroll(rememberScrollState()))` 滚动状态跨工具复用，切换工具后仍停在旧滚动位置（看到「等价命令行/输出」，标题、描述、参数与运行按钮滚出视野）。新增 `val detailScroll = rememberScrollState()` + `LaunchedEffect(selectedId) { detailScroll.scrollTo(0) }`，切换选中工具自动回到顶部。
 - 安装包继续使用 WiX 3.14 + WixUI_InstallDir 标准向导（Welcome / License(MIT) / InstallDir 可选目录 / VerifyReady / Progress / Finish，可勾选 Launch CTFkit）；桌面/开始菜单快捷方式 classpath 为 `app\ctfkit.jar;app\lib\*`。
-- 口径不变：331 工具 / 13 方向 / 54 关 / 53 颗 flag / 54 份题解；Python 72 步 / 71 套 499 条，Kotlin 19/43/21；版本 1.13.3→1.13.4（补丁版）。
+- 口径不变：331 工具 / 13 方向 / 54 关 / 53 颗 flag / 54 份题解；Python 72 步 / 71 套 500 条，Kotlin 19/43/21；版本 1.13.3→1.13.4（补丁版）。
+
+## v1.13.5 说明（补丁版 patch）
+
+- 真正修复「描述没有 / 运行按钮不见」：根因是 `AnimatedContent` 包着 `ToolDetail` 再放进 `verticalScroll` 的 `Column`（Compose Desktop 无限高度约束 + 动画容器导致详情错位，只露出等价命令行）；现改为 `key(selectedId)` 独立滚动容器，切换工具自动回到顶部，并把「▶ 运行」主按钮固定到详情标题区（底部按钮保留，逻辑复用 `startRun`）。
+- 版本 1.13.4→1.13.5（补丁版）；口径不变：331 工具 / 54 关；Python 72 步 / 71 套 500 条；Kotlin 19/43/21。

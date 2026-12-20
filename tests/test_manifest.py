@@ -75,7 +75,7 @@ def test_t1_top_structure():
     assert app["name"] == "CTFkit"
     assert app["package"] == "com.better.ctfkit"
     assert app["author"] == "axiuci"
-    assert app["version"] == "1.13.4", app.get("version")
+    assert app["version"] == "1.13.5", app.get("version")
     assert [d["id"] for d in m["directions"]] == CATS
     assert all(d.get("name") and d.get("tagline") for d in m["directions"])
 
