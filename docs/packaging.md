@@ -140,3 +140,9 @@ gradle packageMsi
 ## v1.13.4 最终版说明（补丁版 patch）
 
 - 详情页固定头部 + 两列 ArgField 参数 + 所有下拉预设下方自定义文字输入框（非空覆盖预设）；union_extract 新增 `--column` 及 `--table + --column` data 模式；MSI 向导/快捷方式修复。版本 1.13.3→1.13.4，作为最终版发布。
+
+## v1.14.0 说明（次版本 minor · 新功能）
+
+- Web JWT 工具新增数字 PIN 枚举爆破（`--digits 4` → 0000~9999，保留前导零，复用 HMAC-SHA256 暴力校验）与 HS256 重签/伪造（`--mode forge --secret 0721 --set role=admin --set username=admin`，输出完整三段式 JWT）。
+- GUI：新参数 digits/secret 为可见输入框、set 为多行输入框；mode 下拉仍带自定义输入框，自定义值非空覆盖预设。
+- 口径不变：331 工具 / 13 方向 / 54 关 / 53 颗 flag / 54 份题解；Python 72 步 / 71 套 500 条；Kotlin 19/43/21；版本 1.13.4→1.14.0（次版本 minor）。

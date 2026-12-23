@@ -22,7 +22,7 @@ CATALOGS = os.path.join(HERE, "catalogs")
 SCRIPTS = os.path.join(ROOT, "scripts")
 OUT = os.path.join(SCRIPTS, "manifest.json")
 
-APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.13.4"}
+APP = {"name": "CTFkit", "package": "com.better.ctfkit", "author": "axiuci", "version": "1.14.0"}
 
 DIRECTIONS = [
     {"id": "web", "name": "Web", "tagline": "注入 / XSS / 命令 / 文件 / SSRF / SSTI / XXE",
@@ -259,6 +259,7 @@ def _arg(key, label, type="text", required=False, advanced=False, default=None, 
         "key": key, "label": label, "type": type, "required": required, "advanced": advanced,
         "default": default, "placeholder": placeholder,
         "options": [{"value": v, "label": l} for v, l in options] if options else None,
+        "allowCustom": type == "select",
         "positional": positional,
     }
 
@@ -1045,13 +1046,16 @@ EXTRA_TOOLS = [
       _arg("box", "弹 MessageBox 提示框（阻塞；仅 Windows）", "check"),
       _arg("json", "输出 JSON", "check")], False),
     # ---- 第 11 轮：补 web / reverse 老方向缺口（各 +5；用户答「补 web/reverse 老方向缺口」）
-    ("web", "jwt_attack", "JWT 解析/伪造/爆破", "web/21_extra/jwt_attack.py",
-     "JWT 三段解码（header/payload）、伪造 alg=none 两版 token、HS256 弱密钥字典爆破（HMAC-SHA256 比对）",
-     "题目给了 JWT / 登录态 cookie 是 eyJ… 开头：先 decode 看声明，再试 alg=none 或弱密钥。",
-     "--token JWT；--mode decode|none|brute；brute 可给 --secrets 内联或 --wordlist。",
-     "header/payload、算法与签名长度、findings 提示、伪造 token 或命中的弱密钥。",
+    ("web", "jwt_attack", "JWT 解析/伪造/爆破/重签", "web/21_extra/jwt_attack.py",
+     "JWT 三段解码（header/payload）、伪造 alg=none、HS256 弱密钥字典爆破（HMAC-SHA256 比对）、数字 PIN 枚举爆破（--digits N 保留前导零如 0721）、HS256 重签/伪造（--secret + --set 修改 payload 字段，输出完整三段式 JWT）",
+     "题目给了 JWT / 登录态 cookie 是 eyJ… 开头，或 XSS 偷到 JWT 后要提权：先 decode 看声明 → brute 试 alg=none/字典/数字 PIN 爆破弱密钥 → forge 用找到的密钥重签修改后的 payload（如 role=admin 拿 /flag）。",
+     "--token JWT；--mode decode|none|brute|forge；brute 可给 --secrets/--wordlist 或 --digits N（如 4 → 0000~9999）；forge 给 --secret 和 --set key=value（可多次传）。",
+     "header/payload、算法与签名长度、findings 提示、伪造 token、命中的弱密钥（found_secret）或 forge 输出的完整三段式 JWT。",
      [_arg("token", "JWT 字符串（header.payload.signature）", "text", required=True, placeholder="eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"),
-      _arg("mode", "动作", "select", options=[("decode", "decode 解析"), ("none", "none 伪造 alg=none"), ("brute", "brute 爆破 HS256 弱密钥")]),
+      _arg("mode", "动作", "select", options=[("decode", "decode 解析"), ("none", "none 伪造 alg=none"), ("brute", "brute 爆破 HS256（字典/PIN）"), ("forge", "forge 用密钥重签 payload")]),
+      _arg("digits", "brute：PIN 位数（纯数字枚举，如 4 → 0000~9999 保留前导零）", "number", placeholder="4"),
+      _arg("secret", "forge：HS256 签名密钥（如 0721）", "text", placeholder="0721"),
+      _arg("set", "forge：修改 payload 字段（每行 key=value，也可逗号分隔）", "textarea", placeholder="role=admin\nusername=admin"),
       _arg("secrets", "brute：内联候选密钥（逗号分隔）", "text", advanced=True, placeholder="secret,password,123456"),
       _arg("wordlist", "brute：字典文件路径", "file", advanced=True),
       _arg("json", "输出 JSON", "check")], False),

@@ -4,7 +4,7 @@
 
 **把 331 个 CTF 工具、54 关本地靶场、54 份新手题解和六方向「新手学院」，装进一个 Windows 桌面应用。**
 
-[![version](https://img.shields.io/badge/version-v1.13.4-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
+[![version](https://img.shields.io/badge/version-v1.14.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit)
 [![tools](https://img.shields.io/badge/scripts-331-1f6feb?style=flat-square)](#-脚本库13-个方向-331-个原创脚本)
 [![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
 [![tests](https://img.shields.io/badge/tests-71_suites_500_cases-brightgreen?style=flat-square)](#-质量保证)
@@ -43,7 +43,7 @@
 | **设置 / 关于**：主题三选、校验 71 套 500 条、开源许可汇总 | **本地靶场**：54 关 / 53 颗 flag / 54 份分步题解 / 错题本 |
 | ![关于](docs/screenshots/about.png) | 运行 `python scripts/web/lab/vuln_lab.py` 后访问 `http://127.0.0.1:8899` |
 
-| **新手学院（v1.13.4）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
+| **新手学院（v1.14.0）**：六方向全部就绪 + 六步卡 + 工具直链 | **学院六步打卡 + 底部 Toast**：已完成 2 / 6 + 进度 3 / 36 |
 |---|---|
 | ![新手学院](docs/screenshots/academy.png) | ![学院打卡](docs/screenshots/academy-progress.png) |
 
@@ -59,9 +59,9 @@
 
 ## 📥 下载安装（Windows）
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.13.4.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.13.4/CTFkit-1.13.4.msi)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--1.14.0.msi-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v1.14.0/CTFkit-1.14.0.msi)
 
-- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.13.4.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
+- 前往 [Releases](https://github.com/axiuci25-lang/ctfkit/releases) 下载 **`CTFkit-1.14.0.msi`**（约 71 MB，已内置 Java 21 运行时 + 331 个脚本 + 54 关靶场 + 23 个配方 + 内置字典，无需另装 JDK）。
 - 双击安装（按用户安装到 `%LocalAppData%\Programs\CTFkit`，无需管理员权限），自动创建开始菜单与桌面快捷方式，带应用图标。
 - 运行时只需系统有 **Python 3.10+**（用于执行脚本与本地靶场）；MSI 本身不附带 Python。
 
@@ -109,6 +109,8 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 **全部纯 Python 标准库、零第三方依赖、统一 `argparse` + `--json` 输出契约。**
 
+> **v1.14.0 次版本（minor：Web JWT 工具新增数字 PIN 枚举爆破 + HS256 重签/伪造，完整解决 XSS 偷 JWT → 弱密钥爆破 → 重签 admin 类题）**：① `--mode brute --digits 4` 自动枚举 `0000~9999`，用 `zfill` **保留前导零**（`0721` 不会变成 `721`），复用原 HMAC-SHA256 校验逻辑；② `--mode forge --secret 0721 --set role=admin --set username=admin` 修改/新增 payload 字段（`--set` 可多次传，也可逗号/换行分隔多组），对 `base64url(header).base64url(payload)` 重新 HMAC-SHA256 签名并输出完整三段式 JWT；③ `--set` 新字段在 GUI 为多行文本框，`--digits`/`--secret` 为可见输入框，`--mode` 下拉下方仍保留自定义输入框且非空优先；④ 不新增工具（331）、不新增关卡（54 关），同步 README / 工具描述 / manifest / 行为测试（72 步 / 71 套 500 条，Kotlin 19/43/21）；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.14.0)。
+
 > **v1.13.4 最终补丁版（patch：详情页固定描述/下一步 + 两列输入框 + 下拉自定义输入防变数 + MSI 向导）**：① 修复 MSI 快捷方式 classpath 缺 `app\lib\*` 导致安装后无窗口；② 移除 `verticalScroll` 中嵌套 `AnimatedContent` 导致的详情子项错位，改为 `key(selectedId, detailNonce)` 独立滚动容器，切工具/再点当前工具都回顶部；③ 头部固定显示标题、完整描述、动态「下一步」提示、「▶ 运行」与收藏，三栏说明后置，参数配置置顶并两列紧凑排列（`ArgField`）；④ **所有 select 下拉预设下方都带可见文字输入框**，可手输任意字符/表名/列名/引号/注释符等，非空时覆盖预设传给脚本并体现在等价命令行；⑤ `union_extract` 新增 `--column` 输入框与 `--table + --column` data 模式（也保留 `--sql` 任意子查询）；⑥ 安装包为 WiX 3.14 + WixUI_InstallDir 标准向导（可选安装目录/MIT 许可/完成页可启动）。无新增工具（331）、无新关卡（54 关），Python 测试 **72 步 / 71 套 500 条**，Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.4)。
 
 > **v1.13.2 补丁版（patch：verify --audit 自检门禁 + 回归不变量增强）**：① `python tools/verify.py --audit [--json]` 秒级自检，不跑测试即可校验 6 类不变量——步骤名唯一/文件存在且不重复登记、`tests/test_*.py` 全覆盖（2 个第 8 轮合并版遗留副本显式豁免并 warning）、步骤标签 `（N）` 与 AST 实际 `test_*` 数一致、总套数/条数与 `Data.kt` `LabMeta` 强一致、`scripts/` 与 `packaging/resources/scripts/` 5 对打包镜像逐字节一致；② 顺手修掉 r24 步骤标签写 10 实际 11 的旧错；③ 新增 `tests/test_r49_selfcheck_audit.py` 5 条（含反例注入：缺失文件/重复步骤/错误标签必须被 audit 抓出）；④ Python 测试升至 **72 步 / 71 套 500 条**，`LabMeta.TEST_SUITES=71 / TEST_CASES=499`，`test_r36` 步数 71→72；同步修 README 里 Kotlin 自测旧写法 41→43；无新增工具（331）、无新关卡（54 关口径不变），Kotlin 自测 19/43/21；详见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.13.2)。
@@ -133,7 +135,7 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 
 | 方向 | 数量 | 能做什么（举例） |
 |---|---:|---|
-| 🌐 **Web** | 48 | SQL 注入探测（ORDER BY / UNION / 布尔盲注 / 时间盲注）、JWT 攻击、PHP 反序列化、CORS / GraphQL / Host 头 / 参数污染、信息收集与报告 |
+| 🌐 **Web** | 48 | SQL 注入探测（ORDER BY / UNION / 布尔盲注 / 时间盲注）、JWT 攻击（解析 / alg=none / 字典与数字 PIN 爆破 / HS256 重签伪造）、PHP 反序列化、CORS / GraphQL / Host 头 / 参数污染、信息收集与报告 |
 | 🔍 **Reverse** | 49 | PE/ELF 解析、字符串与熵、去壳/反调试识别、Python `.pyc` / Java class / WASM / Mach-O / DEX / APK 分析、符号还原、二进制 diff |
 | 🔐 **Crypto** | 20 | 编码与古典密码、RSA（Wiener / Hastad / 共享素数）、AES-CBC 翻转、XOR 密钥流重用、LCG / MT19937 预测、SHA-256 长度扩展、哈希爆破 |
 | 🎭 **Misc** | 20 | 文件头/尾附检测、PNG/BMP/GIF 隐写、MP3/MP4 元数据、空白/零宽隐写、Brainfuck / 摩斯、二进制 hex 搜索 |

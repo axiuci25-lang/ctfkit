@@ -145,3 +145,5 @@
 - **第 51 轮续（2026-12-20，v1.13.7，补丁版 patch）**：用户截图显示固定头下方只能看到下拉控件、文字输入框被滚走；ToolDetail 把三栏说明块移到输出之后，参数配置置顶并改两列网格 `ArgField(a, values, checks, selects)`（textarea/file 占整行），`detailNonce` 让重复点击同一工具也回顶；test_r47 断言 `ArgField`/`twoCol`/`key(selectedId, detailNonce)`；版本 1.13.6→1.13.7。
 - **回滚（2026-12-20）**：撤回 v1.13.4–v1.13.7 版本号迭代并回滚到 v1.13.3（补丁版 patch），保留全部工具详情页修复（固定头部/两列 ArgField 参数/下一步提示/重复点击回顶）与 MSI 向导；后续累计 3 个 bug 才统一提版本号与 Release。
 - **最终版 v1.13.4（补丁版 patch）**：合并固定头部/两列参数/自定义输入防变数/union_extract `--column` 与 `--table+--column` data 模式，版本 1.13.3→1.13.4；select 参数 manifest 增加 `allowCustom: true`，UI 下拉下方固定显示自定义输入框，`buildCliArgs` 自定义值优先覆盖预设；test_r47 新增断言（自定义输入文案、custom 优先逻辑）。
+
+- **v1.14.0 次版本（minor，新增功能）**：`web_jwt_attack` 增加 `--digits N` 数字 PIN 枚举爆破（`zfill` 保留前导零，复用 HMAC-SHA256 校验）与 `--mode forge --secret <key> --set k=v` HS256 重签（可多次 `--set`，也支持逗号/换行多组；输出完整三段式 JWT）；manifest 描述/参数同步新增 digits/secret/set，`_arg` 也写入 `allowCustom`；test_r11_web_jwt_attack 扩展断言（0721 命中 tried=722、前导零 07、forge 签名/payload/两形态/plain 输出/缺 secret 报错）；版本 1.13.4→1.14.0。

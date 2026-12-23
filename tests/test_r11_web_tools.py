@@ -92,9 +92,10 @@ def b64u(raw):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def make_jwt(secret="secret"):
+def make_jwt(secret="secret", payload=None):
     h = b64u(b'{"alg":"HS256","typ":"JWT"}')
-    p = b64u(b'{"sub":"1","role":"admin"}')
+    raw = json.dumps(payload if payload is not None else {"sub": "1", "role": "admin"}, separators=(",", ":")).encode()
+    p = b64u(raw)
     sig = b64u(hmac.new(secret.encode(), (h + "." + p).encode(), hashlib.sha256).digest())
     return h + "." + p + "." + sig
 
@@ -111,6 +112,40 @@ def test_r11_web_jwt_attack():
     assert fhdr["alg"] == "none", fhdr
     code, out, _ = run("web/21_extra/jwt_attack.py", "--token", "not-a-jwt")
     assert code == 2 and json.loads(out)["ok"] is False
+
+    # ---- 新增：4 位纯数字 PIN 枚举（保留前导零 0721）----
+    sample_payload = {"username": "bot", "role": "bot", "hint": "/flag", "exp": 1800607674}
+    pin_tok = make_jwt("0721", sample_payload)
+    jp = run_json("web/21_extra/jwt_attack.py", "--token", pin_tok, "--mode", "brute", "--digits", "4")
+    assert jp["ok"] is True and jp["found_secret"] == "0721" and jp["tried"] == 722, jp
+    assert jp["digits"] == 4 and jp["pin_space"] == 10000, jp
+    lead_tok = make_jwt("07", {"sub": "1"})
+    jl = run_json("web/21_extra/jwt_attack.py", "--token", lead_tok, "--mode", "brute", "--digits", "2")
+    assert jl["found_secret"] == "07" and jl["tried"] == 8, jl
+
+    # ---- 新增：HS256 重签/伪造（--secret + 多次 --set）----
+    jf = run_json("web/21_extra/jwt_attack.py", "--token", pin_tok, "--mode", "forge", "--secret", "0721",
+                  "--set", "role=admin", "--set", "username=admin")
+    ft = jf["forged_token"]
+    parts = ft.split(".")
+    assert jf["ok"] is True and len(parts) == 3 and jf["forged"] == [ft], jf
+    expect_sig = b64u(hmac.new(b"0721", (parts[0] + "." + parts[1]).encode(), hashlib.sha256).digest())
+    assert parts[2] == expect_sig, parts
+    hdr = json.loads(base64.urlsafe_b64decode(parts[0] + "==").decode())
+    pl = json.loads(base64.urlsafe_b64decode(parts[1] + "==").decode())
+    assert hdr["alg"] == "HS256", hdr
+    assert pl == {"username": "admin", "role": "admin", "hint": "/flag", "exp": 1800607674}, pl
+    # 单个 --set 用逗号分隔多字段，结果一致
+    jf2 = run_json("web/21_extra/jwt_attack.py", "--token", pin_tok, "--mode", "forge", "--secret", "0721",
+                   "--set", "role=admin,username=admin")
+    assert jf2["forged_token"] == ft, jf2
+    # 非 JSON 输出也要打印完整三段式 JWT
+    code, out, _ = run("web/21_extra/jwt_attack.py", "--token", pin_tok, "--mode", "forge", "--secret", "0721",
+                       "--set", "role=admin", with_json=False)
+    assert code == 0 and out.strip().splitlines()[-1].count(".") == 2, out
+    # forge 缺 --secret 应报错退出
+    code, out, _ = run("web/21_extra/jwt_attack.py", "--token", pin_tok, "--mode", "forge", "--set", "role=admin")
+    assert code == 2 and json.loads(out)["ok"] is False, (code, out)
 
 
 def test_r11_web_form_extract():
