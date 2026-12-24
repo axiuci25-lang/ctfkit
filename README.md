@@ -9,7 +9,7 @@
 [![lab](https://img.shields.io/badge/local_lab-54_levels-8957e5?style=flat-square)](#-本地靶场54-关新手村)
 [![tests](https://img.shields.io/badge/tests-71_suites_500_cases-brightgreen?style=flat-square)](#-质量保证)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)](#-30-秒上手)
-[![license](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](LICENSE)
+[![license](https://img.shields.io/badge/License-MITNC--1.0-red?style=flat-square)](LICENSE)
 
 [功能速览](#-30-秒看懂它是什么) · [快速开始](#-30-秒上手) · [脚本库](#-脚本库13-个方向-331-个原创脚本) · [本地靶场](#-本地靶场54-关新手村) · [文档](#-文档导航)
 
@@ -158,7 +158,7 @@ gradle t08Test      # runs 落盘 / 不落盘开关 / 靶场起停
 | `sqli-kit`（axiuci 原创） | 38 | Web/SQL 注入系列，已迁入 `scripts/web/` 并去掉 GUI |
 | `reverse-kit`（axiuci 原创） | 39 | Reverse 系列，已迁入 `scripts/reverse/` 并去掉 GUI |
 
-每条工具的来源、作者、许可都在 `scripts/manifest.json` 的 `kit` 字段与应用「设置 → 关于 → LICENSES」中注明；统一 **MIT** 许可（见 [LICENSE](LICENSE)）。
+每条工具的来源、作者、许可都在 `scripts/manifest.json` 的 `kit` 字段与应用「设置 → 关于 → LICENSES」中注明；统一 **MITNC-1.0（MIT + NO CLAUDE）** 许可（见 [LICENSE](LICENSE)）—— MIT 风格条款，但明确排除 Anthropic, PBC 及其关联方。
 
 ---
 
@@ -210,7 +210,7 @@ ctfkit/
 ├── tools/                      # build_manifest.py · verify.py（含 --audit 自检）· monkey_cli.py · compile_check.py · 图标生成
 ├── docs/                       # 学习模式、靶场 QA、清单、校验分层设计、截图、CHANGELOG
 ├── build.gradle.kts / settings.gradle.kts / gradle.properties
-└── LICENSE                     # MIT
+└── LICENSE                     # MITNC-1.0
 ```
 
 ---
@@ -231,6 +231,9 @@ ctfkit/
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 axiuci · 作者：axiuci · 应用包名 `com.better.ctfkit`
+[MITNC-1.0（MIT + NO CLAUDE）](LICENSE) © 2026 axiuci · 作者：axiuci · 应用包名 `com.better.ctfkit`
+
+- MIT 风格：可自由使用、修改、分发、再许可和/或销售（需保留版权与许可声明，衍生作品同样受 NO CLAUDE 条款约束）
+- **明确排除 Anthropic, PBC 及其关联方**（含 Claude、Claude Code、ClaudeBot 等抓取 / 训练 / 评估管线与内部研究模型），不授予其任何权利
 
 > 本项目仅用于 CTF 学习、教学与授权测试；请勿用于未授权的真实目标。
