@@ -63,3 +63,57 @@
 - 窗口默认 840×500 / min 760×460；setup 按 monitor `work_area` 自动 clamp 尺寸并居中。
 - 前端三栏响应式：`>=1400` 三栏、`>=760` 左+中（右抽屉）、`<760` 中栏（左右抽屉）；标题栏小屏自动换行。
 - `secrets.rs` 清理顶层未使用 imports。
+
+---
+
+## beta2 增补：算法引擎 + 通用 Plan 视图 + Raycast GUI 重做（关键节点同版本提交）
+
+### 算法引擎与 Plan DAG（`v2/core/src/plan.rs`）
+- Schema：`Plan { input, budget, status, detected, hypotheses[], nodes[], edges[], decision, llm, reflections[], algorithm, flag, message, ... }`；`Hypothesis { id, chain, title, description, status, score, confidence, cost, response_diff, priority, score_detail, probe_tool, probe_done, overrides, evidence, prune_reason, source, parallel_group }`；`PlanNode { id, title, tool, hypothesis_id, kind(probe|step|exploit|export|branch), status, depends_on, overrides, action_id, score, confidence, cost, evidence, prune_reason, note, attempts }`；`PlanEdge { from, to, kind(dependency|branch|fallback), label }`。
+- 状态：`PlanStatus = draft|running|needs_decision|needs_auth|flag_found|budget_exhausted|failed|done`；`HypothesisStatus = candidate|running|supported|rejected|pruned|selected|failed`；`NodeStatus = pending|running|ok|failed|blocked|skipped|pruned`。
+- 搜索：`build_plan` 从 URL/路径/描述/题型自动识别链（默认 `CHAIN_METAS` 10 条 + `sqli`），生成 3–8 个候选假设并并行探测（`max_parallel=3` 默认）；`score_utility` 评分、`prune_losers` 写剪枝原因、`pick_winner` 选主假设（主链接近时优先）、`pick_backtrack_target` 失败回溯；`validate_dag` 校验依赖/边引用与无环。
+- 公式：`utility = clamp(0.45×response_diff + 0.40×confidence + 0.15×(1 - cost/(cost+5)) + 0.05×priority, 0, 1)`，`priority ∈ [-5, 5]`；人工调优先级 `plan_adjust_priority` 重算评分并排序。
+- 预算：`max_parallel=3` / `max_candidates_per_round=8` / `max_requests=24` / `max_duration_s=180` / `max_cost=40`；超限置 `budget_exhausted` 并给 `budget-continue` / `budget-narrow` / `budget-stop` 三选项；`--choose budget-continue` 追加预算续跑。
+- 步骤控制：`plan_select_hypothesis`（手动选分支）、`plan_resume_node`（从此步继续）、`plan_rerun_node(node, overrides)`（换策略重跑，`quote=""` 等 override 写回事实）。
+- LLM 反思（可选、默认关闭）：`LlmConfig { enabled, endpoint, model, api_key_env, temperature }`；OpenAI 兼容 `/v1/chat/completions`（sidecar `llm`）；在候选耗尽 `stage=exhausted` 或执行失败时产生反思与语义分支假设，语义分支可实际探测；未配置/失败仅记录 skipped/error 并回退算法引擎。
+- 求解器：`solver_probe` / `solver_solve`；`v2/tools/solver/solver_iface.py` 支持 z3（SMT-LIB2 `check-sat/get-model`）与 sympy；缺依赖返回 `ok=false` + `install_hint`。
+- 持久化与导出：`.ctfkit/plan.json`；`writeup.md` 增加「通用 Plan（算法引擎）」章节（状态/识别题型/并发/预算/算法/公式/候选假设表/步骤）；zip 带 `.ctfkit/plan.json`；`export_exp` 保持按链分派。
+- 修复：`scan_hit` 不再仅凭 `payload` 非空判命中；数字型参数盲注默认 `quote=""`；`prune_losers` 给 Rejected 也写原因；`validate_dag` 方向修正。
+
+### 10 条链 Plan 实测（本地 VulnLab `127.0.0.1:8899`，CLI `plan --authorize --json`）
+
+| 链 | URL | 实测 req / nodes | 结果 |
+|---|---|---|---|
+| sqli | `/vuln/get?id=1` | 7 / 13 | `flag{l4b_union_1s_e4sy}` |
+| sqli_bool | `/vuln/bool?id=1` | 4 / 10（约 13s） | `flag{l4b_union_1s_e4sy}` |
+| sqli_time | `/vuln/time?id=1` | 4 / 10（约 99s，预算 180s） | `flag{l4b_union_1s_e4sy}` |
+| ssti | `/vuln/ssti?name=guest` | 4 / 10 | `flag{s2_ssti_global_flag}` |
+| cmd | `/vuln/cmd?host=127.0.0.1` | 4 / 10 | `flag{s2_cmd_cat_flag}` |
+| lfi | `/vuln/path?file=readme.txt` | 4 / 10 | `flag{s2_path_root_flag}` |
+| ssrf | `/vuln/ssrf?url=http://example.com/` | 4 / 10 | `flag{s2_ssrf_iam_creds}` |
+| xxe | `/vuln/xxe` | 3 / 4 | `flag{s2_xxe_root_flag}` |
+| upload | `/vuln/upload` | 3 / 4 | `flag{s2_upload_webshell}` |
+| noalnum | `/vuln/noalnum?code=1` | 4 / 10 | `flag{s2_noalnum_rce}` |
+
+预算暂停：`--budget-requests 1` → exit 4 / `budget_exhausted` / 选项 `budget-continue,budget-narrow,budget-stop`；`--choose budget-continue` → exit 0 flag found。求解器：`solver --probe` z3 found、sympy missing + install_hint；`solver --spec` z3 `sat {"x":"3"}`。
+
+### 通用 Plan 视图（中栏）
+- 去掉固定 SQLi 大表单；通用输入卡：目标 URL / 附件 / 题型下拉（auto/web + 10 链 = 12 项）+ **同屏自定义题型输入**（非空优先）。
+- 识别 chips、预算/模式 chips、状态 banner、FLAG banner、2–3 方案分支决策卡、候选假设卡（评分/置信度/代价条动画、证据 signals、剪枝原因、手动选假设、优先级 ±、LLM 标记）。
+- 默认 `.timeline` 单栏步骤卡：展开/收起、命令/stdout/stderr/flag、评分公式、依赖 chips、覆盖参数输入 + 「换策略重跑」「从此步继续」、LLM 反思与算法模型 details。
+- DAG 抽屉 / 全屏切换：SVG 贝塞尔边 + arrow marker（dependency/branch/fallback 虚线），节点状态色/active 高亮/点击定位提示。
+
+### Raycast 风 GUI 设计系统（`v2/app`）
+- 暗色默认暖炭 + 暖纸浅色（`data-theme`），珊瑚 `#ff6a4d` 单一强调；8px 网格；`--ease-spring` 150–300ms；`data-density=compact|comfortable`；`data-reduce-motion` + `prefers-reduced-motion`。
+- 顶栏：居中全局输入 pill（`Ctrl+K`）+ 右侧纯图标按钮（新建/关闭清理/主题/插件/设置，tooltip）；左侧面板切换/工作区信息/品牌版本；小屏隐藏文字防换行裁切。
+- 命令面板 Raycast 风：解析 URL/本地路径/题目描述为 chips，首项生成 Plan / 重新规划；空查询列全部命令；键盘 ↑↓/Enter/Esc。
+- 设置弹窗 5 页签：外观 / 算法预算 / LLM 反思 / 求解器与运行时 / 工作区。
+- Lucide 图标（`lucide-svelte`）统一替换混杂 emoji（flag 保留）；统一 primitives 与焦点态/hover/滚动条/toast。
+- 断点：`>=1400` 三栏；`>=760` 双栏（左+中，右抽屉）；`<760` 单栏（左右 drawer + backdrop）；高度媒体查询适配小屏。
+- 回归测试：`src/lib/components/layout.test.ts` 6 个 jsdom DOM 用例（顶栏/命令面板/Plan 视图/事实黑板/产物+设置/断点 1920·1366·853·759）；`logic.test.ts` 24 用例含 Plan 解析/DAG 分层/Mock 状态机/10 链识别。
+
+### 测试结果（VM）
+- Rust：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **lib 18 passed + invariants 12 passed**（新增 Plan 预算/优先级/重跑/导出、布尔盲注 Plan+求解器、LLM mock 语义分支 3 项）。
+- 前端：`npm run check` → **0 errors / 10 warnings**（仅 Svelte 5 `{@const}` deprecation）；`npx vitest run` → **30 passed**（logic 24 + DOM 6）；`npm run build` → 成功。
+- 1.x 回归：`tests/test_r29_lab.py` 7/7、`tests/test_manifest.py` 9/9。
+- 说明：VM 无 WebKitGTK/GTK，Tauri `src-tauri` 未编译；Windows 本机验证项与截图方式见 `v2/README.md`。

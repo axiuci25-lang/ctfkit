@@ -4,6 +4,7 @@
 mod secrets;
 
 use ctfkit_core::manifest::ManifestV2;
+use ctfkit_core::plan::{LlmConfig, PlanBudget, PlanInput};
 use ctfkit_core::policy::{TargetDecision, WhitelistEntry};
 use ctfkit_core::runner::{detect_python, Runner};
 use ctfkit_core::solver::{Session, SqliOutcome};
@@ -328,6 +329,113 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     })
 }
 
+// ---------------- 通用 Plan / 算法引擎（beta2） ----------------
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_start(
+    state: tauri::State<'_, AppState>,
+    input: PlanInput,
+    budget: Option<PlanBudget>,
+) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_start_with_budget(input, budget);
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_resume(state: tauri::State<'_, AppState>) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_resume();
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_choose(state: tauri::State<'_, AppState>, option_id: String) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_choose(&option_id);
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_select_hypothesis(state: tauri::State<'_, AppState>, hypothesis_id: String) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_select_hypothesis(&hypothesis_id);
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_resume_node(state: tauri::State<'_, AppState>, node_id: String) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_resume_node(&node_id);
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_rerun_node(
+    state: tauri::State<'_, AppState>,
+    node_id: String,
+    overrides: Option<std::collections::BTreeMap<String, Value>>,
+) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let outcome = s.plan_rerun_node(&node_id, overrides.unwrap_or_default());
+        Ok(OutcomeResponse { outcome, workspace: snap(s) })
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_adjust_priority(
+    state: tauri::State<'_, AppState>,
+    hypothesis_id: String,
+    delta: i32,
+) -> Result<WorkspaceSnapshot, String> {
+    state.with_session(|s| {
+        s.plan_adjust_priority(&hypothesis_id, delta)?;
+        Ok(snap(s))
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_set_budget(
+    state: tauri::State<'_, AppState>,
+    max_parallel: Option<usize>,
+    max_candidates_per_round: Option<usize>,
+    max_requests: Option<u64>,
+    max_duration_s: Option<u64>,
+    max_cost: Option<f64>,
+) -> Result<WorkspaceSnapshot, String> {
+    state.with_session(|s| {
+        s.plan_set_budget(max_parallel, max_candidates_per_round, max_requests, max_duration_s, max_cost)?;
+        Ok(snap(s))
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn plan_llm_config(
+    state: tauri::State<'_, AppState>,
+    config: LlmConfig,
+    api_key: Option<String>,
+) -> Result<WorkspaceSnapshot, String> {
+    state.with_session(|s| {
+        s.plan_llm_config(config, api_key)?;
+        Ok(snap(s))
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn solver_probe(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    state.with_session(|s| s.solver_probe())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn solver_solve(state: tauri::State<'_, AppState>, spec: Value) -> Result<Value, String> {
+    state.with_session(|s| s.solver_solve(&spec))
+}
+
 // ---------------- 元信息 / 运行时 ----------------
 
 #[tauri::command(rename_all = "snake_case")]
@@ -432,6 +540,17 @@ pub fn run() {
             authorize_target,
             oneclick_sqli,
             oneclick_web,
+            plan_start,
+            plan_resume,
+            plan_choose,
+            plan_select_hypothesis,
+            plan_resume_node,
+            plan_rerun_node,
+            plan_adjust_priority,
+            plan_set_budget,
+            plan_llm_config,
+            solver_probe,
+            solver_solve,
             choose_branch,
             run_tool,
             run_script,

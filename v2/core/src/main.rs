@@ -7,6 +7,7 @@
 //!   ctfkit-core probe
 
 use ctfkit_core::manifest::ManifestV2;
+use ctfkit_core::plan::{PlanBudget, PlanInput};
 use ctfkit_core::runner::{detect_python, Runner};
 use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::Workspace;
@@ -304,6 +305,191 @@ fn main() {
                 std::process::exit(1);
             }
             let _ = final_outcome;
+        }
+        "plan" => {
+            let mut target = String::new();
+            let mut attachment = String::new();
+            let mut problem_type = "auto".to_string();
+            let mut description = String::new();
+            let mut options: std::collections::BTreeMap<String, String> = Default::default();
+            let mut choices: Vec<String> = Vec::new();
+            let mut authorize = false;
+            let mut export_exp = false;
+            let mut writeup = false;
+            let mut zip: Option<String> = None;
+            let mut out: Option<String> = None;
+            let mut as_json = false;
+            let mut budget = PlanBudget::default();
+            let mut j = 1;
+            while j < rest.len() {
+                match rest[j].as_str() {
+                    "--target" | "--url" if j + 1 < rest.len() => { target = rest[j + 1].clone(); j += 2; }
+                    "--attachment" if j + 1 < rest.len() => { attachment = rest[j + 1].clone(); j += 2; }
+                    "--type" if j + 1 < rest.len() => { problem_type = rest[j + 1].clone(); j += 2; }
+                    "--desc" if j + 1 < rest.len() => { description = rest[j + 1].clone(); j += 2; }
+                    "--opt" if j + 1 < rest.len() => {
+                        let kv = &rest[j + 1];
+                        if let Some((k, v)) = kv.split_once('=') { options.insert(k.to_string(), v.to_string()); }
+                        j += 2;
+                    }
+                    "--budget-requests" if j + 1 < rest.len() => { budget.max_requests = rest[j + 1].parse().unwrap_or(24); j += 2; }
+                    "--budget-seconds" if j + 1 < rest.len() => { budget.max_duration_s = rest[j + 1].parse().unwrap_or(180); j += 2; }
+                    "--parallel" if j + 1 < rest.len() => { budget.max_parallel = rest[j + 1].parse().unwrap_or(3); j += 2; }
+                    "--candidates" if j + 1 < rest.len() => { budget.max_candidates_per_round = rest[j + 1].parse().unwrap_or(8); j += 2; }
+                    "--choose" if j + 1 < rest.len() => { choices.push(rest[j + 1].clone()); j += 2; }
+                    "--zip" if j + 1 < rest.len() => { zip = Some(rest[j + 1].clone()); j += 2; }
+                    "--out" if j + 1 < rest.len() => { out = Some(rest[j + 1].clone()); j += 2; }
+                    "--authorize" => { authorize = true; j += 1; }
+                    "--export-exp" => { export_exp = true; j += 1; }
+                    "--writeup" => { writeup = true; j += 1; }
+                    "--json" => { as_json = true; j += 1; }
+                    other => { eprintln!("[!] 未知参数: {other}"); usage(); std::process::exit(2); }
+                }
+            }
+            if target.is_empty() && description.is_empty() && attachment.is_empty() {
+                eprintln!("[!] 缺少 --target/--url（或在 --desc 中包含 http(s):// URL）");
+                std::process::exit(2);
+            }
+            let manifest = match ManifestV2::from_path(&manifest_path) {
+                Ok(m) => m,
+                Err(e) => { eprintln!("[!] {e}"); std::process::exit(1); }
+            };
+            let ws = match &out {
+                Some(dir) => Workspace::create_persistent(dir),
+                None => Workspace::create_temp(),
+            }.unwrap_or_else(|e| { eprintln!("[!] 创建工作区失败: {e}"); std::process::exit(1); });
+            let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
+            let mut session = Session::new(ws, runner);
+            if !target.is_empty() && authorize {
+                session.authorize_target(&target, true);
+            }
+            // 首轮种子预算：--budget-* 通过先写入 plan 的临时 budget 传入
+            let mut input = PlanInput {
+                target: target.clone(),
+                attachment,
+                problem_type,
+                description,
+                options,
+                quote: None,
+                comment: None,
+            };
+            let mut outcome = session.plan_start_with_budget(input.clone(), Some(budget.clone()));
+            if authorize && matches!(outcome, SqliOutcome::NeedsAuth { .. }) {
+                if let Ok(plan) = session.ws.snapshot().plan.clone().ok_or("no plan") {
+                    input = plan.input.clone();
+                }
+                session.authorize_target(&input.target, true);
+                outcome = session.plan_resume();
+            }
+            let mut ci = 0;
+            while let SqliOutcome::NeedsDecision { decision, .. } = &outcome {
+                if ci >= choices.len() { break; }
+                let opt = choices[ci].clone();
+                if !decision.options.iter().any(|o| o.id == opt) {
+                    eprintln!("[!] 当前决策 {} 没有选项 {opt}（可选：{}）", decision.id, decision.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>().join(", "));
+                    break;
+                }
+                outcome = session.plan_choose(&opt);
+                ci += 1;
+            }
+            let final_outcome = outcome.clone();
+            if export_exp {
+                match session.export_exp() {
+                    Ok(p) => println!("[+] 导出 exp.py: {}", p.display()),
+                    Err(e) => eprintln!("[!] 导出 exp.py 失败: {e}"),
+                }
+            }
+            if writeup {
+                match session.ws.export_writeup(None) {
+                    Ok(p) => println!("[+] 导出 writeup.md: {}", p.display()),
+                    Err(e) => eprintln!("[!] 导出 writeup 失败: {e}"),
+                }
+            }
+            if let Some(z) = &zip {
+                match session.ws.save_zip(Path::new(z)) {
+                    Ok(p) => println!("[+] 导出 zip: {}", p.display()),
+                    Err(e) => eprintln!("[!] 导出 zip 失败: {e}"),
+                }
+            }
+            if as_json {
+                println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                    "outcome": final_outcome,
+                    "plan": session.ws.plan.clone(),
+                    "workspace": session.ws.snapshot(),
+                })).unwrap());
+            } else {
+                println!("== 版本: CTFkit {} ｜ 通用 Plan ==", ctfkit_core::VERSION);
+                if let Some(plan) = &session.ws.plan {
+                    println!("状态: {:?} ｜ 识别: {} ｜ 候选: {} ｜ 预算: {}/{} 请求, {:.1}/{}s, 并发上限 {}",
+                        plan.status, plan.detected.chain.clone().unwrap_or_else(|| "-".into()),
+                        plan.hypotheses.len(), plan.budget.requests_used, plan.budget.max_requests,
+                        plan.budget.elapsed_ms as f64 / 1000.0, plan.budget.max_duration_s, plan.budget.max_parallel);
+                    for h in &plan.hypotheses {
+                        println!("  假设 {} [{}] score={:.2} conf={:.2} cost={:.1} status={:?} {}",
+                            h.id, h.chain, h.score, h.confidence, h.cost, h.status,
+                            h.prune_reason.clone().map(|r| format!("剪枝: {r}")).unwrap_or_default());
+                    }
+                    for n in &plan.nodes {
+                        println!("  节点 {} {:?} {} {} action={:?}", n.id, n.status, n.kind, n.tool.clone().unwrap_or_default(), n.action_id);
+                        if let Some(r) = &n.prune_reason { println!("      剪枝原因: {r}"); }
+                    }
+                }
+                for a in &session.ws.actions {
+                    println!("[{}] {} :: {} ({:.0}ms)", a.status, a.tool, a.title, a.duration_ms);
+                    if let Some(f) = &a.flag { println!("   FLAG: {f}"); }
+                }
+                match &final_outcome {
+                    SqliOutcome::FlagFound { flag, message } => println!("[+] FLAG FOUND: {flag}  {message}"),
+                    SqliOutcome::NeedsDecision { decision, .. } => println!(
+                        "[?] 需要选择: {} 选项: {:?}", decision.id,
+                        decision.options.iter().map(|o| &o.id).collect::<Vec<_>>()),
+                    SqliOutcome::NeedsAuth { auth, message } => println!("[!] 待授权: {message} -> {:?}", auth),
+                    SqliOutcome::Failed { message } => println!("[!] 失败: {message}"),
+                    SqliOutcome::Done { message } => println!("[*] {message}"),
+                }
+                if session.ws.is_temp() {
+                    println!("[*] 临时工作区将在退出时清理: {}", session.ws.root.display());
+                } else {
+                    println!("[*] 持久化工作区: {}", session.ws.root.display());
+                }
+            }
+            if let Err(e) = session.ws.close() {
+                eprintln!("[!] 关闭工作区失败: {e}");
+                std::process::exit(1);
+            }
+            if matches!(final_outcome, SqliOutcome::NeedsDecision { .. }) { std::process::exit(4); }
+            if matches!(final_outcome, SqliOutcome::NeedsAuth { .. }) { std::process::exit(3); }
+            if matches!(final_outcome, SqliOutcome::Failed { .. }) { std::process::exit(1); }
+        }
+        "solver" => {
+            let mut probe_only = false;
+            let mut spec: Option<String> = None;
+            let mut j = 1;
+            while j < rest.len() {
+                match rest[j].as_str() {
+                    "--probe" => { probe_only = true; j += 1; }
+                    "--spec" if j + 1 < rest.len() => { spec = Some(rest[j + 1].clone()); j += 2; }
+                    "--json" if j + 1 < rest.len() => { spec = Some(rest[j + 1].clone()); j += 2; }
+                    other => { eprintln!("[!] 未知参数: {other}"); std::process::exit(2); }
+                }
+            }
+            let manifest = ManifestV2::from_path(&manifest_path).unwrap_or_default();
+            let ws = Workspace::create_temp().unwrap_or_else(|e| { eprintln!("[!] {e}"); std::process::exit(1); });
+            let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
+            let session = Session::new(ws, runner);
+            let res = if probe_only || spec.is_none() {
+                session.solver_probe()
+            } else {
+                let v: serde_json::Value = serde_json::from_str(spec.as_deref().unwrap_or("{}")).unwrap_or_else(|e| {
+                    eprintln!("[!] spec JSON 解析失败: {e}"); std::process::exit(2);
+                });
+                session.solver_solve(&v)
+            };
+            match res {
+                Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap()),
+                Err(e) => { eprintln!("[!] solver 失败: {e}"); std::process::exit(1); }
+            }
+            let _ = std::fs::remove_dir_all(&session.ws.root);
         }
         "web" => {
             cmd_web(&rest, &manifest_path, &sidecar, &scripts_dir);

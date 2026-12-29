@@ -1,13 +1,38 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
-  import { filterCommands, type CommandItem } from '$lib/logic';
+  import { filterCommands, parseGlobalInput, type CommandItem } from '$lib/logic';
+  import {
+    Search,
+    Sparkles,
+    Play,
+    Network,
+    SlidersHorizontal,
+    Code2,
+    Download,
+    Archive,
+    Plus,
+    Trash2,
+    PanelLeft,
+    PanelRight,
+    SunMoon,
+    Rows3,
+    ZapOff,
+    Puzzle,
+    Settings2,
+    CornerDownLeft,
+    Target,
+    Paperclip,
+    MessageSquareText
+  } from 'lucide-svelte';
 
   let query = $state('');
   let selected = $state(0);
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const commands = $derived<CommandItem[]>([
-    { id: 'run-sqli', title: '运行 Web 全链一把梭', hint: 'Enter', keywords: 'sqli 一把梭 运行 oneclick 注入', run: () => app.runOneclick() },
+    { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? app.plan.status : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
+    { id: 'plan-dag', title: '打开 Plan DAG 依赖图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.dagOpen = true; else app.toast('warn', '还没有 Plan'); } },
+    { id: 'plan-budget', title: '预算 / LLM 设置', hint: '3 并行 · 8 候选', keywords: '预算 并发 并行 候选 请求 timeout llm 设置', run: () => { app.settingsTab = 'budget'; app.settingsOpen = true; } },
     { id: 'export-exp', title: '导出 exp.py 并打开编辑器', keywords: '导出 exp 脚本 python', run: () => app.exportExp() },
     { id: 'export-writeup', title: '导出 writeup.md', keywords: '导出 writeup 报告 markdown', run: () => app.exportWriteup() },
     { id: 'save-zip', title: '保存做题包 zip', keywords: '保存 做题包 zip 压缩 导出', run: () => app.saveZip() },
@@ -16,15 +41,67 @@
     { id: 'toggle-left', title: '折叠/展开 事实黑板', keywords: '左栏 事实 黑板 折叠 面板', run: () => (app.leftOpen = !app.leftOpen) },
     { id: 'toggle-right', title: '折叠/展开 产物与脚本', keywords: '右栏 产物 脚本 编辑器 折叠 面板', run: () => (app.rightOpen = !app.rightOpen) },
     { id: 'toggle-theme', title: '切换 暗色/浅色 主题', keywords: '主题 暗色 浅色 dark light theme', run: () => app.toggleTheme() },
+    { id: 'toggle-density', title: `切换密度（当前：${app.density === 'compact' ? '紧凑' : '舒适'}）`, keywords: '密度 紧凑 舒适 compact comfortable 外观', run: () => app.setDensity(app.density === 'compact' ? 'comfortable' : 'compact') },
+    { id: 'toggle-motion', title: app.reduceMotion ? '开启动效' : '减少动效', keywords: '动效 动画 motion reduce 减少', run: () => app.toggleReduceMotion() },
+    { id: 'settings', title: '打开设置', keywords: '设置 外观 主题 密度 预算 llm 求解器 工作区', run: () => (app.settingsOpen = true) },
     { id: 'plugins', title: '打开 插件包', keywords: '插件 方向包 扩展包 github releases', run: () => (app.pluginOpen = true) }
   ]);
 
-  const filtered = $derived(filterCommands(commands, query));
+  const parsed = $derived(parseGlobalInput(query));
+  const inputItems = $derived.by((): CommandItem[] => {
+    const q = query.trim();
+    if (!q) return [];
+    const parts: string[] = [];
+    if (parsed.target) parts.push(`目标 ${parsed.target}`);
+    if (parsed.attachment) parts.push(`附件 ${parsed.attachment}`);
+    if (parsed.description) parts.push(`描述「${parsed.description.slice(0, 28)}」`);
+    return [
+      {
+        id: 'plan-from-input',
+        title: '用此输入生成 Plan（一把梭）',
+        hint: parts.join(' · ') || q,
+        keywords: q,
+        run: () => app.startPlanFromGlobal(q)
+      },
+      ...(app.plan
+        ? [{
+            id: 'plan-replace',
+            title: '用此输入重新规划（换策略）',
+            hint: '会覆盖当前 Plan',
+            keywords: q,
+            run: () => app.startPlanFromGlobal(q)
+          }]
+        : [])
+    ];
+  });
+
+  const filtered = $derived([...inputItems, ...filterCommands(commands, query)]);
+  const current = $derived(filtered[Math.min(selected, Math.max(filtered.length - 1, 0))]);
+
+  const iconMap: Record<string, typeof Sparkles> = {
+    'plan-from-input': Sparkles,
+    'plan-replace': Sparkles,
+    'plan-resume': Play,
+    'plan-dag': Network,
+    'plan-budget': SlidersHorizontal,
+    'export-exp': Code2,
+    'export-writeup': Download,
+    'save-zip': Archive,
+    'new-ws': Plus,
+    'close-ws': Trash2,
+    'toggle-left': PanelLeft,
+    'toggle-right': PanelRight,
+    'toggle-theme': SunMoon,
+    'toggle-density': Rows3,
+    'toggle-motion': ZapOff,
+    settings: Settings2,
+    plugins: Puzzle
+  };
 
   $effect(() => {
-    if (app.paletteOpen && inputEl) {
-      inputEl.focus();
+    if (app.paletteOpen) {
       selected = 0;
+      queueMicrotask(() => inputEl?.focus());
     }
   });
 
@@ -58,118 +135,71 @@
 </script>
 
 {#if app.paletteOpen}
-  <div class="overlay" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
-    <div class="palette animate-in" role="dialog" aria-modal="true" aria-label="命令面板">
-      <div class="search-row">
-        <span class="prompt">›</span>
-        <input
-          bind:this={inputEl}
-          type="text"
-          placeholder="搜索命令：一把梭 / 导出 / 主题 / 工作区…"
-          bind:value={query}
-          onkeydown={onKeydown}
-          aria-label="搜索命令"
-        />
-        <kbd>Esc</kbd>
+  <div class="scrim" role="presentation" onclick={close}></div>
+  <div class="palette-dialog" role="dialog" aria-modal="true" aria-label="全局输入与命令面板">
+    <div class="palette-input-row">
+      <Search size={17} color="var(--accent)" />
+      <input
+        bind:this={inputEl}
+        class="palette-input"
+        type="text"
+        placeholder="输入目标 URL / 附件路径 / 题目描述，或搜索命令…"
+        bind:value={query}
+        oninput={() => (selected = 0)}
+        onkeydown={onKeydown}
+        aria-label="全局输入或搜索命令"
+      />
+      <span class="kbd">Esc</span>
+    </div>
+
+    {#if query.trim()}
+      <div class="palette-parse">
+        <span class="palette-section" style="padding: 0;">识别为</span>
+        {#if parsed.target}<span class="chip chip-sm chip-accent"><Target size={10} /> 目标：{parsed.target}</span>{/if}
+        {#if parsed.attachment}<span class="chip chip-sm chip-accent"><Paperclip size={10} /> 附件：{parsed.attachment}</span>{/if}
+        {#if parsed.description}<span class="chip chip-sm chip-accent"><MessageSquareText size={10} /> 描述：{parsed.description}</span>{/if}
       </div>
-      <div class="items scroll">
-        {#each filtered as item, i (item.id)}
-          <button class="item {i === selected ? 'active' : ''}" onmouseenter={() => (selected = i)} onclick={() => execute(item)}>
-            <span class="item-title">{item.title}</span>
-            {#if item.hint}<span class="chip">{item.hint}</span>{/if}
-          </button>
-        {:else}
-          <div class="none">没有匹配的命令</div>
-        {/each}
-      </div>
-      <div class="foot">↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 随时呼出</div>
+    {/if}
+
+    <div class="palette-list">
+      {#if inputItems.length}
+        <div class="palette-section">一把梭</div>
+      {/if}
+      {#each inputItems as item, i (item.id)}
+        {@const Icon = iconMap[item.id] ?? Sparkles}
+        <button class="palette-item {selected === i ? 'active' : ''}" onmouseenter={() => (selected = i)} onclick={() => execute(item)}>
+          <span class="palette-item-icon"><Icon size={15} /></span>
+          <span class="palette-item-body">
+            <span class="palette-item-title">{item.title}</span>
+            <span class="palette-item-sub">{item.hint}</span>
+          </span>
+          <span class="kbd">↵</span>
+        </button>
+      {/each}
+      {#if inputItems.length}<div class="palette-section">命令</div>{/if}
+      {#each filterCommands(commands, query) as item, i (item.id)}
+        {@const idx = i + inputItems.length}
+        {@const Icon = iconMap[item.id] ?? Sparkles}
+        <button class="palette-item {selected === idx ? 'active' : ''}" onmouseenter={() => (selected = idx)} onclick={() => execute(item)}>
+          <span class="palette-item-icon"><Icon size={15} /></span>
+          <span class="palette-item-body">
+            <span class="palette-item-title">{item.title}</span>
+            {#if item.hint}<span class="palette-item-sub">{item.hint}</span>{/if}
+          </span>
+          {#if current?.id === item.id}<CornerDownLeft size={13} color="var(--muted)" />{/if}
+        </button>
+      {:else}
+        {#if !inputItems.length}<div class="palette-empty">没有匹配的命令或输入。输入 URL / 附件 / 描述可直接生成 Plan。</div>{/if}
+      {/each}
+    </div>
+
+    <div class="palette-foot">
+      <span>↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 随时呼出</span>
+      <span>Raycast 式全局入口</span>
     </div>
   </div>
 {/if}
 
 <style>
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.45);
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 12vh;
-    z-index: 60;
-  }
-  .palette {
-    width: min(560px, 92vw);
-    background: var(--bg-elev);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-  }
-  .search-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .prompt {
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 16px;
-  }
-  .search-row input {
-    border: none;
-    background: transparent;
-    padding: 4px 0;
-    box-shadow: none !important;
-    font-size: 14px;
-  }
-  kbd {
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    background: var(--bg-inset);
-    border: 1px solid var(--hairline);
-    border-radius: 4px;
-    padding: 1px 5px;
-    color: var(--text-faint);
-  }
-  .items {
-    max-height: 320px;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    text-align: left;
-    padding: 8px 10px;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-  }
-  .item.active {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-  }
-  .item-title {
-    font-size: 13px;
-  }
-  .none {
-    padding: 18px;
-    text-align: center;
-    color: var(--text-faint);
-    font-size: 12px;
-  }
-  .foot {
-    padding: 7px 12px;
-    border-top: 1px solid var(--hairline);
-    font-size: 10.5px;
-    color: var(--text-faint);
-    background: var(--bg-inset);
-  }
+  .palette-parse { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--hairline); }
 </style>

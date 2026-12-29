@@ -104,6 +104,8 @@ export interface WorkspaceSnapshot {
   artifacts: Artifact[];
   flags: string[];
   decision: DecisionPoint | null;
+  /** beta2：通用 Plan（算法引擎 + DAG + 预算 + LLM 反思） */
+  plan?: Plan | null;
   version: string;
 }
 
@@ -118,6 +120,8 @@ export interface PluginPackage {
   sha256?: string | null;
   size_hint?: string | null;
   url_template?: string;
+  /** beta2：插件包声明的 Python 求解依赖（z3-solver / sympy） */
+  python_deps?: string[];
 }
 
 export interface ManifestInfo {
@@ -127,12 +131,186 @@ export interface ManifestInfo {
   packages: PluginPackage[];
 }
 
+export interface SolverBackendInfo {
+  found: boolean;
+  module?: string;
+  version?: string | null;
+  install_hint?: string | null;
+}
+
+export interface SolverProbe {
+  ok?: boolean;
+  kind?: string;
+  available?: boolean;
+  backends?: { z3?: SolverBackendInfo; sympy?: SolverBackendInfo };
+  capabilities?: string[];
+  declared_by?: string[];
+  install_hint?: string;
+  error?: string;
+}
+
 export interface RuntimeInfo {
   python: { found: boolean; version?: string; binary: string; install_hint?: string | null };
   node: { found: boolean; version?: string; binary: string; install_hint?: string | null };
+  solver?: SolverProbe;
   ai_assistant?: {
     enabled_by_default: boolean;
     key_storage: string;
     endpoints: string[];
   };
 }
+
+// ---------------- beta2 通用 Plan DAG schema（与 Rust plan.rs 序列化一致） ----------------
+
+export interface PlanInput {
+  target: string;
+  attachment: string;
+  problem_type: string;
+  description: string;
+  options: Record<string, string>;
+  quote?: string | null;
+  comment?: string | null;
+}
+
+export interface PlanBudget {
+  max_parallel: number;
+  max_candidates_per_round: number;
+  max_requests: number;
+  max_duration_s: number;
+  max_cost: number;
+  requests_used: number;
+  elapsed_ms: number;
+  cost_used: number;
+  over_budget: boolean;
+  over_budget_reason?: string | null;
+}
+
+export interface ScoreDetail {
+  response_diff: number;
+  confidence: number;
+  cost: number;
+  utility: number;
+  priority: number;
+  signals: string[];
+  formula: string;
+}
+
+export type HypothesisStatus = 'candidate' | 'running' | 'supported' | 'rejected' | 'pruned' | 'selected' | 'failed';
+
+export interface Hypothesis {
+  id: string;
+  chain: WebChain | string;
+  title: string;
+  description: string;
+  status: HypothesisStatus;
+  score: number;
+  confidence: number;
+  cost: number;
+  response_diff: number;
+  priority: number;
+  score_detail: ScoreDetail;
+  probe_tool?: string | null;
+  probe_done: boolean;
+  overrides: Record<string, unknown>;
+  evidence: string[];
+  prune_reason?: string | null;
+  source: string;
+  parallel_group?: string | null;
+}
+
+export type NodeStatus = 'pending' | 'running' | 'ok' | 'failed' | 'blocked' | 'skipped' | 'pruned';
+
+export interface PlanNode {
+  id: string;
+  title: string;
+  tool?: string | null;
+  hypothesis_id?: string | null;
+  kind: 'root' | 'probe' | 'step' | 'decision' | string;
+  status: NodeStatus;
+  depends_on: string[];
+  overrides: Record<string, unknown>;
+  action_id?: string | null;
+  score?: ScoreDetail | null;
+  confidence: number;
+  cost: number;
+  evidence: string[];
+  prune_reason?: string | null;
+  note?: string | null;
+  attempts: number;
+}
+
+export interface PlanEdge {
+  id: string;
+  from: string;
+  to: string;
+  kind: 'dependency' | 'fallback' | 'branch' | string;
+  label?: string | null;
+}
+
+export type PlanStatus = 'draft' | 'running' | 'needs_decision' | 'needs_auth' | 'flag_found' | 'budget_exhausted' | 'failed' | 'done';
+
+export interface LlmConfig {
+  enabled: boolean;
+  endpoint?: string | null;
+  model?: string | null;
+  api_key_env?: string | null;
+  temperature?: number;
+}
+
+export interface LlmSuggestion {
+  title: string;
+  chain: string;
+  tool?: string | null;
+  rationale: string;
+  confidence: number;
+  overrides: Record<string, unknown>;
+}
+
+export interface LlmReflection {
+  stage: string;
+  status: string;
+  summary: string;
+  suggestions: LlmSuggestion[];
+  error?: string | null;
+  created_at: string;
+}
+
+export interface DetectedInfo {
+  chain?: string | null;
+  family: string;
+  reason: string;
+}
+
+export interface AlgorithmMeta {
+  name: string;
+  search: string;
+  heuristic: string;
+  scoring_formula: string;
+  scoring_version: string;
+  budget_policy: string;
+}
+
+export interface Plan {
+  schema: number;
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  input: PlanInput;
+  detected: DetectedInfo;
+  status: PlanStatus;
+  message: string;
+  budget: PlanBudget;
+  hypotheses: Hypothesis[];
+  nodes: PlanNode[];
+  edges: PlanEdge[];
+  decision?: DecisionPoint | null;
+  active_hypothesis?: string | null;
+  flag?: string | null;
+  algorithm: AlgorithmMeta;
+  llm: LlmConfig;
+  reflections: LlmReflection[];
+  round: number;
+}
+
+export type PlanOutcomeResponse = { outcome: SqliOutcome; workspace: WorkspaceSnapshot };

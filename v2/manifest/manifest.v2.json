@@ -121,6 +121,7 @@
    "default_enabled": true,
    "asset": "ctfkit-2.0.0-beta2-core.zip",
    "size_hint": "随安装包内置",
+   "python_deps": [],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
   },
@@ -149,6 +150,10 @@
    "default_enabled": true,
    "asset": "ctfkit-2.0.0-beta2-pack-pwn.zip",
    "size_hint": "~6MB",
+   "python_deps": [
+    "z3-solver",
+    "sympy"
+   ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
   },
@@ -163,6 +168,10 @@
    "default_enabled": true,
    "asset": "ctfkit-2.0.0-beta2-pack-crypto.zip",
    "size_hint": "~5MB",
+   "python_deps": [
+    "z3-solver",
+    "sympy"
+   ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
   },
@@ -177,6 +186,10 @@
    "default_enabled": true,
    "asset": "ctfkit-2.0.0-beta2-pack-reverse.zip",
    "size_hint": "~7MB",
+   "python_deps": [
+    "z3-solver",
+    "sympy"
+   ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
   },
@@ -191,6 +204,9 @@
    "default_enabled": true,
    "asset": "ctfkit-2.0.0-beta2-pack-misc.zip",
    "size_hint": "~6MB",
+   "python_deps": [
+    "sympy"
+   ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
   },

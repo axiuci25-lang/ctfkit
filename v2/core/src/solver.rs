@@ -79,6 +79,10 @@ pub struct Session {
     pub tried_options: Vec<String>,
     /// beta2：用户给 Web 链的额外参数（cmd/file/target/payload/sql/seconds...）
     pub web_options: Map<String, Value>,
+    /// beta2 Plan：用户自备 LLM API Key（仅进程内存，不写配置文件）
+    pub llm_api_key: Option<String>,
+    /// beta2 Plan：尚无 Plan 时暂存的 LLM 配置
+    pub llm_pending: Option<crate::plan::LlmConfig>,
 }
 
 impl Session {
@@ -91,6 +95,8 @@ impl Session {
             active_chain: None,
             tried_options: Vec::new(),
             web_options: Map::new(),
+            llm_api_key: None,
+            llm_pending: None,
         }
     }
 
@@ -191,7 +197,7 @@ impl Session {
         self.stage_union_probe()
     }
 
-    fn stage_union_probe(&mut self) -> SqliOutcome {
+    pub(crate) fn stage_union_probe(&mut self) -> SqliOutcome {
         let cols = self.ws.facts.get("sqli.columns").unwrap_or("").to_string();
         if cols.is_empty() {
             return self.decision_orderby_failed_msg("缺少 sqli.columns 事实，无法继续 UNION 探测");
@@ -209,7 +215,7 @@ impl Session {
         self.stage_extract()
     }
 
-    fn stage_extract(&mut self) -> SqliOutcome {
+    pub(crate) fn stage_extract(&mut self) -> SqliOutcome {
         let cols = self.ws.facts.get("sqli.columns").unwrap_or("3").to_string();
         let pos = self.ws.facts.get("sqli.echo_col").unwrap_or("1").to_string();
 
@@ -895,7 +901,7 @@ impl Session {
         }
     }
 
-    fn finish_flag(&mut self, flag: &str, message: String) -> SqliOutcome {
+    pub(crate) fn finish_flag(&mut self, flag: &str, message: String) -> SqliOutcome {
         self.ws.decision = None;
         self.pending.clear();
         self.ws.facts.set("web.flag", flag, "solver");
@@ -906,7 +912,7 @@ impl Session {
         }
     }
 
-    fn filter_options(&self, tool_id: &str) -> Map<String, Value> {
+    pub(crate) fn filter_options(&self, tool_id: &str) -> Map<String, Value> {
         let known: Vec<String> = self
             .runner
             .manifest
@@ -935,7 +941,7 @@ impl Session {
 
     // ---- 布尔盲注全自动 ----
 
-    fn stage_bool_compare(&mut self, allow_retry: bool) -> SqliOutcome {
+    pub(crate) fn stage_bool_compare(&mut self, allow_retry: bool) -> SqliOutcome {
         let rec = match self.run_step("bool_compare", Map::new()) {
             Ok(r) => r,
             Err(out) => return out,
@@ -952,7 +958,7 @@ impl Session {
         self.decision_bool_empty(&rec)
     }
 
-    fn stage_bool_engine(&mut self) -> SqliOutcome {
+    pub(crate) fn stage_bool_engine(&mut self) -> SqliOutcome {
         let mut ov = self.filter_options("bool_engine");
         if !ov.contains_key("sql") {
             ov.insert(
@@ -1049,7 +1055,7 @@ impl Session {
 
     // ---- 时间盲注全自动 ----
 
-    fn stage_time_calibrate(&mut self, allow_retry: bool) -> SqliOutcome {
+    pub(crate) fn stage_time_calibrate(&mut self, allow_retry: bool) -> SqliOutcome {
         let ov = self.filter_options("time_calibrate");
         let rec = match self.run_step("time_calibrate", ov) {
             Ok(r) => r,
@@ -1068,7 +1074,7 @@ impl Session {
         self.decision_time_calibrate_failed(&rec)
     }
 
-    fn stage_time_engine(&mut self, allow_retry: bool) -> SqliOutcome {
+    pub(crate) fn stage_time_engine(&mut self, allow_retry: bool) -> SqliOutcome {
         let mut ov = self.filter_options("time_engine");
         if !ov.contains_key("what") && !ov.contains_key("sql") {
             ov.insert("what".into(), Value::String("flag".into()));
@@ -1178,7 +1184,7 @@ impl Session {
 
     // ---- 扫描 → 利用 固定链（SSTI / cmd / LFI / SSRF / XXE / upload / noalnum） ----
 
-    fn stage_web_scan(&mut self, chain: &str, extra: Map<String, Value>) -> SqliOutcome {
+    pub(crate) fn stage_web_scan(&mut self, chain: &str, extra: Map<String, Value>) -> SqliOutcome {
         let spec = chain_spec(chain);
         let mut ov = self.filter_options(spec.scan);
         for (k, v) in extra {
@@ -1200,7 +1206,7 @@ impl Session {
         self.decision_web_scan_no_hit(chain, &rec)
     }
 
-    fn stage_web_exploit(&mut self, chain: &str) -> SqliOutcome {
+    pub(crate) fn stage_web_exploit(&mut self, chain: &str) -> SqliOutcome {
         let spec = chain_spec(chain);
         let ov = self.exploit_overrides(chain);
         let rec = match self.run_step(spec.exploit, ov) {
@@ -1422,13 +1428,17 @@ impl Session {
     // 单步执行封装（统一把策略拦截/错误转成 SqliOutcome）
     // ------------------------------------------------------------------
 
-    fn run_step(&mut self, tool_id: &str, overrides: Map<String, Value>) -> Result<RunRecord, SqliOutcome> {
+    pub(crate) fn run_step(&mut self, tool_id: &str, overrides: Map<String, Value>) -> Result<RunRecord, SqliOutcome> {
+        // beta2 Plan 引擎：每次工具请求前检查预算，超过则停下让用户选继续/收窄
+        if let Some(out) = self.plan_before_request(tool_id) {
+            return Err(out);
+        }
         match self.runner.run_tool(&mut self.ws, tool_id, &overrides) {
             Ok(r) => {
                 if let Some(flag) = &r.flag {
-                    // flag 已在 Runner 内写入黑板；solver 直接收束
                     let _ = flag;
                 }
+                self.plan_after_request(&r);
                 Ok(r)
             }
             Err(RunnerError::PolicyBlocked(d)) => Err(SqliOutcome::NeedsAuth {
@@ -2052,7 +2062,7 @@ fn pairs_to_overrides(pairs: &[(&str, &str)]) -> Map<String, Value> {
 }
 
 /// 扫描工具是否命中：老扫描 JSON 被包装为 {"rows":[...]}；新扫描对象带 ok/payload。
-fn scan_hit(rec: &RunRecord) -> bool {
+pub(crate) fn scan_hit(rec: &RunRecord) -> bool {
     let Some(j) = &rec.json else { return false };
     if let Some(rows) = j.get("rows").and_then(|v| v.as_array()) {
         return !rows.is_empty();
@@ -2060,6 +2070,14 @@ fn scan_hit(rec: &RunRecord) -> bool {
     if let Some(arr) = j.as_array() {
         return !arr.is_empty();
     }
-    j.get("ok").and_then(|v| v.as_bool()).unwrap_or(false)
-        || j.get("payload").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)
+    // 注意：不能仅凭 payload 字段非空判命中——upload_scan / noalnum_scan 等即使未命中也会回显探测载荷。
+    if j.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+        return true;
+    }
+    if j.get("found").and_then(|v| v.as_bool()) == Some(true)
+        || j.get("hit").and_then(|v| v.as_bool()) == Some(true)
+    {
+        return true;
+    }
+    j.get("flag").and_then(|v| v.as_str()).map(|s| !s.is_empty()).unwrap_or(false)
 }

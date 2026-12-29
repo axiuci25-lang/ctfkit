@@ -8,6 +8,7 @@
 //!   writeup.md        导出时生成
 
 use crate::facts::FactStore;
+use crate::plan::Plan;
 use crate::policy::Policy;
 use crate::runner::RunRecord;
 use crate::solver::DecisionPoint;
@@ -56,6 +57,8 @@ pub struct Workspace {
     pub artifacts: Vec<Artifact>,
     pub flags: Vec<String>,
     pub decision: Option<DecisionPoint>,
+    /// beta2 通用 Plan（假设/评分/剪枝/DAG/预算/LLM 反思）
+    pub plan: Option<Plan>,
     /// true 时 Drop 会清理临时目录
     cleanup_on_drop: bool,
 }
@@ -95,6 +98,7 @@ impl Workspace {
             artifacts: Vec::new(),
             flags: Vec::new(),
             decision: None,
+            plan: None,
             cleanup_on_drop: false,
         };
         ws.save_state()?;
@@ -129,6 +133,10 @@ impl Workspace {
             (
                 "decision.json",
                 serde_json::to_string_pretty(&self.decision).unwrap_or_else(|_| "null".into()),
+            ),
+            (
+                "plan.json",
+                serde_json::to_string_pretty(&self.plan).unwrap_or_else(|_| "null".into()),
             ),
             (
                 "meta.json",
@@ -237,6 +245,43 @@ impl Workspace {
                 ));
             }
             s.push('\n');
+        }
+        if let Some(plan) = &self.plan {
+            s.push_str("## 通用 Plan（算法引擎）\n\n");
+            s.push_str(&format!(
+                "- 状态：`{:?}` ｜ 识别题型：{} ｜ 并发上限 {} ｜ 预算 {} 请求 / {}s（已用 {} 请求 / {:.1}s）\n- 算法：{}；{}；公式：`{}`\n\n",
+                plan.status,
+                plan.detected.chain.clone().unwrap_or_else(|| "未识别".into()),
+                plan.budget.max_parallel,
+                plan.budget.max_requests,
+                plan.budget.max_duration_s,
+                plan.budget.requests_used,
+                plan.budget.elapsed_ms as f64 / 1000.0,
+                plan.algorithm.search,
+                plan.algorithm.heuristic,
+                plan.algorithm.scoring_formula
+            ));
+            if !plan.hypotheses.is_empty() {
+                s.push_str("| 候选假设 | 链 | 状态 | 评分 | 置信度 | 代价 | 剪枝/备注 |\n|---|---|---|---|---|---|---|\n");
+                for h in &plan.hypotheses {
+                    s.push_str(&format!(
+                        "| {} | {} | {:?} | {:.2} | {:.2} | {:.1} | {} |\n",
+                        h.title, h.chain, h.status, h.score, h.confidence, h.cost,
+                        h.prune_reason.clone().unwrap_or_else(|| "-".into())
+                    ));
+                }
+                s.push('\n');
+            }
+            if let Some(flag) = &plan.flag {
+                s.push_str(&format!("> Plan 命中 flag：`{flag}`\n\n"));
+            }
+            if !plan.reflections.is_empty() {
+                s.push_str("### LLM 反思记录\n\n");
+                for r in &plan.reflections {
+                    s.push_str(&format!("- [{}] {}：{}（建议 {} 条）\n", r.status, r.stage, r.summary, r.suggestions.len()));
+                }
+                s.push('\n');
+            }
         }
         s.push_str("## 动作流（命令 + 输出）\n\n");
         if self.actions.is_empty() {
@@ -395,6 +440,7 @@ pub struct WorkspaceSnapshot {
     pub artifacts: Vec<Artifact>,
     pub flags: Vec<String>,
     pub decision: Option<DecisionPoint>,
+    pub plan: Option<Plan>,
     pub version: String,
 }
 
@@ -415,6 +461,7 @@ impl Workspace {
             artifacts: self.artifacts.clone(),
             flags: self.flags.clone(),
             decision: self.decision.clone(),
+            plan: self.plan.clone(),
             version: crate::VERSION.to_string(),
         }
     }

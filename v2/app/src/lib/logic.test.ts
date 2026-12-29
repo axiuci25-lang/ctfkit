@@ -13,7 +13,19 @@ import {
   chainInfo,
   parseChainOptions,
   shouldSwapChainUrl,
-  expectedFactsForChain
+  expectedFactsForChain,
+  parseGlobalInput,
+  PLAN_TYPE_OPTIONS,
+  planChainLabel,
+  planStatusLabel,
+  hypothesisStatusLabel,
+  nodeStatusLabel,
+  scorePercent,
+  staggerDelay,
+  expectedFactsForPlan,
+  groupFactsByCategory,
+  buildDagLayout,
+  computeNodeDepths
 } from './logic';
 import { MockBackend } from './mock';
 
@@ -43,7 +55,10 @@ describe('flag 提取与事实工具', () => {
     expect(resolveLayout(1500)).toBe('three');
     expect(resolveLayout(1366)).toBe('two');
     expect(resolveLayout(1200)).toBe('two');
-    expect(resolveLayout(900)).toBe('compact');
+    expect(resolveLayout(900)).toBe('two');
+    expect(resolveLayout(760)).toBe('two');
+    expect(resolveLayout(759)).toBe('compact');
+    expect(resolveLayout(700)).toBe('compact');
   });
 
   it('格式化与命令面板过滤', () => {
@@ -215,5 +230,201 @@ describe('beta2 Web 全链元数据与参数解析', () => {
     const after = await b.call<any>('choose_branch', { option_id: 'force-exploit' });
     expect(['done', 'needs_decision', 'failed'].includes(after.outcome.status)).toBe(true);
     expect(after.workspace.actions.length).toBeGreaterThan(out.workspace.actions.length);
+  });
+});
+
+
+describe('beta2 通用 Plan 视图辅助', () => {
+  it('全局输入解析：URL / Windows 与 Unix 附件路径 / 题目描述', () => {
+    expect(parseGlobalInput('http://127.0.0.1:8899/vuln/get?id=1')).toEqual({ target: 'http://127.0.0.1:8899/vuln/get?id=1' });
+    expect(parseGlobalInput('C:\\Users\\demo\\challenge.zip')).toEqual({ attachment: 'C:\\Users\\demo\\challenge.zip' });
+    expect(parseGlobalInput('/tmp/pcap/capture.pcapng')).toEqual({ attachment: '/tmp/pcap/capture.pcapng' });
+    expect(parseGlobalInput('./src/app.py')).toEqual({ attachment: './src/app.py' });
+    expect(parseGlobalInput('这道题是 SSTI，给了模板源码')).toEqual({ description: '这道题是 SSTI，给了模板源码' });
+    expect(parseGlobalInput('   ')).toEqual({});
+  });
+
+  it('题型选项、链标签与状态标签', () => {
+    expect(PLAN_TYPE_OPTIONS[0].id).toBe('auto');
+    expect(PLAN_TYPE_OPTIONS.length).toBe(12);
+    expect(planChainLabel('sqli')).toContain('UNION');
+    expect(planStatusLabel('budget_exhausted')).toBe('预算耗尽');
+    expect(hypothesisStatusLabel('pruned')).toBe('已剪枝');
+    expect(nodeStatusLabel('failed')).toBe('失败');
+    expect(scorePercent(0.899)).toBe('90%');
+    expect(scorePercent(2)).toBe('100%');
+    expect(staggerDelay(0)).toBe('0ms');
+    expect(staggerDelay(20)).toBe('224ms');
+  });
+
+  it('Plan 期望事实与事实分组稳定排序', () => {
+    expect(expectedFactsForPlan(null)).toContain('target.url');
+    const fakePlan = { detected: { chain: 'ssti' }, hypotheses: [] } as any;
+    expect(expectedFactsForPlan(fakePlan)).toContain('web.evidence');
+    const groups = groupFactsByCategory({
+      'sqli.columns': '3',
+      'target.url': 'http://x',
+      flag: 'flag{a}',
+      'web.chain': 'ssti',
+      'custom.k': 'v'
+    });
+    expect(groups.map((g) => g.id)).toEqual(['target', 'flag', 'sqli', 'web', 'other']);
+    expect(groups.find((g) => g.id === 'sqli')?.keys).toEqual(['sqli.columns']);
+  });
+
+  it('DAG 布局：按依赖分层、无 NaN、过滤悬空边、环不崩溃', () => {
+    const nodes: any[] = [
+      { id: 'n-root', title: 'root', kind: 'root', status: 'ok', depends_on: [], overrides: {}, confidence: 1, cost: 0, evidence: [], attempts: 0 },
+      { id: 'n-a', title: 'a', kind: 'probe', status: 'ok', depends_on: ['n-root'], overrides: {}, confidence: 0.8, cost: 1, evidence: [], attempts: 1 },
+      { id: 'n-b', title: 'b', kind: 'probe', status: 'pruned', depends_on: ['n-root'], overrides: {}, confidence: 0.5, cost: 1, evidence: [], attempts: 0 },
+      { id: 'n-c', title: 'c', kind: 'step', status: 'ok', depends_on: ['n-a'], overrides: {}, confidence: 0.9, cost: 1, evidence: [], attempts: 1 }
+    ];
+    const edges: any[] = [
+      { id: 'e1', from: 'n-root', to: 'n-a', kind: 'dependency' },
+      { id: 'e2', from: 'n-root', to: 'n-b', kind: 'dependency' },
+      { id: 'e3', from: 'n-a', to: 'n-c', kind: 'dependency' },
+      { id: 'e4', from: 'n-a', to: 'n-c', kind: 'fallback', label: '回溯' },
+      { id: 'e5', from: 'ghost', to: 'n-a', kind: 'dependency' }
+    ];
+    const depths = computeNodeDepths(nodes, edges);
+    expect(depths['n-root']).toBe(0);
+    expect(depths['n-a']).toBe(1);
+    expect(depths['n-b']).toBe(1);
+    expect(depths['n-c']).toBe(2);
+    const layout = buildDagLayout({ nodes, edges });
+    expect(layout.nodes.length).toBe(4);
+    expect(layout.edges.length).toBe(4);
+    expect(layout.maxDepth).toBe(2);
+    expect(layout.width).toBeGreaterThan(0);
+    expect(layout.height).toBeGreaterThan(0);
+    for (const p of layout.nodes) {
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+      expect(p.x % 1).toBe(0);
+      expect(p.y % 1).toBe(0);
+    }
+    const root = layout.nodes.find((n) => n.id === 'n-root')!;
+    const c = layout.nodes.find((n) => n.id === 'n-c')!;
+    expect(c.x).toBeGreaterThan(root.x);
+    // 环不崩溃
+    const cyclic = buildDagLayout({
+      nodes: [nodes[0], nodes[1]],
+      edges: [
+        { id: 'x1', from: 'n-root', to: 'n-a', kind: 'dependency' },
+        { id: 'x2', from: 'n-a', to: 'n-root', kind: 'fallback' }
+      ]
+    });
+    expect(cyclic.nodes.length).toBe(2);
+    expect(cyclic.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
+  });
+});
+
+describe('beta2 Mock Plan 状态机（浏览器演示路径）', () => {
+  async function authedBackend(url = 'http://127.0.0.1:8899/vuln/get?id=1') {
+    const b = new MockBackend();
+    await b.call('authorize_target', { url, scan: true });
+    return b;
+  }
+
+  it('未授权 plan_start 只建 Plan 并停在 needs_auth；授权后 resume 输出 flag 与完整 DAG', async () => {
+    const b = new MockBackend();
+    const blocked = await b.call<any>('plan_start', { input: { target: 'http://127.0.0.1:8899/vuln/get?id=1', attachment: '', problem_type: 'auto', description: '', options: {} } });
+    expect(blocked.outcome.status).toBe('needs_auth');
+    expect(blocked.workspace.plan.status).toBe('needs_auth');
+    expect(blocked.workspace.actions.length).toBe(0);
+
+    await b.call('authorize_target', { url: 'http://127.0.0.1:8899/vuln/get?id=1', scan: true });
+    const out = await b.call<any>('plan_resume', {});
+    expect(out.outcome.status).toBe('flag_found');
+    const plan = out.workspace.plan;
+    expect(plan.status).toBe('flag_found');
+    expect(plan.detected.chain).toBe('sqli');
+    expect(plan.flag).toBe('flag{l4b_union_1s_e4sy}');
+    expect(plan.hypotheses.length).toBeGreaterThanOrEqual(3);
+    expect(plan.hypotheses.length).toBeLessThanOrEqual(8);
+    const selected = plan.hypotheses.filter((h: any) => h.status === 'selected');
+    expect(selected.length).toBe(1);
+    expect(selected[0].score).toBeGreaterThan(0.5);
+    expect(plan.hypotheses.some((h: any) => h.prune_reason)).toBe(true);
+    expect(plan.nodes.length).toBeGreaterThanOrEqual(3);
+    expect(plan.edges.length).toBeGreaterThanOrEqual(2);
+    expect(plan.budget.requests_used).toBeGreaterThan(0);
+    expect(plan.algorithm.scoring_formula).toContain('0.45');
+    expect(plan.nodes.some((n: any) => n.id === 'n-root')).toBe(true);
+    expect(plan.nodes.some((n: any) => n.tool === 'union_probe')).toBe(true);
+    expect(out.workspace.facts_map.flag).toBe('flag{l4b_union_1s_e4sy}');
+    expect(out.workspace.artifacts.some((a: any) => a.path === 'scripts/exp.py')).toBe(true);
+  });
+
+  it('优先级调整重算 utility 并重排；预算与 LLM 配置写回 Plan；新工作区清空 Plan', async () => {
+    const b = await authedBackend();
+    await b.call<any>('plan_start', { input: { target: 'http://127.0.0.1:8899/vuln/get?id=1', attachment: '', problem_type: 'auto', description: '', options: {} } });
+    let snap = await b.call<any>('workspace_snapshot', {});
+    const targetHyp = snap.plan.hypotheses.find((h: any) => h.id === 'hyp-ssti');
+    const before = targetHyp.score;
+    snap = await b.call<any>('plan_adjust_priority', { hypothesis_id: 'hyp-ssti', delta: 5 });
+    const after = snap.plan.hypotheses.find((h: any) => h.id === 'hyp-ssti');
+    expect(after.priority).toBe(5);
+    expect(after.score).toBeGreaterThan(before);
+    expect(after.score_detail.priority).toBe(5);
+    const sorted = [...snap.plan.hypotheses].sort((a: any, c: any) => c.score - a.score);
+    expect(snap.plan.hypotheses.map((h: any) => h.id)).toEqual(sorted.map((h: any) => h.id));
+
+    snap = await b.call<any>('plan_set_budget', { max_parallel: 4, max_candidates_per_round: 10, max_requests: 33, max_duration_s: 240, max_cost: 55 });
+    expect(snap.plan.budget.max_parallel).toBe(4);
+    expect(snap.plan.budget.max_candidates_per_round).toBe(10);
+    expect(snap.plan.budget.max_requests).toBe(33);
+    expect(snap.plan.budget.max_duration_s).toBe(240);
+    expect(snap.plan.budget.max_cost).toBe(55);
+
+    snap = await b.call<any>('plan_llm_config', { config: { enabled: true, endpoint: 'http://127.0.0.1:11434/v1', model: 'mock', api_key_env: '', temperature: 0.3 } });
+    expect(snap.plan.llm.enabled).toBe(true);
+    expect(snap.plan.reflections.length).toBe(1);
+    snap = await b.call<any>('plan_llm_config', { config: { enabled: false } });
+    expect(snap.plan.llm.enabled).toBe(false);
+
+    const fresh = await b.call<any>('workspace_new', {});
+    expect(fresh.plan).toBe(null);
+  });
+
+  it('不可注入目标：生成候选并停在 2–3 个决策方案；手动/重试都可执行；步骤可继续/重跑', async () => {
+    const url = 'http://127.0.0.1:8899/easy/comment?x=1';
+    const b = await authedBackend(url);
+    const out = await b.call<any>('plan_start', { input: { target: url, attachment: '', problem_type: 'auto', description: '', options: {} } });
+    expect(out.outcome.status).toBe('needs_decision');
+    const opts = out.workspace.plan.decision.options;
+    expect(opts.length).toBeGreaterThanOrEqual(2);
+    expect(opts.length).toBeLessThanOrEqual(3);
+    expect(opts.map((o: any) => o.id)).toContain('plan-switch-blind');
+    const done = await b.call<any>('plan_choose', { option_id: 'plan-manual' });
+    expect(done.outcome.status).toBe('done');
+    expect(done.workspace.plan.status).toBe('done');
+
+    const again = await b.call<any>('plan_start', { input: { target: url, attachment: '', problem_type: 'auto', description: '', options: {} } });
+    const switched = await b.call<any>('plan_choose', { option_id: 'plan-switch-blind' });
+    expect(switched.outcome.status).toBe('flag_found');
+    expect(switched.workspace.plan.flag).toBeTruthy();
+
+    const nodeId = again.workspace.plan.nodes.find((n: any) => n.tool)?.id;
+    expect(nodeId).toBeTruthy();
+    const rerun = await b.call<any>('plan_rerun_node', { node_id: nodeId, overrides: { quote: '' } });
+    expect(rerun.workspace.actions.length).toBeGreaterThan(again.workspace.actions.length);
+  });
+
+  it('求解器探测与 runtime 含 z3/sympy 后端；All Web 链通过 Plan 自动识别命中', async () => {
+    const b = new MockBackend();
+    const pre = await b.call<any>('probe_runtimes', {});
+    expect(pre.solver.available).toBe(true);
+    expect(pre.solver.backends.z3.found).toBe(true);
+    const probe = await b.call<any>('solver_probe', {});
+    expect(probe.capabilities).toContain('z3.smt2');
+    for (const c of WEB_CHAINS) {
+      await b.call('workspace_new', {});
+      await b.call('authorize_target', { url: c.labUrl, scan: true });
+      const out = await b.call<any>('plan_start', { input: { target: c.labUrl, attachment: '', problem_type: 'auto', description: '', options: {} } });
+      expect(out.outcome.status).toBe('flag_found');
+      expect(out.workspace.plan.detected.chain).toBe(c.id);
+      expect(out.workspace.plan.flag).toBeTruthy();
+    }
   });
 });

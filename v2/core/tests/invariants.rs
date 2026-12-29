@@ -507,3 +507,283 @@ fn web_branch_decisions_give_2_to_3_options_and_continue() {
     s.ws.close().unwrap();
     assert!(!ws_root.exists());
 }
+
+// ===================== beta2 通用 Plan 算法引擎（多假设/评分/预算/回溯/LLM 可选/求解器） =====================
+
+fn plan_input(target: &str, ptype: &str, desc: &str) -> ctfkit_core::PlanInput {
+    ctfkit_core::PlanInput {
+        target: target.into(),
+        problem_type: ptype.into(),
+        description: desc.into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn plan_engine_sqli_budget_priority_rerun_and_exports() {
+    let lab = LabGuard::start();
+    let url = lab.url();
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+
+    // 1) 预算耗尽 → 暂停并给出 继续 / 收窄 / 停止
+    let tight = ctfkit_core::PlanBudget { max_requests: 1, ..Default::default() };
+    let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), Some(tight));
+    let (decision, plan) = match &out {
+        SqliOutcome::NeedsDecision { decision, .. } => (decision.clone(), s.ws.plan.clone().unwrap()),
+        other => panic!("预算 1 应先暂停，实际: {other:?}"),
+    };
+    assert_eq!(decision.id, "budget_exhausted");
+    let ids: Vec<&str> = decision.options.iter().map(|o| o.id.as_str()).collect();
+    assert!(ids.contains(&"budget-continue") && ids.contains(&"budget-narrow") && ids.contains(&"budget-stop"), "预算选项: {ids:?}");
+    assert!(plan.budget.over_budget);
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::BudgetExhausted);
+
+    // 2) 选择「继续」→ 追加预算后跑完 SQLi 并命中 flag
+    let out2 = s.plan_choose("budget-continue");
+    let flag = match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("预算继续后应命中 flag，实际: {other:?}"),
+    };
+    assert_eq!(flag, "flag{l4b_union_1s_e4sy}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan.detected.chain.as_deref(), Some("sqli"));
+    assert!(plan.hypotheses.len() >= 3 && plan.hypotheses.len() <= 8);
+    assert!(plan.nodes.len() >= 3 && plan.edges.len() >= 2);
+    assert!(plan.budget.requests_used > 1);
+    assert!(validate_plan_dag(&plan));
+    assert!(plan.hypotheses.iter().any(|h| h.status == ctfkit_core::plan::HypothesisStatus::Selected));
+    assert!(plan.hypotheses.iter().filter(|h| h.status != ctfkit_core::plan::HypothesisStatus::Selected).all(|h| h.prune_reason.is_some()));
+    assert!(!plan.llm.enabled, "LLM 默认关闭，算法引擎独立运行");
+
+    // 3) 人工优先级调整：重算 utility 并重排
+    let target_hyp = plan.hypotheses.iter().find(|h| h.id == "hyp-xxe").unwrap();
+    let before_score = target_hyp.score;
+    s.plan_adjust_priority("hyp-xxe", 5).unwrap();
+    let plan2 = s.ws.plan.clone().unwrap();
+    let after = plan2.hypotheses.iter().find(|h| h.id == "hyp-xxe").unwrap();
+    assert_eq!(after.priority, 5);
+    assert!(after.score > before_score, "priority +5 应提升 utility: {} -> {}", before_score, after.score);
+    assert_eq!(after.score_detail.priority, 5);
+    let mut sorted = plan2.hypotheses.clone();
+    sorted.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap());
+    assert_eq!(plan2.hypotheses.iter().map(|h| &h.id).collect::<Vec<_>>(), sorted.iter().map(|h| &h.id).collect::<Vec<_>>());
+
+    // 4) 预算参数热更新
+    s.plan_set_budget(Some(4), Some(10), Some(33), Some(240), Some(55.0)).unwrap();
+    let b = &s.ws.plan.as_ref().unwrap().budget;
+    assert_eq!((b.max_parallel, b.max_candidates_per_round, b.max_requests, b.max_duration_s, b.max_cost), (4, 10, 33, 240, 55.0));
+
+    // 5) 步骤切换策略重跑 / 从此步继续：都应新增动作且保持 Plan 结构
+    let step = plan2.nodes.iter().find(|n| n.kind == "step" && n.tool.is_some()).cloned().expect("应有 step 节点");
+    let before_actions = s.ws.actions.len();
+    let rerun = s.plan_rerun_node(&step.id, serde_json::json!({"quote": ""}).as_object().unwrap().clone().into_iter().collect());
+    assert!(matches!(rerun, SqliOutcome::FlagFound { .. } | SqliOutcome::Done { .. } | SqliOutcome::NeedsDecision { .. }), "重跑结果: {rerun:?}");
+    assert!(s.ws.actions.len() > before_actions, "换策略重跑应新增动作");
+    let probe_node = s.ws.plan.as_ref().unwrap().nodes.iter().find(|n| n.id == "n-hyp-sqli-probe").cloned().expect("probe 节点");
+    let n_before = s.ws.actions.len();
+    let resumed = s.plan_resume_node(&probe_node.id);
+    assert!(matches!(resumed, SqliOutcome::FlagFound { .. } | SqliOutcome::Done { .. } | SqliOutcome::NeedsDecision { .. }), "从此步继续结果: {resumed:?}");
+    assert!(s.ws.actions.len() > n_before, "从此步继续应新增动作");
+
+    // 6) 导出 exp.py / writeup.md（含通用 Plan 段）/ 做题包 zip
+    let exp = s.export_exp().expect("export exp.py");
+    assert!(exp.exists());
+    let wp = s.ws.export_writeup(None).expect("writeup");
+    let md = std::fs::read_to_string(&wp).unwrap();
+    for needle in ["## Flag", flag.as_str(), "通用 Plan（算法引擎）", "候选假设", "预算", "utility"] {
+        assert!(md.contains(needle), "beta2 writeup 缺少 {needle}");
+    }
+    let zip_path = std::env::temp_dir().join(format!("ctfkit-beta2-plan-{}.zip", std::process::id()));
+    let _ = std::fs::remove_file(&zip_path);
+    s.ws.save_zip(&zip_path).unwrap();
+    let f = std::fs::File::open(&zip_path).unwrap();
+    let mut z = zip::ZipArchive::new(f).unwrap();
+    let mut names = Vec::new();
+    for i in 0..z.len() { names.push(z.by_index(i).unwrap().name().to_string()); }
+    assert!(names.iter().any(|n| n == "writeup.md") && names.iter().any(|n| n == "scripts/exp.py"), "zip: {names:?}");
+    let _ = std::fs::remove_file(&zip_path);
+    assert!(s.ws.root.join(".ctfkit/plan.json").exists(), "Plan 应持久化到 .ctfkit/plan.json");
+
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
+}
+
+fn validate_plan_dag(plan: &ctfkit_core::Plan) -> bool {
+    let ids: Vec<&str> = plan.nodes.iter().map(|n| n.id.as_str()).collect();
+    for e in &plan.edges {
+        if !ids.contains(&e.from.as_str()) || !ids.contains(&e.to.as_str()) { return false; }
+    }
+    // 简单检查无环：边从依赖到后继，按拓扑计数
+    let mut indeg: std::collections::HashMap<String, usize> = plan.nodes.iter().map(|n| (n.id.clone(), 0)).collect();
+    let mut adj: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    let mut add = |from: String, to: String| {
+        let entry = adj.entry(from).or_default();
+        if !entry.contains(&to) { entry.push(to.clone()); *indeg.get_mut(&to).unwrap() += 1; }
+    };
+    for e in &plan.edges { add(e.from.clone(), e.to.clone()); }
+    for n in &plan.nodes { for d in &n.depends_on { add(d.clone(), n.id.clone()); } }
+    let mut q: Vec<String> = indeg.iter().filter(|(_, &v)| v == 0).map(|(k, _)| k.clone()).collect();
+    let mut seen = 0;
+    while let Some(cur) = q.pop() {
+        seen += 1;
+        if let Some(nexts) = adj.get(&cur) {
+            for nx in nexts {
+                if let Some(v) = indeg.get_mut(nx) {
+                    *v -= 1;
+                    if *v == 0 { q.push(nx.clone()); }
+                }
+            }
+        }
+    }
+    seen == plan.nodes.len()
+}
+
+#[test]
+fn plan_engine_bool_rerun_and_solver_interface() {
+    let lab = LabGuard::start();
+    let base = format!("http://127.0.0.1:{}", lab.port);
+    // 1) 布尔盲注经通用 Plan 自动识别数字型引号并端到端命中 flag
+    let url = format!("{base}/vuln/bool?id=1");
+    let ws = Workspace::create_temp().unwrap();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Plan 布尔盲注应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{l4b_union_1s_e4sy}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("sqli_bool"));
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert!(plan.hypotheses.iter().any(|h| h.chain == "sqli_bool" && h.status == ctfkit_core::plan::HypothesisStatus::Selected));
+    // 不应因旁路扫描误报（如 noalnum_scan 的 payload 回显）抢跑
+    assert_eq!(s.ws.facts.get("web.chain"), Some("sqli_bool"));
+    assert!(s.ws.actions.iter().all(|a| a.tool != "noalnum_exploit"), "不应误走 noalnum_exploit: {:?}", s.ws.actions.iter().map(|a| &a.tool).collect::<Vec<_>>());
+
+    // 2) 手动选择假设 / 单步骤继续 / 换策略重跑
+    let _ = s.plan_select_hypothesis("hyp-sqli_bool");
+    let bool_probe = s.ws.plan.as_ref().unwrap().nodes.iter().find(|n| n.id == "n-hyp-sqli_bool-probe").cloned().expect("bool probe node");
+    let before = s.ws.actions.len();
+    let r = s.plan_rerun_node(&bool_probe.id, Default::default());
+    assert!(matches!(r, SqliOutcome::FlagFound { .. } | SqliOutcome::Done { .. } | SqliOutcome::NeedsDecision { .. }), "bool 重跑: {r:?}");
+    assert!(s.ws.actions.len() > before);
+
+    // 3) 求解器接口：probe 与 z3 SMT 求解（本机已由 manifest 声明 z3-solver 依赖）
+    let probe = s.solver_probe().expect("solver probe");
+    assert_eq!(probe.get("ok").and_then(|v| v.as_bool()), Some(true), "solver probe: {probe}");
+    assert_eq!(probe.pointer("/backends/z3/found").and_then(|v| v.as_bool()), Some(true), "z3 应可用: {probe}");
+    let sol = s.solver_solve(&serde_json::json!({
+        "backend": "z3",
+        "smt2": "(declare-const x Int)(assert (= (+ x 2) 5))(check-sat)(get-model)"
+    })).expect("solver solve");
+    assert_eq!(sol.get("ok").and_then(|v| v.as_bool()), Some(true), "solver solve: {sol}");
+    assert_eq!(sol.get("status").and_then(|v| v.as_str()), Some("sat"));
+    assert_eq!(sol.pointer("/solution/x").and_then(|v| v.as_str()), Some("3"), "z3 解 x=3: {sol}");
+}
+
+fn spawn_mock_llm(content_json: &str) -> (u16, std::thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = format!(
+        "{{\"id\":\"mock\",\"choices\":[{{\"index\":0,\"message\":{{\"role\":\"assistant\",\"content\":{}}},\"finish_reason\":\"stop\"}}]}}",
+        serde_json::to_string(content_json).unwrap()
+    );
+    let handle = std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        let deadline = Instant::now() + Duration::from_secs(25);
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 1024];
+                    let mut read_ok = false;
+                    for _ in 0..10 {
+                        if let Ok(n) = stream.read(&mut tmp) {
+                            if n == 0 { break; }
+                            buf.extend_from_slice(&tmp[..n]);
+                            read_ok = true;
+                            if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                                let s = String::from_utf8_lossy(&buf).to_lowercase();
+                                if let Some(pos) = s.find("content-length:") {
+                                    let rest = &s[pos + "content-length:".len()..];
+                                    let len: usize = rest.trim_start().split(|c| c == '\r' || c == '\n').next().unwrap_or("0").trim().parse().unwrap_or(0);
+                                    if let Some(hdr_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                        if buf.len() >= hdr_end + 4 + len { break; }
+                                    }
+                                } else { break; }
+                            }
+                        } else { break; }
+                    }
+                    if read_ok {
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(), body
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+    (port, handle)
+}
+
+#[test]
+fn plan_llm_reflection_is_optional_and_semantic_branch_scored() {
+    let lab = LabGuard::start();
+    let url = format!("http://127.0.0.1:{}/easy/comment?x=1", lab.port);
+    let ws = Workspace::create_temp().unwrap();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+
+    // 1) 未配置 LLM：Plan 仍完整运行，不产生 LLM 反思，也不会卡住
+    let out_off = s.plan_start_with_budget(plan_input(&url, "auto", "ssti 模板注入"), None);
+    match out_off {
+        SqliOutcome::NeedsDecision { decision, .. } => {
+            assert_eq!(decision.id, "plan_exhausted");
+            assert!((2..=3).contains(&decision.options.len()), "候选耗尽应给 2–3 方案: {:?}", decision.options.iter().map(|o| &o.id).collect::<Vec<_>>());
+        }
+        other => panic!("不可注入页面应停在 plan_exhausted，实际: {other:?}"),
+    }
+    let plan_off = s.ws.plan.clone().unwrap();
+    assert!(!plan_off.llm.enabled);
+    assert!(plan_off.reflections.is_empty(), "未启用 LLM 不应有反思记录");
+
+    // 2) 配置本地 OpenAI 兼容 mock（默认关闭，启用后额外产生语义分支候选）
+    let mock_content = r#"{"summary":"mock reflection: try ssti again","suggestions":[{"title":"LLM 语义分支 SSTI","chain":"ssti","tool":"ssti_scan","rationale":"mock 建议换参数再扫","confidence":0.8,"overrides":{}}]}"#;
+    let (port, handle) = spawn_mock_llm(mock_content);
+    s.plan_llm_config(
+        ctfkit_core::plan::LlmConfig {
+            enabled: true,
+            endpoint: Some(format!("http://127.0.0.1:{port}/v1")),
+            model: Some("mock-model".into()),
+            api_key_env: None,
+            temperature: 0.2,
+        },
+        None,
+    ).unwrap();
+
+    let out_on = s.plan_start_with_budget(plan_input(&url, "auto", "ssti 模板注入"), None);
+    let plan_on = s.ws.plan.clone().unwrap();
+    assert!(plan_on.llm.enabled, "LLM 配置应应用到新 Plan");
+    assert!(matches!(out_on, SqliOutcome::NeedsDecision { .. } | SqliOutcome::Done { .. } | SqliOutcome::Failed { .. }), "LLM 分支不应破坏算法：{out_on:?}");
+    assert!(plan_on.reflections.iter().any(|r| r.stage == "exhausted" && r.status == "ok"), "应有观察反思记录: {:?}", plan_on.reflections.iter().map(|r| (&r.stage, &r.status, &r.error)).collect::<Vec<_>>());
+    assert!(plan_on.reflections.iter().any(|r| r.suggestions.iter().any(|x| x.chain == "ssti")), "反思应包含建议");
+    let llm_hyp = plan_on.hypotheses.iter().find(|h| h.source == "llm").expect("应加入 LLM 语义分支假设");
+    assert_eq!(llm_hyp.chain, "ssti");
+    assert_eq!(llm_hyp.probe_done, true, "LLM 语义分支应实际被探测");
+    assert!(llm_hyp.prune_reason.is_some() || llm_hyp.score > 0.0);
+    // 关闭 LLM 后不再调用
+    drop(handle);
+}

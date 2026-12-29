@@ -117,6 +117,8 @@ pub struct PluginPackage {
     pub asset: String,
     pub sha256: Option<String>,
     pub size_hint: Option<String>,
+    /// beta2：按插件包声明的 Python 求解依赖（z3-solver / sympy），系统探测+引导安装
+    pub python_deps: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

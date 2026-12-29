@@ -159,6 +159,78 @@ def cmd_run_script(req):
     return _run(cmd, cwd, timeout_s, env=_env())
 
 
+def cmd_llm(req):
+    """OpenAI 兼容 Chat Completions 反思调用（标准库 urllib，不引入额外依赖）。
+
+    请求：{"endpoint","model","api_key","api_key_env","temperature","messages","timeout_s"}
+    返回：{"ok": true, "content": "...", "parsed": {...}} 或 {"ok": false, "error": "..."}
+    说明：LLM 只是可选增强；未配置 endpoint / API Key 或网络失败时返回 ok=false，算法引擎独立继续。
+    """
+    import urllib.request
+    import urllib.error
+
+    endpoint = str(req.get("endpoint") or "").strip()
+    if not endpoint:
+        return {"ok": False, "error": "未配置 LLM endpoint"}
+    url = endpoint.rstrip("/")
+    if url.endswith("/chat/completions"):
+        pass
+    elif url.endswith("/v1"):
+        url += "/chat/completions"
+    else:
+        url += "/v1/chat/completions"
+    key = req.get("api_key") or ""
+    if not key:
+        env_name = req.get("api_key_env") or ""
+        if env_name:
+            key = os.environ.get(env_name, "")
+    if not key:
+        for env_name in ("CTFKIT_LLM_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY"):
+            key = os.environ.get(env_name, "")
+            if key:
+                break
+    is_local = any(h in url for h in ("127.0.0.1", "localhost", "0.0.0.0"))
+    if not key and not is_local:
+        return {"ok": False, "error": "未配置 LLM API Key（可填 api_key / 环境变量 / 对本地 Ollama·llama.cpp 留空）"}
+    payload = {
+        "model": req.get("model") or "gpt-4o-mini",
+        "messages": req.get("messages") or [],
+        "temperature": req.get("temperature", 0.2),
+        "stream": False,
+    }
+    try:
+        timeout = float(req.get("timeout_s", 20) or 20)
+        timeout = max(3.0, min(timeout, 60.0))
+    except Exception:
+        timeout = 20.0
+    http_req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(http_req, timeout=timeout) as resp:
+            body = _decode(resp.read())
+    except urllib.error.HTTPError as e:
+        detail = _decode(e.read())[:500]
+        return {"ok": False, "error": f"HTTP {e.code}: {detail}", "url": url}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"LLM 请求失败: {e}", "url": url}
+    try:
+        obj = json.loads(body)
+        content = obj["choices"][0]["message"]["content"]
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "error": "LLM 响应格式非 OpenAI 兼容", "url": url, "raw": body[:1000]}
+    parsed = extract_last_json_object(content) or {}
+    if not parsed:
+        try:
+            parsed = json.loads(content)
+        except Exception:  # noqa: BLE001
+            parsed = {}
+    return {"ok": True, "content": content, "parsed": parsed, "url": url}
+
+
 def cmd_probe(_req):
     def _v(cmd):
         exe = shutil.which(cmd[0])
@@ -197,8 +269,10 @@ def main():
         out = cmd_run_script(req)
     elif sub == "probe":
         out = cmd_probe(req)
+    elif sub == "llm":
+        out = cmd_llm(req)
     else:
-        out = {"error": f"未知子命令: {sub}（可用：exec / run-script / probe）"}
+        out = {"error": f"未知子命令: {sub}（可用：exec / run-script / probe / llm）"}
         print(json.dumps(out, ensure_ascii=False))
         sys.exit(2)
     print(json.dumps(out, ensure_ascii=False))

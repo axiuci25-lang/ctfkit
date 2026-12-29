@@ -46,6 +46,21 @@ pub struct SidecarResponse {
     pub timed_out: bool,
 }
 
+/// beta2：已解析 argv / JSON 输出路径、但尚未执行的一次工具调用（用于假设并行探测）。
+#[derive(Clone, Debug)]
+pub struct PreparedRun {
+    pub action_id: String,
+    pub tool: ToolDef,
+    pub argv: Vec<String>,
+    pub resolved: BTreeMap<String, String>,
+    pub cmd_display: String,
+    pub out_json_path: Option<PathBuf>,
+    pub out_json_rel: Option<String>,
+    pub script: PathBuf,
+    pub timeout_s: u64,
+    pub started_at: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum RunnerError {
     ToolNotFound(String),
@@ -119,16 +134,15 @@ impl Runner {
         (argv, resolved)
     }
 
-    /// 运行一个工具：白名单校验 → sidecar 执行 → 解析 JSON → 写事实 → 提 flag → 登记产物。
-    pub fn run_tool(
+    /// 解析工具调用（argv / JSON 输出路径 / 脚本路径），不执行、不改工作区。
+    pub fn prepare_run(
         &self,
-        ws: &mut Workspace,
+        ws: &Workspace,
         tool_id: &str,
         overrides: &Map<String, Value>,
-    ) -> Result<RunRecord, RunnerError> {
+        action_id: &str,
+    ) -> Result<PreparedRun, RunnerError> {
         let tool = self.tool(tool_id)?.clone();
-        let action_id = format!("act-{}", ws.actions.len() + 1);
-        // beta2：json_file_arg 类工具（41_web_inject 扫描 & v2 Web 链脚本）自动注入工作区输出文件
         let mut ov_map = overrides.clone();
         let mut out_json_path: Option<PathBuf> = None;
         let mut out_json_rel: Option<String> = None;
@@ -138,10 +152,7 @@ impl Runner {
             let path = dir.join(format!("{action_id}.json"));
             let _ = std::fs::remove_file(&path);
             let rel = format!(".ctfkit/out/{action_id}.json");
-            ov_map.insert(
-                argkey.clone(),
-                Value::String(path.to_string_lossy().to_string()),
-            );
+            ov_map.insert(argkey.clone(), Value::String(path.to_string_lossy().to_string()));
             out_json_path = Some(path);
             out_json_rel = Some(rel);
         }
@@ -160,36 +171,6 @@ impl Runner {
                 .join(" ")
         );
         let started_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
-        // 1) 目标白名单校验（任何带 URL 的扫描/注入类工具必须先过策略）
-        if let Some(url) = resolved.get("url").filter(|u| !u.is_empty()) {
-            let decision = ws.policy.check(url, tool.contract.scan);
-            if !decision.is_allowed() {
-                let rec = RunRecord {
-                    id: action_id,
-                    tool: tool.id.clone(),
-                    title: tool.name.clone(),
-                    cmd: cmd_display,
-                    argv,
-                    status: "blocked".into(),
-                    exit_code: None,
-                    duration_ms: 0,
-                    stdout: String::new(),
-                    stderr: String::new(),
-                    json: None,
-                    facts_written: vec![],
-                    flag: None,
-                    started_at,
-                    error: Some(format!("{decision:?}")),
-                    resolved_args: resolved,
-                };
-                ws.record_action(rec);
-                ws.save_state().map_err(RunnerError::SidecarFailed)?;
-                return Err(RunnerError::PolicyBlocked(decision));
-            }
-        }
-
-        // 2) 执行 Python sidecar，cwd=工作区
         let script = if tool.entry.starts_with("v2/") {
             self.scripts_dir
                 .parent()
@@ -198,41 +179,111 @@ impl Runner {
         } else {
             self.scripts_dir.join(&tool.entry)
         };
-        if !script.exists() {
-            let rec = RunRecord {
-                id: action_id,
-                tool: tool.id.clone(),
-                title: tool.name.clone(),
-                cmd: cmd_display,
-                argv,
-                status: "failed".into(),
-                exit_code: None,
-                duration_ms: 0,
-                stdout: String::new(),
-                stderr: String::new(),
-                json: None,
-                facts_written: vec![],
-                flag: None,
-                started_at,
-                error: Some(format!("脚本不存在: {}", script.display())),
-                resolved_args: resolved,
-            };
+        let timeout_s = tool.contract.timeout_s.unwrap_or(self.timeout_s);
+        Ok(PreparedRun {
+            action_id: action_id.to_string(),
+            tool,
+            argv,
+            resolved,
+            cmd_display,
+            out_json_path,
+            out_json_rel,
+            script,
+            timeout_s,
+            started_at,
+        })
+    }
+
+    fn blocked_record(&self, prep: &PreparedRun, decision: &TargetDecision) -> RunRecord {
+        RunRecord {
+            id: prep.action_id.clone(),
+            tool: prep.tool.id.clone(),
+            title: prep.tool.name.clone(),
+            cmd: prep.cmd_display.clone(),
+            argv: prep.argv.clone(),
+            status: "blocked".into(),
+            exit_code: None,
+            duration_ms: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+            json: None,
+            facts_written: vec![],
+            flag: None,
+            started_at: prep.started_at.clone(),
+            error: Some(format!("{decision:?}")),
+            resolved_args: prep.resolved.clone(),
+        }
+    }
+
+    fn missing_script_record(&self, prep: &PreparedRun) -> RunRecord {
+        RunRecord {
+            id: prep.action_id.clone(),
+            tool: prep.tool.id.clone(),
+            title: prep.tool.name.clone(),
+            cmd: prep.cmd_display.clone(),
+            argv: prep.argv.clone(),
+            status: "failed".into(),
+            exit_code: None,
+            duration_ms: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+            json: None,
+            facts_written: vec![],
+            flag: None,
+            started_at: prep.started_at.clone(),
+            error: Some(format!("脚本不存在: {}", prep.script.display())),
+            resolved_args: prep.resolved.clone(),
+        }
+    }
+
+    fn policy_decision_for(&self, ws: &Workspace, prep: &PreparedRun) -> Option<TargetDecision> {
+        let url = prep.resolved.get("url").filter(|u| !u.is_empty())?;
+        let decision = ws.policy.check(url, prep.tool.contract.scan);
+        if decision.is_allowed() { None } else { Some(decision) }
+    }
+
+    /// 运行一个工具：白名单校验 → sidecar 执行 → 解析 JSON → 写事实 → 提 flag → 登记产物。
+    pub fn run_tool(
+        &self,
+        ws: &mut Workspace,
+        tool_id: &str,
+        overrides: &Map<String, Value>,
+    ) -> Result<RunRecord, RunnerError> {
+        let action_id = format!("act-{}", ws.actions.len() + 1);
+        let prep = self.prepare_run(ws, tool_id, overrides, &action_id)?;
+        if let Some(decision) = self.policy_decision_for(ws, &prep) {
+            let rec = self.blocked_record(&prep, &decision);
+            ws.record_action(rec);
+            ws.save_state().map_err(RunnerError::SidecarFailed)?;
+            return Err(RunnerError::PolicyBlocked(decision));
+        }
+        if !prep.script.exists() {
+            let rec = self.missing_script_record(&prep);
             ws.record_action(rec.clone());
             ws.save_state().map_err(RunnerError::SidecarFailed)?;
             return Ok(rec);
         }
-
-        let timeout_s = tool.contract.timeout_s.unwrap_or(self.timeout_s);
         let req = json!({
-            "script": script.to_string_lossy(),
-            "argv": argv,
+            "script": prep.script.to_string_lossy(),
+            "argv": prep.argv,
             "cwd": ws.root.to_string_lossy(),
-            "timeout_s": timeout_s,
+            "timeout_s": prep.timeout_s,
         });
-        let mut resp = self.call_sidecar_exec(&req)?;
+        let resp = self.call_sidecar_exec(&req)?;
+        let rec = self.finalize_prepared(ws, prep, resp);
+        ws.save_state().map_err(RunnerError::SidecarFailed)?;
+        Ok(rec)
+    }
 
+    /// 把一次 sidecar 响应落盘为动作、事实、flag 与产物（必须在主线程串行调用）。
+    pub fn finalize_prepared(
+        &self,
+        ws: &mut Workspace,
+        prep: PreparedRun,
+        mut resp: SidecarResponse,
+    ) -> RunRecord {
         // beta2：读取脚本写出的 JSON 结果文件（数组 → {"rows": [...]}；对象原样）
-        if let Some(p) = &out_json_path {
+        if let Some(p) = &prep.out_json_path {
             if p.exists() {
                 if let Ok(text) = std::fs::read_to_string(p) {
                     match serde_json::from_str::<Value>(&text) {
@@ -240,7 +291,7 @@ impl Runner {
                         Ok(v @ Value::Object(_)) => resp.json = Some(v),
                         _ => {}
                     }
-                    let rel = out_json_rel.clone().unwrap_or_default();
+                    let rel = prep.out_json_rel.clone().unwrap_or_default();
                     resp.stdout.push_str(&format!(
                         "\n[ctfkit] JSON 结果已从 {rel} 读入（{} 字节）",
                         text.len()
@@ -252,11 +303,11 @@ impl Runner {
         let mut facts_written: Vec<String> = Vec::new();
         let mut matched_flags: Vec<String> = Vec::new();
         if let Some(j) = &resp.json {
-            for rule in &tool.contract.produces {
+            for rule in &prep.tool.contract.produces {
                 if let Some(when) = &rule.when {
                     let ok = when
                         .iter()
-                        .all(|(k, want)| resolved.get(k).map(|v| v == want).unwrap_or(false));
+                        .all(|(k, want)| prep.resolved.get(k).map(|v| v == want).unwrap_or(false));
                     if !ok {
                         continue;
                     }
@@ -295,7 +346,7 @@ impl Runner {
                         if val.is_empty() {
                             continue;
                         }
-                        ws.facts.set_with_note(&rule.key, val, &tool.id, rule.label.clone().into());
+                        ws.facts.set_with_note(&rule.key, val, &prep.tool.id, rule.label.clone().into());
                         facts_written.push(rule.key.clone());
                     }
                 }
@@ -316,36 +367,34 @@ impl Runner {
         let ok_exit = resp.exit_code == 0 && resp.error.is_none() && !resp.timed_out;
         let first_flag = matched_flags.first().cloned();
         if let Some(f) = &first_flag {
-            ws.facts.set("flag", f.clone(), &tool.id);
+            ws.facts.set("flag", f.clone(), &prep.tool.id);
             facts_written.push("flag".into());
             if !ws.flags.contains(f) {
                 ws.flags.push(f.clone());
             }
             let joined = ws.flags.join("\n");
-            ws.facts.set("flags", joined, &tool.id);
-            // 额外标记最后一个命中 flag 的表/列（若本次输出带 table/column）
+            ws.facts.set("flags", joined, &prep.tool.id);
             if let Some(j) = &resp.json {
                 if let Some(t) = j.get("table").and_then(|v| v.as_str()) {
-                    ws.facts.set("sqli.flag_table", t, &tool.id);
+                    ws.facts.set("sqli.flag_table", t, &prep.tool.id);
                     facts_written.push("sqli.flag_table".into());
                 }
                 if let Some(c) = j.get("column").and_then(|v| v.as_str()) {
-                    ws.facts.set("sqli.flag_column", c, &tool.id);
+                    ws.facts.set("sqli.flag_column", c, &prep.tool.id);
                     facts_written.push("sqli.flag_column".into());
                 }
             }
         }
 
         // 6) 产物登记
-        let added = ws.refresh_artifacts(&tool.id);
-        let _ = added;
+        let _added = ws.refresh_artifacts(&prep.tool.id);
 
         let rec = RunRecord {
-            id: action_id,
-            tool: tool.id.clone(),
-            title: tool.name.clone(),
-            cmd: cmd_display,
-            argv,
+            id: prep.action_id,
+            tool: prep.tool.id.clone(),
+            title: prep.tool.name.clone(),
+            cmd: prep.cmd_display,
+            argv: prep.argv,
             status: if ok_exit { "ok".into() } else { "failed".into() },
             exit_code: Some(resp.exit_code),
             duration_ms: resp.duration_ms,
@@ -358,13 +407,102 @@ impl Runner {
             json: resp.json,
             facts_written,
             flag: first_flag,
-            started_at,
+            started_at: prep.started_at,
             error: if ok_exit { None } else { resp.error.or(Some("工具返回非 0 退出码".into())) },
-            resolved_args: resolved,
+            resolved_args: prep.resolved,
         };
         ws.record_action(rec.clone());
-        ws.save_state().map_err(RunnerError::SidecarFailed)?;
-        Ok(rec)
+        rec
+    }
+
+    /// beta2：并行执行一批互相独立的探测工具（最多由调用方按预算/并发上限裁剪）。
+    /// 结果按传入顺序返回；动作编号预分配，事实/产物/flag 在主线程串行合并，保证确定性。
+    pub fn run_tool_batch(
+        &self,
+        ws: &mut Workspace,
+        jobs: &[(String, Map<String, Value>)],
+    ) -> Vec<Result<RunRecord, RunnerError>> {
+        let n = jobs.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let base = ws.actions.len() + 1;
+        enum JobState {
+            PrepErr(RunnerError),
+            Blocked(PreparedRun, TargetDecision),
+            Missing(PreparedRun),
+            Ready(PreparedRun),
+        }
+        let mut states: Vec<JobState> = Vec::with_capacity(n);
+        for (i, (tool_id, ov)) in jobs.iter().enumerate() {
+            let action_id = format!("act-{}", base + i);
+            match self.prepare_run(ws, tool_id, ov, &action_id) {
+                Err(e) => states.push(JobState::PrepErr(e)),
+                Ok(prep) => {
+                    if let Some(d) = self.policy_decision_for(ws, &prep) {
+                        states.push(JobState::Blocked(prep, d));
+                    } else if !prep.script.exists() {
+                        states.push(JobState::Missing(prep));
+                    } else {
+                        states.push(JobState::Ready(prep));
+                    }
+                }
+            }
+        }
+        let root = ws.root.to_string_lossy().to_string();
+        let mut responses: Vec<Option<Result<SidecarResponse, RunnerError>>> =
+            (0..n).map(|_| None).collect();
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for (i, st) in states.iter().enumerate() {
+                if let JobState::Ready(prep) = st {
+                    let script = prep.script.clone();
+                    let argv = prep.argv.clone();
+                    let root = root.clone();
+                    let timeout_s = prep.timeout_s;
+                    handles.push(scope.spawn(move || {
+                        let req = json!({
+                            "script": script.to_string_lossy(),
+                            "argv": argv,
+                            "cwd": root,
+                            "timeout_s": timeout_s,
+                        });
+                        (i, self.call_sidecar_exec(&req))
+                    }));
+                }
+            }
+            for h in handles {
+                if let Ok((i, r)) = h.join() {
+                    responses[i] = Some(r);
+                }
+            }
+        });
+        let mut out = Vec::with_capacity(n);
+        for (i, st) in states.into_iter().enumerate() {
+            match st {
+                JobState::PrepErr(e) => out.push(Err(e)),
+                JobState::Blocked(prep, d) => {
+                    let rec = self.blocked_record(&prep, &d);
+                    ws.record_action(rec);
+                    out.push(Err(RunnerError::PolicyBlocked(d)));
+                }
+                JobState::Missing(prep) => {
+                    let rec = self.missing_script_record(&prep);
+                    ws.record_action(rec.clone());
+                    out.push(Ok(rec));
+                }
+                JobState::Ready(prep) => match responses[i].take() {
+                    Some(Ok(resp)) => {
+                        let rec = self.finalize_prepared(ws, prep, resp);
+                        out.push(Ok(rec));
+                    }
+                    Some(Err(e)) => out.push(Err(e)),
+                    None => out.push(Err(RunnerError::SidecarFailed("并行执行未返回结果".into()))),
+                },
+            }
+        }
+        let _ = ws.save_state();
+        out
     }
 
     /// 直接执行用户脚本（内置编辑器里的 exp.py / solve.py / .js）。
@@ -449,7 +587,7 @@ impl Runner {
         Ok(rec)
     }
 
-    fn call_sidecar(&self, subcmd: &str, req: &Value) -> Result<SidecarResponse, RunnerError> {
+    fn call_sidecar_raw(&self, subcmd: &str, req: &Value) -> Result<Vec<u8>, RunnerError> {
         if !self.sidecar_path.exists() {
             return Err(RunnerError::SidecarFailed(format!(
                 "sidecar 不存在: {}",
@@ -479,13 +617,29 @@ impl Runner {
                 String::from_utf8_lossy(&out.stderr)
             )));
         }
-        let resp: SidecarResponse = serde_json::from_slice(&out.stdout).map_err(|e| {
+        Ok(out.stdout)
+    }
+
+    fn call_sidecar(&self, subcmd: &str, req: &Value) -> Result<SidecarResponse, RunnerError> {
+        let stdout = self.call_sidecar_raw(subcmd, req)?;
+        let resp: SidecarResponse = serde_json::from_slice(&stdout).map_err(|e| {
             RunnerError::SidecarFailed(format!(
                 "sidecar 返回非 JSON: {e}; stdout={}",
-                String::from_utf8_lossy(&out.stdout)
+                String::from_utf8_lossy(&stdout)
             ))
         })?;
         Ok(resp)
+    }
+
+    /// 调用返回任意 JSON 的 sidecar 子命令（如 LLM 反思）。
+    pub fn call_sidecar_value(&self, subcmd: &str, req: &Value) -> Result<Value, RunnerError> {
+        let stdout = self.call_sidecar_raw(subcmd, req)?;
+        serde_json::from_slice(&stdout).map_err(|e| {
+            RunnerError::SidecarFailed(format!(
+                "sidecar 返回非 JSON: {e}; stdout={}",
+                String::from_utf8_lossy(&stdout)
+            ))
+        })
     }
 
     pub fn call_sidecar_exec(&self, req: &Value) -> Result<SidecarResponse, RunnerError> {
@@ -517,12 +671,51 @@ impl Runner {
                 Ok(v) => json!({"found": true, "version": v, "binary": "node", "install_hint": Value::Null}),
                 Err(_) => json!({"found": false, "binary": "node", "install_hint": "可选（仅 JavaScript 用户脚本需要）：Windows: winget install OpenJS.NodeJS.LTS ｜ macOS: brew install node ｜ Linux: sudo apt install nodejs"}),
             },
+            "solver": self.probe_solver(),
             "ai_assistant": {
                 "enabled_by_default": false,
                 "key_storage": "Windows Credential Manager（不写配置文件；可同时读取环境变量 OPENAI_API_KEY / DEEPSEEK_API_KEY）",
                 "endpoints": ["OpenAI 兼容 URL（用户自备 API Key）", "Ollama http://127.0.0.1:11434", "llama.cpp http://127.0.0.1:8080"]
             }
         })
+    }
+
+    /// beta2：探测 z3 / sympy 求解依赖（按插件包声明，缺失时返回安装引导）。
+    fn probe_solver(&self) -> Value {
+        let script = self
+            .scripts_dir
+            .parent()
+            .map(|r| r.join("v2/tools/solver/solver_iface.py"))
+            .unwrap_or_else(|| self.scripts_dir.join("../tools/solver/solver_iface.py"));
+        if !script.exists() {
+            return json!({
+                "ok": false,
+                "available": false,
+                "error": format!("solver 接口脚本不存在: {}", script.display()),
+                "install_hint": "pip install z3-solver sympy"
+            });
+        }
+        let mut child = match Command::new(&self.python)
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(c) => c,
+            Err(e) => return json!({"ok": false, "available": false, "error": e.to_string(), "install_hint": "pip install z3-solver sympy"}),
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(br#"{"kind":"probe"}"#);
+        }
+        match child.wait_with_output() {
+            Ok(out) if out.status.success() => serde_json::from_slice(&out.stdout).unwrap_or_else(|e| json!({
+                "ok": false, "available": false, "error": format!("solver probe 返回非 JSON: {e}"),
+                "install_hint": "pip install z3-solver sympy"
+            })),
+            Ok(out) => json!({"ok": false, "available": false, "error": String::from_utf8_lossy(&out.stderr).to_string(), "install_hint": "pip install z3-solver sympy"}),
+            Err(e) => json!({"ok": false, "available": false, "error": e.to_string(), "install_hint": "pip install z3-solver sympy"}),
+        }
     }
 }
 

@@ -1,0 +1,2564 @@
+//! beta2 算法规划引擎 + 通用 Plan DAG。
+//!
+//! 设计目标（与用户确认的 beta2 顺序一致）：
+//! - 多假设并行（默认最多 3 路，每轮最多 8 个候选）+ 响应差异/置信度/代价证据评分 + 自动剪枝；
+//! - 最佳优先（best-first / A* 风格）搜索 + 失败回溯/状态重规划，Plan DAG 记录依赖与 fallback 边；
+//! - 预算模型：总请求数 / 总时长 / 估算代价 / 并发 / 候选数全部可配，超预算停下给 2–3 个方案；
+//! - 求解器接口：z3 / sympy / 约束建模 / 符号执行（Python 侧按需声明依赖，缺失给出安装引导）；
+//! - LLM Agent 反思规划接口：默认关闭；未配置/调用失败时算法引擎完全独立运行；
+//! - SQLi 端到端先跑通，SSTI/CMD/LFI/SSRF/XXE/Upload/NoAlnum/盲注复用同一假设-评分-回溯框架。
+
+use crate::policy::TargetDecision;
+use crate::runner::RunRecord;
+use crate::solver::{scan_hit, BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::io::Write as IoWrite;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use url::Url;
+
+pub const PLAN_SCHEMA: u32 = 1;
+
+// ---------------------------------------------------------------------------
+// Plan DAG schema
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct PlanInput {
+    /// 目标 URL（主输入；也可从 description 中自动提取）
+    pub target: String,
+    /// 附件路径（zip / pcap / 文本等；beta2 记录并参与识别，后续方向包复用）
+    pub attachment: String,
+    /// 题型：auto / web / sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
+    pub problem_type: String,
+    /// 题目描述/目标说明（关键词参与题型识别）
+    pub description: String,
+    /// 额外覆盖参数（cmd/file/seconds/repeat/delay 等）
+    pub options: BTreeMap<String, String>,
+    /// SQLi 可选覆盖；None 时默认单引号/-- -
+    pub quote: Option<String>,
+    pub comment: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct PlanBudget {
+    /// 默认最多 3 路并行假设
+    pub max_parallel: usize,
+    /// 每轮最多 8 个候选
+    pub max_candidates_per_round: usize,
+    /// 总请求数上限
+    pub max_requests: u64,
+    /// 总时长上限（秒）
+    pub max_duration_s: u64,
+    /// 估算代价上限
+    pub max_cost: f64,
+    pub requests_used: u64,
+    pub elapsed_ms: u64,
+    pub cost_used: f64,
+    pub over_budget: bool,
+    pub over_budget_reason: Option<String>,
+}
+
+impl Default for PlanBudget {
+    fn default() -> Self {
+        Self {
+            max_parallel: 3,
+            max_candidates_per_round: 8,
+            max_requests: 24,
+            max_duration_s: 180,
+            max_cost: 40.0,
+            requests_used: 0,
+            elapsed_ms: 0,
+            cost_used: 0.0,
+            over_budget: false,
+            over_budget_reason: None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ScoreDetail {
+    /// 响应差异信号（0..1）
+    pub response_diff: f64,
+    /// 置信度（0..1）
+    pub confidence: f64,
+    /// 估算代价（请求数/耗时折算）
+    pub cost: f64,
+    /// 综合效用分（0..1，用于最佳优先排序）
+    pub utility: f64,
+    /// 人工优先级（-5..5，每个整数 +0.05 效用）
+    pub priority: i32,
+    pub signals: Vec<String>,
+    pub formula: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HypothesisStatus {
+    Candidate,
+    Running,
+    Supported,
+    Rejected,
+    Pruned,
+    Selected,
+    Failed,
+}
+
+impl Default for HypothesisStatus {
+    fn default() -> Self {
+        Self::Candidate
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Hypothesis {
+    pub id: String,
+    pub chain: String,
+    pub title: String,
+    pub description: String,
+    pub status: HypothesisStatus,
+    pub score: f64,
+    pub confidence: f64,
+    pub cost: f64,
+    pub response_diff: f64,
+    pub priority: i32,
+    pub score_detail: ScoreDetail,
+    pub probe_tool: Option<String>,
+    pub probe_done: bool,
+    pub overrides: BTreeMap<String, Value>,
+    pub evidence: Vec<String>,
+    pub prune_reason: Option<String>,
+    pub source: String,
+    pub parallel_group: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeStatus {
+    Pending,
+    Running,
+    Ok,
+    Failed,
+    Blocked,
+    Skipped,
+    Pruned,
+}
+
+impl Default for NodeStatus {
+    fn default() -> Self {
+        Self::Pending
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct PlanNode {
+    pub id: String,
+    pub title: String,
+    pub tool: Option<String>,
+    pub hypothesis_id: Option<String>,
+    /// root | probe | step | decision
+    pub kind: String,
+    pub status: NodeStatus,
+    pub depends_on: Vec<String>,
+    pub overrides: BTreeMap<String, Value>,
+    pub action_id: Option<String>,
+    pub score: Option<ScoreDetail>,
+    pub confidence: f64,
+    pub cost: f64,
+    pub evidence: Vec<String>,
+    pub prune_reason: Option<String>,
+    pub note: Option<String>,
+    pub attempts: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct PlanEdge {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    /// dependency | fallback | branch
+    pub kind: String,
+    pub label: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanStatus {
+    Draft,
+    Running,
+    NeedsDecision,
+    NeedsAuth,
+    FlagFound,
+    BudgetExhausted,
+    Failed,
+    Done,
+}
+
+impl Default for PlanStatus {
+    fn default() -> Self {
+        Self::Draft
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct LlmConfig {
+    /// 默认关闭；未配置时算法引擎独立完整运行
+    pub enabled: bool,
+    pub endpoint: Option<String>,
+    pub model: Option<String>,
+    pub api_key_env: Option<String>,
+    pub temperature: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct LlmSuggestion {
+    pub title: String,
+    pub chain: String,
+    pub tool: Option<String>,
+    pub rationale: String,
+    pub confidence: f64,
+    pub overrides: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct LlmReflection {
+    pub stage: String,
+    pub status: String,
+    pub summary: String,
+    pub suggestions: Vec<LlmSuggestion>,
+    pub error: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct AlgorithmMeta {
+    pub name: String,
+    pub search: String,
+    pub heuristic: String,
+    pub scoring_formula: String,
+    pub scoring_version: String,
+    pub budget_policy: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct DetectedInfo {
+    pub chain: Option<String>,
+    pub family: String,
+    pub reason: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Plan {
+    pub schema: u32,
+    pub id: String,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub input: PlanInput,
+    pub detected: DetectedInfo,
+    pub status: PlanStatus,
+    pub message: String,
+    pub budget: PlanBudget,
+    pub hypotheses: Vec<Hypothesis>,
+    pub nodes: Vec<PlanNode>,
+    pub edges: Vec<PlanEdge>,
+    pub decision: Option<DecisionPoint>,
+    pub active_hypothesis: Option<String>,
+    pub flag: Option<String>,
+    pub algorithm: AlgorithmMeta,
+    pub llm: LlmConfig,
+    pub reflections: Vec<LlmReflection>,
+    pub round: u32,
+}
+
+// ---------------------------------------------------------------------------
+// 纯算法函数（可单测）
+// ---------------------------------------------------------------------------
+
+pub const SCORE_FORMULA: &str =
+    "utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级, 0, 1)";
+
+/// 综合效用评分：响应差异、置信度、代价与人工优先级。
+pub fn score_utility(response_diff: f64, confidence: f64, cost: f64, priority: i32) -> f64 {
+    let diff = response_diff.clamp(0.0, 1.0);
+    let conf = confidence.clamp(0.0, 1.0);
+    let c = cost.max(0.0);
+    let cost_factor = 1.0 - c / (c + 5.0);
+    let raw = 0.45 * diff + 0.40 * conf + 0.15 * cost_factor + 0.05 * (priority as f64);
+    (raw.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
+}
+
+pub fn make_score(response_diff: f64, confidence: f64, cost: f64, priority: i32, signals: Vec<String>) -> ScoreDetail {
+    ScoreDetail {
+        response_diff,
+        confidence,
+        cost,
+        utility: score_utility(response_diff, confidence, cost, priority),
+        priority,
+        signals,
+        formula: SCORE_FORMULA.to_string(),
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ChainMeta {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub family: &'static str,
+    pub probe_tool: &'static str,
+    pub exploit_tool: Option<&'static str>,
+    pub base_confidence: f64,
+    pub cost: f64,
+    pub keywords: &'static [&'static str],
+    pub needs_query_param: bool,
+    pub follow_nodes: &'static [(&'static str, &'static str)],
+}
+
+pub const CHAIN_METAS: [ChainMeta; 10] = [
+    ChainMeta {
+        id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
+        exploit_tool: None, base_confidence: 0.52, cost: 5.0,
+        keywords: &["sqli", "sql", "union", "注入", "orderby", "回显"],
+        needs_query_param: true,
+        follow_nodes: &[
+            ("union_probe", "UNION 探回显列"),
+            ("union_extract", "UNION 枚举表名"),
+            ("union_extract", "UNION 枚举列名"),
+            ("union_extract", "UNION 抽 flag 数据"),
+        ],
+    },
+    ChainMeta {
+        id: "sqli_bool", title: "SQLi · 布尔盲注", family: "sql", probe_tool: "bool_compare",
+        exploit_tool: None, base_confidence: 0.18, cost: 12.0,
+        keywords: &["bool", "布尔", "盲注", "blind"],
+        needs_query_param: true,
+        follow_nodes: &[("bool_engine", "布尔盲注逐位二分提取")],
+    },
+    ChainMeta {
+        id: "sqli_time", title: "SQLi · 时间盲注", family: "sql", probe_tool: "time_calibrate",
+        exploit_tool: None, base_confidence: 0.14, cost: 14.0,
+        keywords: &["time", "时间", "sleep", "盲注", "延时"],
+        needs_query_param: true,
+        follow_nodes: &[("time_engine", "时间盲注逐位提取")],
+    },
+    ChainMeta {
+        id: "ssti", title: "SSTI · 模板注入", family: "web", probe_tool: "ssti_scan",
+        exploit_tool: Some("ssti_exploit"), base_confidence: 0.20, cost: 2.0,
+        keywords: &["ssti", "模板", "template", "jinja", "twig", "模板注入"],
+        needs_query_param: true,
+        follow_nodes: &[("ssti_exploit", "按模板语法投递利用载荷")],
+    },
+    ChainMeta {
+        id: "cmd", title: "命令注入 · RCE", family: "web", probe_tool: "cmd_inject",
+        exploit_tool: Some("cmd_exploit"), base_confidence: 0.18, cost: 2.0,
+        keywords: &["cmd", "command", "命令", "rce", "命令注入", "命令执行"],
+        needs_query_param: true,
+        follow_nodes: &[("cmd_exploit", "拼接分隔符执行 cat /flag")],
+    },
+    ChainMeta {
+        id: "lfi", title: "路径穿越 / LFI", family: "web", probe_tool: "traversal_scan",
+        exploit_tool: Some("lfi_exploit"), base_confidence: 0.14, cost: 2.0,
+        keywords: &["lfi", "path", "path traversal", "穿越", "路径", "文件读取"],
+        needs_query_param: true,
+        follow_nodes: &[("lfi_exploit", "多级 ../ 变体读取 /flag")],
+    },
+    ChainMeta {
+        id: "ssrf", title: "SSRF · 服务端请求伪造", family: "web", probe_tool: "ssrf_scan",
+        exploit_tool: Some("ssrf_exploit"), base_confidence: 0.13, cost: 2.0,
+        keywords: &["ssrf", "内网", "元数据", "metadata", "服务端请求"],
+        needs_query_param: true,
+        follow_nodes: &[("ssrf_exploit", "访问云元数据/内网目标")],
+    },
+    ChainMeta {
+        id: "xxe", title: "XXE · XML 外部实体", family: "web", probe_tool: "xxe_scan",
+        exploit_tool: Some("xxe_exploit"), base_confidence: 0.12, cost: 2.0,
+        keywords: &["xxe", "xml", "外部实体", "entity"],
+        needs_query_param: false,
+        follow_nodes: &[("xxe_exploit", "POST 外部实体读取 /flag")],
+    },
+    ChainMeta {
+        id: "upload", title: "任意文件上传", family: "web", probe_tool: "upload_scan",
+        exploit_tool: Some("upload_exploit"), base_confidence: 0.12, cost: 2.0,
+        keywords: &["upload", "上传", "文件上传", "webshell", "shell"],
+        needs_query_param: false,
+        follow_nodes: &[("upload_exploit", "上传 webshell 并触发命令")],
+    },
+    ChainMeta {
+        id: "noalnum", title: "无字母数字 RCE", family: "web", probe_tool: "noalnum_scan",
+        exploit_tool: Some("noalnum_exploit"), base_confidence: 0.10, cost: 2.0,
+        keywords: &["noalnum", "无字母", "无字母数字", "位运算", "取反"],
+        needs_query_param: true,
+        follow_nodes: &[("noalnum_exploit", "用 ~ 位运算构造无字母数字 payload")],
+    },
+];
+
+pub fn chain_meta(id: &str) -> Option<&'static ChainMeta> {
+    CHAIN_METAS.iter().find(|c| c.id == id)
+}
+
+pub fn normalize_chain_hint(raw: &str) -> Option<String> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() || s == "auto" || s == "自动" || s == "web" {
+        return None;
+    }
+    let map: &[(&str, &str)] = &[
+        ("sqli", "sqli"), ("sql", "sqli"), ("sql注入", "sqli"), ("union", "sqli"),
+        ("sqli_bool", "sqli_bool"), ("bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"),
+        ("sqli_time", "sqli_time"), ("time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"),
+        ("ssti", "ssti"), ("模板注入", "ssti"), ("模板", "ssti"),
+        ("cmd", "cmd"), ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
+        ("lfi", "lfi"), ("路径穿越", "lfi"), ("穿越", "lfi"), ("file", "lfi"),
+        ("ssrf", "ssrf"), ("xxe", "xxe"), ("xml", "xxe"),
+        ("upload", "upload"), ("上传", "upload"), ("文件上传", "upload"),
+        ("noalnum", "noalnum"), ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
+    ];
+    for (k, v) in map {
+        if s == *k || s.contains(*k) {
+            return Some((*v).to_string());
+        }
+    }
+    None
+}
+
+fn path_hint(url: &str) -> Option<&'static str> {
+    let low = url.to_ascii_lowercase();
+    for (needle, chain) in [
+        ("/vuln/get", "sqli"), ("/vuln/bool", "sqli_bool"), ("/vuln/time", "sqli_time"),
+        ("/vuln/ssti", "ssti"), ("/vuln/cmd", "cmd"), ("/vuln/path", "lfi"),
+        ("/vuln/lfi", "lfi"), ("/vuln/ssrf", "ssrf"), ("/vuln/xxe", "xxe"),
+        ("/vuln/upload", "upload"), ("/uploads/", "upload"), ("/vuln/noalnum", "noalnum"),
+    ] {
+        if low.contains(needle) {
+            return Some(chain);
+        }
+    }
+    None
+}
+
+pub fn extract_url_from_text(text: &str) -> Option<String> {
+    for tok in text.split_whitespace() {
+        let t = tok.trim_matches(|c: char| "，。；;\"'()[]<>".contains(c));
+        if t.starts_with("http://") || t.starts_with("https://") {
+            return Some(t.to_string());
+        }
+    }
+    None
+}
+
+/// 根据输入自动识别题型并生成候选假设（不执行 IO，纯函数便于单测）。
+pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
+    budget.max_parallel = budget.max_parallel.clamp(1, 8);
+    budget.max_candidates_per_round = budget.max_candidates_per_round.clamp(2, 16);
+    budget.max_requests = budget.max_requests.max(1);
+    budget.max_duration_s = budget.max_duration_s.max(5);
+    if budget.max_cost <= 0.0 {
+        budget.max_cost = 40.0;
+    }
+    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    let mut input = input;
+    if input.target.trim().is_empty() {
+        if let Some(u) = extract_url_from_text(&input.description) {
+            input.target = u;
+        }
+    }
+    input.target = input.target.trim().to_string();
+    let mut detected = DetectedInfo::default();
+    let combined = format!(
+        "{} {} {}",
+        input.problem_type, input.description, input.attachment
+    ).to_ascii_lowercase();
+    let explicit = normalize_chain_hint(&input.problem_type);
+    let url_hint = path_hint(&input.target);
+
+    let parsed = Url::parse(&input.target).ok();
+    let qs: Vec<(String, String)> = parsed
+        .as_ref()
+        .map(|u| u.query_pairs().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+        .unwrap_or_default();
+    let has_query = !qs.is_empty();
+
+    let mut hypotheses: Vec<Hypothesis> = Vec::new();
+    let mut reasons: Vec<String> = Vec::new();
+    if explicit.is_some() {
+        reasons.push(format!("题型指定={}", input.problem_type.trim()));
+    }
+    if let Some(h) = url_hint {
+        reasons.push(format!("URL 特征匹配 {h}"));
+    }
+    for kw in split_keywords(&combined) {
+        let _ = kw;
+    }
+
+    for meta in CHAIN_METAS.iter() {
+        let mut conf = meta.base_confidence;
+        let mut signals: Vec<String> = Vec::new();
+        // URL 路径特征
+        if url_hint == Some(meta.id) {
+            conf = conf.max(0.96);
+            signals.push(format!("URL 路径命中 /vuln/{} 特征", meta.id));
+        }
+        // 关键词
+        for kw in meta.keywords {
+            if combined.contains(kw) {
+                conf += 0.16;
+                signals.push(format!("关键词命中 `{kw}`"));
+                break;
+            }
+        }
+        // 显式题型
+        if explicit.as_deref() == Some(meta.id) {
+            conf = 0.99;
+            signals.push("用户显式指定题型".into());
+        } else if let Some(ex) = explicit.as_deref() {
+            // 显式指定其他链时压低非目标候选
+            if ex != meta.id {
+                conf = (conf * 0.45).min(0.22);
+            }
+        }
+        // 参数形态
+        if has_query && meta.needs_query_param {
+            conf += 0.08;
+            signals.push("URL 含查询参数".into());
+        } else if !has_query && !meta.needs_query_param {
+            conf += 0.10;
+        }
+        // 题库/靶场常见入口提示词
+        if combined.contains("flag") && meta.family == "sql" {
+            conf += 0.03;
+        }
+        let conf = conf.clamp(0.02, 0.99);
+        let cost = meta.cost;
+        let diff = 0.0;
+        let detail = make_score(diff, conf, cost, 0, signals.clone());
+        let title = meta.title.to_string();
+        let description = format!(
+            "探测工具 {} · 预计 {:.0} 次请求 · 代价 {:.1}",
+            meta.probe_tool, cost.max(1.0), cost
+        );
+        hypotheses.push(Hypothesis {
+            id: format!("hyp-{}", meta.id),
+            chain: meta.id.to_string(),
+            title,
+            description,
+            status: HypothesisStatus::Candidate,
+            score: detail.utility,
+            confidence: conf,
+            cost,
+            response_diff: diff,
+            priority: 0,
+            score_detail: detail,
+            probe_tool: Some(meta.probe_tool.to_string()),
+            probe_done: false,
+            overrides: BTreeMap::new(),
+            evidence: signals,
+            prune_reason: None,
+            source: "heuristic".into(),
+            parallel_group: Some("round-1".into()),
+        });
+    }
+
+    // 过滤：没有查询参数时，需要参数的链若无显式/URL 提示则不参与自动候选
+    let filtered: Vec<Hypothesis> = hypotheses
+        .into_iter()
+        .filter(|h| {
+            let meta = chain_meta(&h.chain).unwrap();
+            if meta.needs_query_param && !has_query {
+                let explicit_match = explicit.as_deref() == Some(meta.id);
+                let url_match = url_hint == Some(meta.id);
+                let keyword_match = h.evidence.iter().any(|s| s.starts_with("关键词命中"));
+                explicit_match || url_match || keyword_match
+            } else {
+                true
+            }
+        })
+        .collect();
+    let mut hypotheses = filtered;
+    hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    let max_cands = budget.max_candidates_per_round.max(2);
+    if hypotheses.len() > max_cands {
+        for h in hypotheses.iter_mut().skip(max_cands) {
+            h.status = HypothesisStatus::Pruned;
+            h.prune_reason = Some(format!("超出本轮候选上限 {}（每轮最多 {} 个候选），按初始评分剪枝", max_cands, max_cands));
+        }
+        hypotheses.truncate(max_cands + 0); // 保留前 max_cands 个；被剪枝的不再展示
+    }
+    if hypotheses.is_empty() {
+        // 没参数时给 upload/xxe 兜底（不需要 query 参数）
+        hypotheses = CHAIN_METAS
+            .iter()
+            .filter(|m| !m.needs_query_param)
+            .map(|m| {
+                let detail = make_score(0.0, m.base_confidence, m.cost, 0, vec!["无查询参数，降级为无参数链候选".into()]);
+                Hypothesis {
+                    id: format!("hyp-{}", m.id), chain: m.id.to_string(), title: m.title.to_string(),
+                    description: format!("探测工具 {} · 无 query 参数候选", m.probe_tool),
+                    status: HypothesisStatus::Candidate, score: detail.utility, confidence: detail.confidence,
+                    cost: m.cost, response_diff: 0.0, priority: 0, score_detail: detail,
+                    probe_tool: Some(m.probe_tool.to_string()), probe_done: false,
+                    overrides: BTreeMap::new(), evidence: vec!["无查询参数".into()], prune_reason: None,
+                    source: "heuristic".into(), parallel_group: Some("round-1".into()),
+                }
+            })
+            .collect();
+        hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    }
+
+    let top_chain = hypotheses.first().map(|h| h.chain.clone());
+    if detected.chain.is_none() {
+        detected.chain = explicit.clone().or_else(|| url_hint.map(|s| s.to_string())).or(top_chain.clone());
+    }
+    detected.family = detected
+        .chain
+        .as_deref()
+        .and_then(chain_meta)
+        .map(|m| m.family.to_string())
+        .unwrap_or_else(|| "web".into());
+    detected.reason = if reasons.is_empty() {
+        format!("自动识别：按 URL/描述关键词给 {} 个候选打分（初始最高：{}）", hypotheses.len(), top_chain.clone().unwrap_or_else(|| "-".into()))
+    } else {
+        format!("{}；按证据/置信度/代价生成候选假设", reasons.join("；"))
+    };
+
+    let mut nodes = vec![PlanNode {
+        id: "n-root".into(),
+        title: "识别目标并生成候选假设".into(),
+        tool: None,
+        hypothesis_id: None,
+        kind: "root".into(),
+        status: NodeStatus::Ok,
+        depends_on: vec![],
+        overrides: BTreeMap::new(),
+        action_id: None,
+        score: None,
+        confidence: 0.9,
+        cost: 0.0,
+        evidence: vec![detected.reason.clone()],
+        prune_reason: None,
+        note: Some(format!("自动识别题型：{}", detected.chain.clone().unwrap_or_else(|| "未识别".into()))),
+        attempts: 0,
+    }];
+    let mut edges: Vec<PlanEdge> = Vec::new();
+    let mut edge_seq = 0;
+    for h in &hypotheses {
+        edge_seq += 1;
+        let node_id = format!("n-{}-probe", h.id);
+        nodes.push(PlanNode {
+            id: node_id.clone(),
+            title: format!("探测假设：{}", h.title),
+            tool: h.probe_tool.clone(),
+            hypothesis_id: Some(h.id.clone()),
+            kind: "probe".into(),
+            status: if h.status == HypothesisStatus::Pruned { NodeStatus::Pruned } else { NodeStatus::Pending },
+            depends_on: vec!["n-root".into()],
+            overrides: h.overrides.clone(),
+            action_id: None,
+            score: Some(h.score_detail.clone()),
+            confidence: h.confidence,
+            cost: h.cost,
+            evidence: h.evidence.clone(),
+            prune_reason: h.prune_reason.clone(),
+            note: Some(format!("候选假设 {} · 初始评分 {:.2}", h.id, h.score)),
+            attempts: 0,
+        });
+        edges.push(PlanEdge {
+            id: format!("e-{edge_seq}"), from: "n-root".into(), to: node_id, kind: "dependency".into(), label: Some("候选假设".into()),
+        });
+    }
+
+    let status = if input.target.is_empty() {
+        PlanStatus::Failed
+    } else {
+        PlanStatus::Draft
+    };
+    let message = if input.target.is_empty() {
+        "缺少目标 URL：请在顶部全局输入栏或 Plan 输入区填写 URL / 附件 / 题目描述（描述中出现 http(s):// 会自动提取）".to_string()
+    } else if parsed.is_none() {
+        "目标 URL 解析失败：请检查 URL 格式（例如 http://127.0.0.1:8899/vuln/get?id=1）".to_string()
+    } else {
+        format!("已生成 {} 个候选假设；默认并发 {} 路、每轮最多 {} 个候选，预算 {} 次请求 / {}s", hypotheses.len(), budget.max_parallel, budget.max_candidates_per_round, budget.max_requests, budget.max_duration_s)
+    };
+    let good_url = parsed.is_some();
+    Plan {
+        schema: PLAN_SCHEMA,
+        id: format!("plan-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")),
+        title: "通用 CTF Plan".into(),
+        created_at: now.clone(),
+        updated_at: now,
+        input,
+        detected,
+        status: if good_url { status } else { PlanStatus::Failed },
+        message,
+        budget,
+        hypotheses,
+        nodes,
+        edges,
+        decision: None,
+        active_hypothesis: None,
+        flag: None,
+        algorithm: AlgorithmMeta {
+            name: "CTFkit Plan Engine".into(),
+            search: "best-first search + A* 风格启发式（utility 优先 frontier；失败自动回溯候选，AND-OR 分支由 DecisionPoint 表达）".into(),
+            heuristic: "evidence(response diff) + confidence + cost + manual priority".into(),
+            scoring_formula: SCORE_FORMULA.into(),
+            scoring_version: "beta2-score-v1".into(),
+            budget_policy: "超预算暂停：继续（+20 req/+120s）/ 收窄（仅保留最高分假设 +8 req/+60s）/ 停止".into(),
+        },
+        llm: LlmConfig { enabled: false, endpoint: None, model: None, api_key_env: None, temperature: 0.2 },
+        reflections: vec![],
+        round: 0,
+    }
+}
+
+fn split_keywords(s: &str) -> Vec<&str> {
+    s.split_whitespace().filter(|x| !x.is_empty()).collect()
+}
+
+/// 按综合评分排序候选（最佳优先 frontier），返回下一个要执行的假设。
+pub fn best_next_candidate(hypotheses: &[Hypothesis]) -> Option<&Hypothesis> {
+    hypotheses
+        .iter()
+        .filter(|h| h.status == HypothesisStatus::Candidate && !h.probe_done)
+        .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// 从剩余支持假设中挑选回溯目标（次优候选）。
+pub fn pick_backtrack_target<'a>(hypotheses: &'a [Hypothesis], exclude_id: &str) -> Option<&'a Hypothesis> {
+    hypotheses
+        .iter()
+        .filter(|h| h.id != exclude_id && h.status == HypothesisStatus::Supported)
+        .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// 剪枝同轮落选假设，并写入可解释的剪枝原因。
+pub fn prune_losers(hypotheses: &mut [Hypothesis], winner_id: &str) -> Vec<String> {
+    let winner_score = hypotheses
+        .iter()
+        .find(|h| h.id == winner_id)
+        .map(|h| h.score)
+        .unwrap_or(0.0);
+    let mut pruned = Vec::new();
+    for h in hypotheses.iter_mut() {
+        if h.id == winner_id {
+            continue;
+        }
+        if h.status == HypothesisStatus::Rejected {
+            if h.prune_reason.is_none() {
+                h.prune_reason = Some(format!(
+                    "探测证据不足（response_diff={:.2}，置信度={:.2}，utility={:.2}），已拒绝该假设",
+                    h.response_diff, h.confidence, h.score
+                ));
+            }
+            continue;
+        }
+        if matches!(h.status, HypothesisStatus::Candidate | HypothesisStatus::Running | HypothesisStatus::Supported) {
+            let reason = if h.response_diff < 0.25 {
+                format!(
+                    "探测无有效信号（response_diff={:.2}，置信度={:.2}，utility={:.2}）",
+                    h.response_diff, h.confidence, h.score
+                )
+            } else if h.score + 0.12 < winner_score {
+                format!(
+                    "综合评分低于最佳假设（{:.2} < {:.2}，差 {:.2}）：响应差异/置信度/代价综合不占优",
+                    h.score, winner_score, winner_score - h.score
+                )
+            } else {
+                format!("同轮候选去重：保留评分最高假设（{winner_id}）")
+            };
+            h.status = HypothesisStatus::Pruned;
+            h.prune_reason = Some(reason.clone());
+            pruned.push(h.id.clone());
+        }
+    }
+    pruned
+}
+
+/// 在已支持的假设里选最佳；若自动识别的主链也在支持列表且分数接近（差 ≤0.15），优先主链，避免旁路扫描误报抢跑。
+pub fn pick_winner(hypotheses: &[Hypothesis], preferred_chain: Option<&str>) -> Option<Hypothesis> {
+    let supported: Vec<&Hypothesis> = hypotheses.iter().filter(|h| h.status == HypothesisStatus::Supported).collect();
+    let best = supported
+        .iter()
+        .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|h| (*h).clone())?;
+    if let Some(pref) = preferred_chain {
+        if let Some(p) = supported.iter().find(|h| h.chain == pref) {
+            if best.chain != pref && p.score + 0.15 >= best.score {
+                return Some((*p).clone());
+            }
+        }
+    }
+    Some(best)
+}
+
+/// 校验 Plan DAG：边端点存在且无环。
+pub fn validate_dag(nodes: &[PlanNode], edges: &[PlanEdge]) -> Result<(), String> {
+    let ids: Vec<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
+    for n in nodes {
+        for dep in &n.depends_on {
+            if !ids.contains(&dep.as_str()) {
+                return Err(format!("节点 {} 依赖不存在的节点: {}", n.id, dep));
+            }
+        }
+    }
+    for e in edges {
+        if !ids.contains(&e.from.as_str()) || !ids.contains(&e.to.as_str()) {
+            return Err(format!("边 {} 引用了不存在的节点: {} -> {}", e.id, e.from, e.to));
+        }
+    }
+    // 方向约定：依赖/前置 → 后继（depends_on 与 edge.from -> edge.to 同向）。
+    // 出边 = edge.from == cur 的 to + depends_on 包含 cur 的节点。
+    fn outgoing(cur: &str, nodes: &[PlanNode], edges: &[PlanEdge]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for e in edges.iter().filter(|e| e.from == cur) {
+            if !out.contains(&e.to) {
+                out.push(e.to.clone());
+            }
+        }
+        for n in nodes.iter().filter(|n| n.depends_on.iter().any(|d| d == cur)) {
+            if !out.contains(&n.id) {
+                out.push(n.id.clone());
+            }
+        }
+        out
+    }
+    fn dfs(
+        cur: &str,
+        nodes: &[PlanNode],
+        edges: &[PlanEdge],
+        visiting: &mut Vec<String>,
+        done: &mut Vec<String>,
+    ) -> Result<(), String> {
+        if done.iter().any(|x| x == cur) {
+            return Ok(());
+        }
+        if visiting.iter().any(|x| x == cur) {
+            return Err(format!("DAG 存在环：{cur}"));
+        }
+        visiting.push(cur.to_string());
+        for nxt in outgoing(cur, nodes, edges) {
+            dfs(&nxt, nodes, edges, visiting, done)?;
+        }
+        visiting.pop();
+        done.push(cur.to_string());
+        Ok(())
+    }
+    let mut visiting: Vec<String> = Vec::new();
+    let mut done: Vec<String> = Vec::new();
+    for id in &ids {
+        dfs(id, nodes, edges, &mut visiting, &mut done)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Session 集成：预算 / 并发探测 / 评分剪枝 / 回溯 / LLM / Solver
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct ProbeOutcome {
+    hypothesis_id: String,
+    node_id: String,
+    rec: Option<RunRecord>,
+    error: Option<String>,
+    blocked: Option<TargetDecision>,
+}
+
+impl Session {
+    // ---- 预算钩子（由 solver::run_step 调用） ----
+
+    pub(crate) fn plan_before_request(&mut self, _tool_id: &str) -> Option<SqliOutcome> {
+        let plan = self.ws.plan.as_ref()?;
+        let b = &plan.budget;
+        let reason = if b.requests_used >= b.max_requests {
+            Some(format!("请求数预算耗尽（{}/{}）", b.requests_used, b.max_requests))
+        } else if b.elapsed_ms >= b.max_duration_s.saturating_mul(1000) {
+            Some(format!("时长预算耗尽（{:.1}s / {}s）", b.elapsed_ms as f64 / 1000.0, b.max_duration_s))
+        } else if b.cost_used >= b.max_cost {
+            Some(format!("代价预算耗尽（{:.1} / {:.1}）", b.cost_used, b.max_cost))
+        } else {
+            None
+        };
+        match reason {
+            Some(r) => Some(self.plan_budget_pause(r)),
+            None => None,
+        }
+    }
+
+    pub(crate) fn plan_after_request(&mut self, rec: &RunRecord) {
+        let Some(plan) = self.ws.plan.as_mut() else { return };
+        plan.budget.requests_used += 1;
+        plan.budget.elapsed_ms += rec.duration_ms;
+        plan.budget.cost_used += 1.0 + (rec.duration_ms as f64 / 1000.0) * 0.05;
+        plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    }
+
+    fn plan_budget_pause(&mut self, reason: String) -> SqliOutcome {
+        let options = vec![
+            BranchOption {
+                id: "budget-continue".into(),
+                label: "追加预算继续".into(),
+                detail: "预算 +20 次请求 / +120s，继续当前最佳假设".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("budget-continue".into()) },
+            },
+            BranchOption {
+                id: "budget-narrow".into(),
+                label: "收窄范围继续".into(),
+                detail: "仅保留最高分假设，预算 +8 次请求 / +60s".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("budget-narrow".into()) },
+            },
+            BranchOption {
+                id: "budget-stop".into(),
+                label: "停止并保留现场".into(),
+                detail: "停止自动计划，保留当前动作/事实/证据，可稍后手动重跑".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("budget-stop".into()) },
+            },
+        ];
+        let dp = DecisionPoint {
+            id: "budget_exhausted".into(),
+            step: "budget".into(),
+            title: "预算耗尽".into(),
+            reason: reason.clone(),
+            options,
+        };
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.status = PlanStatus::BudgetExhausted;
+            plan.budget.over_budget = true;
+            plan.budget.over_budget_reason = Some(reason.clone());
+            plan.decision = Some(dp.clone());
+            plan.message = format!("{reason}：请选择继续 / 收窄 / 停止");
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        }
+        self.pending.clear();
+        for o in &dp.options {
+            self.pending.insert(o.id.clone(), o.clone());
+        }
+        self.ws.decision = Some(dp.clone());
+        let _ = self.ws.save_state();
+        SqliOutcome::NeedsDecision {
+            decision: dp,
+            message: "已超出预算：请选择 继续 / 收窄 / 停止".into(),
+        }
+    }
+
+    // ---- 公开 Plan API ----
+
+    /// 通用规划入口：目标 URL / 附件 / 题型 / 描述 → 自动识别 + 并行假设探测 + 评分剪枝 + 执行 SQLi/Web 链。
+    pub fn plan_start(&mut self, input: PlanInput) -> SqliOutcome {
+        self.plan_start_with_budget(input, None)
+    }
+
+    /// 带预算覆盖的规划入口（前端设置好预算后生成 Plan / CLI --budget-*）。
+    pub fn plan_start_with_budget(&mut self, input: PlanInput, budget_override: Option<PlanBudget>) -> SqliOutcome {
+        let budget = budget_override
+            .or_else(|| {
+                self.ws.plan.as_ref().map(|p| PlanBudget {
+                    max_parallel: p.budget.max_parallel,
+                    max_candidates_per_round: p.budget.max_candidates_per_round,
+                    max_requests: p.budget.max_requests,
+                    max_duration_s: p.budget.max_duration_s,
+                    max_cost: p.budget.max_cost,
+                    ..PlanBudget::default()
+                })
+            })
+            .unwrap_or_default();
+        let mut plan = build_plan(input.clone(), budget);
+        if let Some(prev) = self.ws.plan.as_ref() {
+            plan.llm = prev.llm.clone();
+            plan.reflections = prev.reflections.clone();
+        }
+        if let Some(pending) = self.llm_pending.clone() {
+            plan.llm = pending;
+        }
+        if plan.input.target.is_empty() || Url::parse(&plan.input.target).is_err() {
+            plan.status = PlanStatus::Failed;
+            let msg = plan.message.clone();
+            self.ws.plan = Some(plan);
+            self.ws.decision = None;
+            self.pending.clear();
+            let _ = self.ws.save_state();
+            return SqliOutcome::Failed { message: msg };
+        }
+        let url = plan.input.target.clone();
+        let parsed = Url::parse(&url).unwrap();
+        let qs: Vec<(String, String)> = parsed.query_pairs().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let param = qs.first().map(|(k, _)| k.clone());
+        let base = param.as_ref().and_then(|p| qs.iter().find(|(k, _)| k == p).map(|(_, v)| v.clone())).filter(|v| !v.is_empty()).unwrap_or_else(|| "1".into());
+        // 盲注（布尔/时间）在数字型参数（如 ?id=1）上默认使用空引号，避免首次校准/判据探测全部落空。
+        let base_is_numeric = !base.is_empty()
+            && base.chars().all(|c| c.is_ascii_digit() || c == '-')
+            && base.chars().any(|c| c.is_ascii_digit());
+        let detected_chain = plan.detected.chain.as_deref().unwrap_or("");
+        let default_quote = if matches!(detected_chain, "sqli_bool" | "sqli_time") && base_is_numeric {
+            ""
+        } else {
+            "'"
+        };
+        let quote_val = input.quote.clone().unwrap_or_else(|| default_quote.into());
+        let comment_val = input.comment.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "-- -".into());
+
+        self.ws.plan = Some(plan);
+        self.ws.decision = None;
+        self.pending.clear();
+        self.active_chain = None;
+        self.tried_options.clear();
+        self.web_options = Map::new();
+        for (k, v) in &input.options {
+            self.web_options.insert(k.clone(), Value::String(v.clone()));
+        }
+        self.ws.facts.set("target.url", &url, "plan");
+        if let Some(p) = &param {
+            self.ws.facts.set("target.param", p, "plan");
+        }
+        self.ws.facts.set("target.base", &base, "plan");
+        self.ws.facts.set("target.quote", &quote_val, "plan");
+        self.ws.facts.set("target.comment", &comment_val, "plan");
+        if !input.attachment.trim().is_empty() {
+            self.ws.facts.set("target.attachment", input.attachment.trim(), "plan");
+        }
+        let _ = self.ws.save_state();
+
+        let d = self.ws.policy.check(&url, true);
+        if !d.is_allowed() {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.status = PlanStatus::NeedsAuth;
+                plan.message = "目标尚未授权：确认后会加入当前工作区白名单并继续 Plan".into();
+            }
+            let _ = self.ws.save_state();
+            return SqliOutcome::NeedsAuth {
+                auth: d,
+                message: "目标尚未授权：确认后会把该 host 加入当前工作区白名单并继续当前 Plan".into(),
+            };
+        }
+        self.plan_execute_frontier()
+    }
+
+    /// 授权后 / 预算追加后恢复当前 Plan。
+    pub fn plan_resume(&mut self) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.clone() else {
+            return SqliOutcome::Failed { message: "当前工作区没有 Plan，请先输入目标生成计划".into() };
+        };
+        let url = plan.input.target.clone();
+        if !url.is_empty() {
+            let d = self.ws.policy.check(&url, true);
+            if !d.is_allowed() {
+                return SqliOutcome::NeedsAuth {
+                    auth: d,
+                    message: "目标尚未授权：确认后继续当前 Plan".into(),
+                };
+            }
+        }
+        self.ws.decision = None;
+        self.pending.clear();
+        if let Some(p) = self.ws.plan.as_mut() {
+            p.decision = None;
+            if p.status == PlanStatus::NeedsDecision || p.status == PlanStatus::NeedsAuth || p.status == PlanStatus::BudgetExhausted {
+                p.status = PlanStatus::Running;
+                p.message = "恢复 Plan 执行".into();
+            }
+        }
+        let _ = self.ws.save_state();
+        if let Some(plan) = self.ws.plan.clone() {
+            if plan.active_hypothesis.is_some() {
+                return self.plan_execute_selected();
+            }
+        }
+        self.plan_execute_frontier()
+    }
+
+    fn plan_execute_frontier(&mut self) -> SqliOutcome {
+        loop {
+            // 若已有最终 flag / 失败，直接返回
+            if let Some(plan) = self.ws.plan.clone() {
+                if plan.status == PlanStatus::FlagFound {
+                    if let Some(f) = plan.flag {
+                        return SqliOutcome::FlagFound { flag: f, message: plan.message };
+                    }
+                }
+                if plan.status == PlanStatus::Failed {
+                    return SqliOutcome::Failed { message: plan.message };
+                }
+                if let Some(s) = self.plan_budget_pause_if_needed() {
+                    return s;
+                }
+            } else {
+                return SqliOutcome::Failed { message: "没有 Plan".into() };
+            }
+            let (round_no, candidates) = {
+                let plan = self.ws.plan.as_ref().unwrap();
+                let remaining = plan.budget.max_requests.saturating_sub(plan.budget.requests_used) as usize;
+                let mut cands: Vec<Hypothesis> = plan
+                    .hypotheses
+                    .iter()
+                    .filter(|h| h.status == HypothesisStatus::Candidate && !h.probe_done)
+                    .cloned()
+                    .collect();
+                cands.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+                let take = cands.len().min(plan.budget.max_parallel).min(remaining).min(plan.budget.max_candidates_per_round);
+                (plan.round + 1, cands.into_iter().take(take).collect::<Vec<_>>())
+            };
+            if candidates.is_empty() {
+                // 检查是否还有 Supported（例如并行批次已支持但尚未选中）
+                let supported = self
+                    .ws
+                    .plan
+                    .as_ref()
+                    .and_then(|p| p.hypotheses.iter().filter(|h| h.status == HypothesisStatus::Supported).max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal)).cloned());
+                if let Some(winner) = supported {
+                    self.plan_select_and_execute(&winner.id);
+                    match self.plan_execute_selected() {
+                        SqliOutcome::FlagFound { .. } => {
+                            if let Some(plan) = self.ws.plan.clone() {
+                                if let Some(f) = plan.flag { return SqliOutcome::FlagFound { flag: f, message: plan.message }; }
+                            }
+                        }
+                        SqliOutcome::NeedsDecision { .. } => {}
+                        other => return other,
+                    }
+                    if let Some(plan) = self.ws.plan.clone() {
+                        if plan.status == PlanStatus::BudgetExhausted || plan.status == PlanStatus::NeedsDecision || plan.status == PlanStatus::NeedsAuth {
+                            if let Some(dp) = plan.decision.clone() {
+                                if plan.status == PlanStatus::BudgetExhausted {
+                                    return SqliOutcome::NeedsDecision { decision: dp, message: plan.message };
+                                }
+                            }
+                        }
+                    }
+                }
+                return self.plan_exhausted_decision();
+            }
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.round = round_no;
+                plan.status = PlanStatus::Running;
+                plan.message = format!("第 {} 轮：并行探测 {} 个候选假设", round_no, candidates.len());
+                plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            }
+            // 预建/准备 probe 节点 & jobs
+            let mut probe_nodes: Vec<(String, String)> = Vec::new();
+            let job_data: Vec<(String, String, Map<String, Value>)> = candidates
+                .iter()
+                .map(|h| {
+                    let tool = h.probe_tool.clone().unwrap_or_else(|| "orderby_probe".into());
+                    (h.id.clone(), tool.clone(), self.filter_options(&tool))
+                })
+                .collect();
+            let mut jobs: Vec<(String, Map<String, Value>)> = Vec::new();
+            {
+                let plan = self.ws.plan.as_mut().unwrap();
+                for (hid, tool, ov) in &job_data {
+                    let h = candidates.iter().find(|x| x.id == *hid).unwrap();
+                    let node_id = format!("n-{}-probe", h.id);
+                    if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == node_id) {
+                        n.status = NodeStatus::Running;
+                        n.note = Some(format!("第 {} 轮并行探测", round_no));
+                        n.attempts += 1;
+                    } else {
+                        plan.nodes.push(PlanNode {
+                            id: node_id.clone(), title: format!("探测假设：{}", h.title),
+                            tool: Some(tool.clone()), hypothesis_id: Some(h.id.clone()), kind: "probe".into(),
+                            status: NodeStatus::Running, depends_on: vec!["n-root".into()],
+                            overrides: h.overrides.clone(), action_id: None, score: Some(h.score_detail.clone()),
+                            confidence: h.confidence, cost: h.cost, evidence: h.evidence.clone(),
+                            prune_reason: None, note: Some(format!("第 {} 轮并行探测", round_no)), attempts: 1,
+                        });
+                        plan.edges.push(PlanEdge {
+                            id: format!("e-{}-{}", plan.edges.len() + 1, node_id),
+                            from: "n-root".into(), to: node_id.clone(), kind: "dependency".into(),
+                            label: Some("候选假设".into()),
+                        });
+                    }
+                    probe_nodes.push((h.id.clone(), node_id));
+                    jobs.push((tool.clone(), ov.clone()));
+                }
+                for h in plan.hypotheses.iter_mut() {
+                    if candidates.iter().any(|c| c.id == h.id) {
+                        h.status = HypothesisStatus::Running;
+                        h.parallel_group = Some(format!("round-{}", round_no));
+                    }
+                }
+            }
+            let results = self.runner.run_tool_batch(&mut self.ws, &jobs);
+            let mut outcomes: Vec<ProbeOutcome> = Vec::new();
+            for (i, res) in results.into_iter().enumerate() {
+                let (hid, nid) = probe_nodes[i].clone();
+                match res {
+                    Ok(rec) => outcomes.push(ProbeOutcome { hypothesis_id: hid, node_id: nid, rec: Some(rec), error: None, blocked: None }),
+                    Err(crate::runner::RunnerError::PolicyBlocked(d)) => outcomes.push(ProbeOutcome { hypothesis_id: hid, node_id: nid, rec: None, error: None, blocked: Some(d) }),
+                    Err(e) => outcomes.push(ProbeOutcome { hypothesis_id: hid, node_id: nid, rec: None, error: Some(e.to_string()), blocked: None }),
+                }
+            }
+            if let Some(b) = outcomes.iter().find_map(|o| o.blocked.clone()) {
+                return SqliOutcome::NeedsAuth { auth: b, message: "该操作超出当前白名单授权范围，请先确认后再继续".into() };
+            }
+            // 结算每个 probe：证据评分、节点、预算
+            for o in &outcomes {
+                let chain = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.chain.clone()).unwrap_or_default();
+                match &o.rec {
+                    Some(rec) => {
+                        let (diff, conf, signals, evidence) = self.plan_probe_evidence(&chain, rec);
+                        let priority = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.priority).unwrap_or(0);
+                        let cost = chain_meta(&chain).map(|m| m.cost).unwrap_or(2.0);
+                        let detail = make_score(diff, conf, cost, priority, signals.clone());
+                        let supported = diff >= 0.60 || rec.flag.is_some() || scan_hit(rec);
+                        if let Some(plan) = self.ws.plan.as_mut() {
+                            plan.budget.requests_used += 1;
+                            plan.budget.elapsed_ms += rec.duration_ms;
+                            plan.budget.cost_used += 1.0 + (rec.duration_ms as f64 / 1000.0) * 0.05;
+                            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                            if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == o.node_id) {
+                                n.action_id = Some(rec.id.clone());
+                                n.status = match rec.status.as_str() {
+                                    "ok" => NodeStatus::Ok, "blocked" => NodeStatus::Blocked, _ => NodeStatus::Failed,
+                                };
+                                n.score = Some(detail.clone());
+                                n.confidence = conf;
+                                n.cost = cost;
+                                n.evidence = evidence.clone();
+                            }
+                            if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == o.hypothesis_id) {
+                                h.probe_done = true;
+                                h.response_diff = diff;
+                                h.confidence = conf;
+                                h.score = detail.utility;
+                                h.score_detail = detail;
+                                h.evidence = evidence;
+                                h.status = if supported { HypothesisStatus::Supported } else { HypothesisStatus::Rejected };
+                                if !supported {
+                                    h.prune_reason = Some(format!("探测未通过阈值（response_diff={:.2}, confidence={:.2}, utility={:.2}）", diff, conf, h.score));
+                                }
+                            }
+                        }
+                    }
+                    None => {
+                        let err = o.error.clone().unwrap_or_else(|| "探测执行失败".into());
+                        if let Some(plan) = self.ws.plan.as_mut() {
+                            plan.budget.requests_used += 1;
+                            if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == o.node_id) {
+                                n.status = NodeStatus::Failed;
+                                n.evidence.push(err.clone());
+                            }
+                            if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == o.hypothesis_id) {
+                                h.probe_done = true;
+                                h.status = HypothesisStatus::Rejected;
+                                h.prune_reason = Some(format!("探测执行失败：{err}"));
+                            }
+                        }
+                    }
+                }
+            }
+            // 选择本轮最佳 Supported → 剪枝其余 → 继续执行；否则下一轮继续找剩余候选
+            let winner = {
+                let plan = self.ws.plan.as_ref().unwrap();
+                pick_winner(&plan.hypotheses, plan.detected.chain.as_deref())
+            };
+            if let Some(w) = winner {
+                // 剪枝同轮落选者
+                let pruned = {
+                    let plan = self.ws.plan.as_mut().unwrap();
+                    let lower = prune_losers(&mut plan.hypotheses, &w.id);
+                    for h in plan.hypotheses.iter().filter(|h| lower.contains(&h.id)) {
+                        let reason = h.prune_reason.clone().unwrap_or_default();
+                        for n in plan.nodes.iter_mut().filter(|n| n.hypothesis_id.as_deref() == Some(h.id.as_str())) {
+                            n.prune_reason = Some(reason.clone());
+                        }
+                    }
+                    lower
+                };
+                let _ = pruned;
+                self.plan_select_and_execute(&w.id);
+                // 可选 LLM 观察反思（默认关闭；失败不影响算法）
+                self.plan_maybe_reflect("probe_round");
+                let out = self.plan_execute_selected();
+                match out {
+                    SqliOutcome::FlagFound { .. } => {
+                        self.plan_sync_from_actions();
+                        if let Some(plan) = self.ws.plan.clone() {
+                            if let Some(f) = plan.flag {
+                                return SqliOutcome::FlagFound { flag: f, message: plan.message };
+                            }
+                        }
+                        return out;
+                    }
+                    SqliOutcome::NeedsDecision { decision, .. } => {
+                        // 预算耗尽 / 需要决策：直接返回（决策选项由 solver 或预算给出）
+                        return SqliOutcome::NeedsDecision { decision, message: "Plan 已暂停：请选择下一步方案".into() };
+                    }
+                    SqliOutcome::NeedsAuth { .. } => return out,
+                    SqliOutcome::Failed { .. } | SqliOutcome::Done { .. } => {
+                        // 回溯：若还有 Supported 候选则自动尝试
+                        let next = self.ws.plan.as_ref().and_then(|p| pick_backtrack_target(&p.hypotheses, &w.id)).cloned();
+                        if let Some(nh) = next {
+                            if let Some(plan) = self.ws.plan.as_mut() {
+                                if let Some(cur) = plan.hypotheses.iter_mut().find(|h| h.id == w.id) {
+                                    cur.status = HypothesisStatus::Failed;
+                                    cur.prune_reason = Some(format!("执行阶段未命中，自动回溯至次优假设 {}", nh.id));
+                                }
+                                let last_node = plan.nodes.iter().rev().find(|n| n.hypothesis_id.as_deref() == Some(w.id.as_str())).map(|n| n.id.clone()).unwrap_or_else(|| "n-root".into());
+                                let next_probe = format!("n-{}-probe", nh.id);
+                                plan.edges.push(PlanEdge {
+                                    id: format!("e-fallback-{}", plan.edges.len() + 1),
+                                    from: last_node, to: next_probe, kind: "fallback".into(),
+                                    label: Some("失败回溯".into()),
+                                });
+                            }
+                            self.plan_select_and_execute(&nh.id);
+                            let out2 = self.plan_execute_selected();
+                            if let SqliOutcome::FlagFound { .. } = out2 {
+                                self.plan_sync_from_actions();
+                                if let Some(plan) = self.ws.plan.clone() {
+                                    if let Some(f) = plan.flag { return SqliOutcome::FlagFound { flag: f, message: plan.message }; }
+                                }
+                            }
+                            return out2;
+                        }
+                        // 可选 LLM 语义分支回溯：当前假设失败且无已支持候选时，继续探测 LLM 建议的新候选
+                        let llm_next = self.ws.plan.as_ref().and_then(|p| {
+                            p.hypotheses
+                                .iter()
+                                .filter(|h| h.status == HypothesisStatus::Candidate && !h.probe_done && h.source == "llm")
+                                .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+                                .cloned()
+                        });
+                        if let Some(lh) = llm_next {
+                            if let Some(plan) = self.ws.plan.as_mut() {
+                                if let Some(cur) = plan.hypotheses.iter_mut().find(|h| h.id == w.id) {
+                                    cur.status = HypothesisStatus::Failed;
+                                    cur.prune_reason = Some(format!("执行阶段未命中，自动回溯至 LLM 语义分支 {}", lh.id));
+                                }
+                                let last_node = plan.nodes.iter().rev().find(|n| n.hypothesis_id.as_deref() == Some(w.id.as_str())).map(|n| n.id.clone()).unwrap_or_else(|| "n-root".into());
+                                plan.edges.push(PlanEdge {
+                                    id: format!("e-fallback-llm-{}", plan.edges.len() + 1),
+                                    from: last_node, to: format!("n-{}-probe", lh.id), kind: "fallback".into(),
+                                    label: Some("回溯到 LLM 语义分支".into()),
+                                });
+                            }
+                            continue;
+                        }
+                        return out;
+                    }
+                }
+            } else {
+                // 本轮没有 Supported，继续下一轮；若候选已经全部探测完则给出通用决策
+                let remaining_any = self.ws.plan.as_ref().map(|p| p.hypotheses.iter().any(|h| h.status == HypothesisStatus::Candidate && !h.probe_done)).unwrap_or(false);
+                if !remaining_any {
+                    // 可选 LLM 观察反思（默认关闭）：候选全部失败时允许 LLM 提出语义分支再试一轮
+                    let already_reflected = self.ws.plan.as_ref().map(|p| p.reflections.iter().any(|r| r.stage == "exhausted")).unwrap_or(false);
+                    if !already_reflected {
+                        self.plan_maybe_reflect("exhausted");
+                        let llm_added = self.ws.plan.as_ref().map(|p| p.hypotheses.iter().any(|h| h.status == HypothesisStatus::Candidate && !h.probe_done && h.source == "llm")).unwrap_or(false);
+                        if llm_added {
+                            continue;
+                        }
+                    }
+                    return self.plan_exhausted_decision();
+                }
+            }
+        }
+    }
+
+    fn plan_budget_pause_if_needed(&mut self) -> Option<SqliOutcome> {
+        let (reason, paused) = {
+            let plan = self.ws.plan.as_ref()?;
+            let b = &plan.budget;
+            let reason = if b.requests_used >= b.max_requests {
+                Some(format!("请求数预算耗尽（{}/{}）", b.requests_used, b.max_requests))
+            } else if b.elapsed_ms >= b.max_duration_s.saturating_mul(1000) {
+                Some(format!("时长预算耗尽（{:.1}s / {}s）", b.elapsed_ms as f64 / 1000.0, b.max_duration_s))
+            } else if b.cost_used >= b.max_cost {
+                Some(format!("代价预算耗尽（{:.1} / {:.1}）", b.cost_used, b.max_cost))
+            } else { None };
+            (reason, plan.status == PlanStatus::BudgetExhausted)
+        };
+        if paused && self.ws.decision.is_some() {
+            return Some(SqliOutcome::NeedsDecision {
+                decision: self.ws.decision.clone().unwrap(),
+                message: "预算耗尽：请选择 继续 / 收窄 / 停止".into(),
+            });
+        }
+        reason.map(|r| self.plan_budget_pause(r))
+    }
+
+    fn plan_probe_evidence(&self, chain: &str, rec: &RunRecord) -> (f64, f64, Vec<String>, Vec<String>) {
+        let mut signals: Vec<String> = Vec::new();
+        let mut evidence: Vec<String> = Vec::new();
+        if let Some(flag) = &rec.flag {
+            evidence.push(format!("探测直接命中 flag：{flag}"));
+        }
+        let first_line = rec.stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(140).collect::<String>();
+        if !first_line.is_empty() { evidence.push(first_line); }
+        match chain {
+            "sqli" => {
+                if let Some(c) = self.ws.facts.get("sqli.columns") {
+                    signals.push("ORDER BY 探列触发差异".into());
+                    signals.push(format!("sqli.columns={c}"));
+                    evidence.push(format!("ORDER BY 探测到列数 {}", c));
+                    return (0.95, 0.99, signals, evidence);
+                }
+                signals.push("未得到 sqli.columns".into());
+                evidence.push(format!("orderby_probe 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.25 } else { 0.10 }, 0.25, signals, evidence)
+            }
+            "sqli_bool" => {
+                if self.ws.facts.get("sqli.bool_true").is_some() {
+                    signals.push("bool_compare 找到真假响应判据".into());
+                    if let Some(t) = self.ws.facts.get("sqli.bool_true") { evidence.push(format!("true 判据={t}")); }
+                    return (0.90, 0.88, signals, evidence);
+                }
+                signals.push("无稳定真假判据".into());
+                (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.22, signals, evidence)
+            }
+            "sqli_time" => {
+                if self.ws.facts.get("sqli.time_threshold").is_some() && self.ws.facts.get("sqli.time_sleep").is_some() {
+                    signals.push("time_calibrate 校准到 sleep 延迟".into());
+                    if let Some(s) = self.ws.facts.get("sqli.time_sleep") { evidence.push(format!("sleep 判据={s}")); }
+                    return (0.90, 0.86, signals, evidence);
+                }
+                signals.push("未校准到可用延迟".into());
+                (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.22, signals, evidence)
+            }
+            _ => {
+                if scan_hit(rec) {
+                    signals.push(format!("{} 扫描命中", chain));
+                    if let Some(j) = &rec.json {
+                        evidence.push(format!("扫描 JSON 命中：{}", serde_json::to_string(j).unwrap_or_default().chars().take(180).collect::<String>()));
+                    }
+                    if let Some(p) = self.ws.facts.get("web.param") {
+                        let p = p.to_string();
+                        if !p.is_empty() && p != "POST body" {
+                            evidence.push(format!("命中参数={p}"));
+                        }
+                    }
+                    return (0.92, 0.90, signals, evidence);
+                }
+                signals.push(format!("{chain} 扫描未命中"));
+                evidence.push(format!("{} 状态={} exit={:?}", chain, rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.22 } else { 0.08 }, 0.25, signals, evidence)
+            }
+        }
+    }
+
+    fn plan_select_and_execute(&mut self, hyp_id: &str) {
+        let chain = {
+            let Some(plan) = self.ws.plan.as_mut() else { return };
+            if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == hyp_id) {
+                h.status = HypothesisStatus::Selected;
+                h.prune_reason = None;
+            }
+            plan.active_hypothesis = Some(hyp_id.to_string());
+            plan.hypotheses.iter().find(|h| h.id == hyp_id).map(|h| h.chain.clone()).unwrap_or_else(|| "sqli".into())
+        };
+        self.active_chain = Some(chain.clone());
+        self.tried_options.clear();
+        self.ws.decision = None;
+        self.pending.clear();
+        self.ws.facts.set("web.chain", chain.clone(), "plan");
+        if chain == "sqli" || chain == "sqli_bool" || chain == "sqli_time" {
+            // 复用已有事实
+        } else if let Some(p) = self.ws.facts.get("web.param") {
+            let p = p.to_string();
+            if !p.is_empty() && p != "POST body" {
+                self.ws.facts.set("target.param", p, "plan");
+            }
+        }
+        self.plan_ensure_follow_nodes(&chain);
+        let _ = self.ws.save_state();
+    }
+
+    fn plan_ensure_follow_nodes(&mut self, chain: &str) {
+        let Some(meta) = chain_meta(chain) else { return };
+        let Some(plan) = self.ws.plan.as_mut() else { return };
+        let hyp_id = plan.active_hypothesis.clone().unwrap_or_default();
+        let probe_node = plan.nodes.iter().find(|n| n.kind == "probe" && n.hypothesis_id.as_deref() == Some(hyp_id.as_str())).map(|n| n.id.clone()).unwrap_or_else(|| "n-root".into());
+        let mut prev = probe_node;
+        let mut idx = 0;
+        for (tool, title) in meta.follow_nodes {
+            idx += 1;
+            let id = format!("n-{}-step-{}", hyp_id, idx);
+            if plan.nodes.iter().any(|n| n.id == id) {
+                prev = id;
+                continue;
+            }
+            plan.nodes.push(PlanNode {
+                id: id.clone(),
+                title: (*title).to_string(),
+                tool: Some((*tool).to_string()),
+                hypothesis_id: Some(hyp_id.clone()),
+                kind: "step".into(),
+                status: NodeStatus::Pending,
+                depends_on: vec![prev.clone()],
+                overrides: BTreeMap::new(),
+                action_id: None,
+                score: None,
+                confidence: 0.0,
+                cost: 1.0,
+                evidence: vec![],
+                prune_reason: None,
+                note: None,
+                attempts: 0,
+            });
+            plan.edges.push(PlanEdge {
+                id: format!("e-step-{}-{}", plan.edges.len() + 1, idx),
+                from: prev.clone(),
+                to: id.clone(),
+                kind: "dependency".into(),
+                label: Some("下一步".into()),
+            });
+            prev = id;
+        }
+    }
+
+    fn plan_execute_selected(&mut self) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.clone() else {
+            return SqliOutcome::Failed { message: "没有 Plan".into() };
+        };
+        let hyp_id = plan.active_hypothesis.clone().unwrap_or_default();
+        let chain = plan
+            .hypotheses
+            .iter()
+            .find(|h| h.id == hyp_id)
+            .map(|h| h.chain.clone())
+            .unwrap_or_else(|| self.active_chain.clone().unwrap_or_else(|| "sqli".into()));
+        self.active_chain = Some(chain.clone());
+        let outcome = match chain.as_str() {
+            "sqli" => {
+                if self.ws.facts.get("sqli.columns").is_none() {
+                    match self.run_step("orderby_probe", Map::new()) {
+                        Ok(_) => {}
+                        Err(out) => return out,
+                    }
+                }
+                if self.ws.facts.get("sqli.echo_col").is_none() {
+                    match self.run_step("union_probe", Map::new()) {
+                        Ok(rec) => {
+                            if rec.status != "ok" || self.ws.facts.get("sqli.echo_col").is_none() {
+                                return self.plan_after_stage_decision("union_probe", plan.decision.clone());
+                            }
+                        }
+                        Err(out) => return out,
+                    }
+                }
+                self.stage_extract()
+            }
+            "sqli_bool" => {
+                if self.ws.facts.get("sqli.bool_true").is_none() {
+                    self.stage_bool_compare(true)
+                } else {
+                    self.stage_bool_engine()
+                }
+            }
+            "sqli_time" => {
+                if self.ws.facts.get("sqli.time_threshold").is_none() || self.ws.facts.get("sqli.time_sleep").is_none() {
+                    self.stage_time_calibrate(true)
+                } else {
+                    self.stage_time_engine(false)
+                }
+            }
+            _ => {
+                if let Some(meta) = chain_meta(&chain) {
+                    let exploit = meta.exploit_tool.unwrap_or("");
+                    let already = self.ws.actions.iter().any(|a| a.tool == exploit);
+                    if !already {
+                        self.stage_web_exploit(&chain)
+                    } else {
+                        SqliOutcome::Done { message: "利用动作已执行但未命中 flag；可在步骤卡换策略重跑".into() }
+                    }
+                } else {
+                    SqliOutcome::Failed { message: format!("未知链：{chain}") }
+                }
+            }
+        };
+        self.plan_sync_from_actions();
+        match &outcome {
+            SqliOutcome::FlagFound { flag, message } => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.status = PlanStatus::FlagFound;
+                    plan.flag = Some(flag.clone());
+                    plan.message = message.clone();
+                    plan.decision = None;
+                    plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                }
+            }
+            SqliOutcome::NeedsDecision { decision, .. } => {
+                if decision.id == "budget_exhausted" {
+                    // 已由 plan_budget_pause 写入
+                } else if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.status = PlanStatus::NeedsDecision;
+                    plan.message = decision.reason.clone();
+                    plan.decision = Some(decision.clone());
+                    plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                }
+            }
+            SqliOutcome::NeedsAuth { .. } => {}
+            SqliOutcome::Failed { message } => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.message = message.clone();
+                }
+            }
+            SqliOutcome::Done { .. } => {}
+        }
+        let _ = self.ws.save_state();
+        outcome
+    }
+
+    fn plan_after_stage_decision(&mut self, _tool: &str, _prev: Option<DecisionPoint>) -> SqliOutcome {
+        self.plan_sync_from_actions();
+        if let Some(dp) = self.ws.decision.clone() {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.status = PlanStatus::NeedsDecision;
+                plan.decision = Some(dp.clone());
+                plan.message = dp.reason.clone();
+            }
+            let _ = self.ws.save_state();
+            SqliOutcome::NeedsDecision { decision: dp, message: "Plan 已暂停：请选择下一步方案".into() }
+        } else {
+            SqliOutcome::Failed { message: "当前步骤未产出预期事实".into() }
+        }
+    }
+
+    /// 把动作流同步进 Plan 节点/边，并标记剩余 pending 节点状态。
+    pub fn plan_sync_from_actions(&mut self) {
+        let Some(mut plan) = self.ws.plan.clone() else { return };
+        let action_ids: Vec<String> = self.ws.actions.iter().map(|a| a.id.clone()).collect();
+        let active_hyp = plan.active_hypothesis.clone().unwrap_or_default();
+        for action in &self.ws.actions {
+            if plan.nodes.iter().any(|n| n.action_id.as_deref() == Some(action.id.as_str())) {
+                continue;
+            }
+            // 匹配同 tool 的 pending skeleton 节点
+            let pending_idx = plan.nodes.iter().position(|n| {
+                n.action_id.is_none()
+                    && n.status == NodeStatus::Pending
+                    && n.tool.as_deref() == Some(action.tool.as_str())
+                    && n.hypothesis_id.as_deref().map(|h| h == active_hyp || h.is_empty()).unwrap_or(true)
+            });
+            let (diff, conf) = if action.flag.is_some() { (0.95, 0.95) } else if action.status == "ok" { (0.65, 0.72) } else { (0.15, 0.25) };
+            let detail = make_score(diff, conf, 1.0, 0, vec![format!("动作 {}", action.id)]);
+            let mut evidence = Vec::new();
+            if let Some(f) = &action.flag { evidence.push(format!("命中 flag: {f}")); }
+            if let Some(l) = action.stdout.lines().find(|l| !l.trim().is_empty()) {
+                evidence.push(l.chars().take(160).collect());
+            }
+            if let Some(n) = pending_idx.and_then(|i| plan.nodes.get_mut(i)) {
+                n.action_id = Some(action.id.clone());
+                n.status = match action.status.as_str() { "ok" => NodeStatus::Ok, "blocked" => NodeStatus::Blocked, _ => NodeStatus::Failed };
+                n.score = Some(detail);
+                n.confidence = conf;
+                n.cost = 1.0;
+                n.evidence = evidence;
+                n.attempts = n.attempts.max(1);
+            } else {
+                let prev = plan.nodes.last().map(|n| n.id.clone()).unwrap_or_else(|| "n-root".into());
+                let nid = format!("n-act-{}", action.id);
+                plan.nodes.push(PlanNode {
+                    id: nid.clone(),
+                    title: action.title.clone(),
+                    tool: Some(action.tool.clone()),
+                    hypothesis_id: Some(active_hyp.clone()),
+                    kind: "step".into(),
+                    status: match action.status.as_str() { "ok" => NodeStatus::Ok, "blocked" => NodeStatus::Blocked, _ => NodeStatus::Failed },
+                    depends_on: vec![prev.clone()],
+                    overrides: action.resolved_args.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect(),
+                    action_id: Some(action.id.clone()),
+                    score: Some(detail),
+                    confidence: conf,
+                    cost: 1.0,
+                    evidence,
+                    prune_reason: None,
+                    note: Some(short_cmd(&action.cmd, 80)),
+                    attempts: 1,
+                });
+                plan.edges.push(PlanEdge {
+                    id: format!("e-act-{}", plan.edges.len() + 1),
+                    from: prev, to: nid, kind: "dependency".into(), label: Some("执行".into()),
+                });
+            }
+        }
+        // 事实驱动节点状态收尾
+        let has_flag = !self.ws.flags.is_empty();
+        for n in plan.nodes.iter_mut() {
+            if n.status == NodeStatus::Pending {
+                if has_flag {
+                    n.status = NodeStatus::Skipped;
+                    n.prune_reason = Some("已命中 flag，后续步骤无需执行".into());
+                } else if self.ws.decision.is_some() || matches!(plan.status, PlanStatus::NeedsDecision | PlanStatus::Failed | PlanStatus::Done) {
+                    n.status = NodeStatus::Skipped;
+                    n.prune_reason = Some("流程在分支点/终止处停止，本步骤未执行".into());
+                }
+            }
+        }
+        if has_flag {
+            plan.flag = self.ws.flags.last().cloned();
+            plan.status = PlanStatus::FlagFound;
+            plan.decision = None;
+        } else if plan.status != PlanStatus::BudgetExhausted && plan.status != PlanStatus::NeedsAuth {
+            plan.decision = self.ws.decision.clone();
+            if self.ws.decision.is_some() {
+                plan.status = PlanStatus::NeedsDecision;
+            } else if !matches!(plan.status, PlanStatus::Failed) {
+                plan.status = PlanStatus::Running;
+            }
+        }
+        plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        if validate_dag(&plan.nodes, &plan.edges).is_err() {
+            // 理论上不会发生；兜底去掉非法边，保证前端 DAG 可渲染
+            let ids: Vec<String> = plan.nodes.iter().map(|n| n.id.clone()).collect();
+            plan.edges.retain(|e| ids.contains(&e.from) && ids.contains(&e.to));
+        }
+        let _ = action_ids;
+        self.ws.plan = Some(plan);
+        let _ = self.ws.save_state();
+    }
+
+    fn plan_exhausted_decision(&mut self) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.clone() else {
+            return SqliOutcome::Failed { message: "没有 Plan".into() };
+        };
+        // 若已有 solver 决策，直接返回
+        if let Some(dp) = self.ws.decision.clone() {
+            if let Some(p) = self.ws.plan.as_mut() {
+                p.status = PlanStatus::NeedsDecision;
+                p.decision = Some(dp.clone());
+            }
+            let _ = self.ws.save_state();
+            return SqliOutcome::NeedsDecision { decision: dp, message: "Plan 已暂停：请选择下一步方案".into() };
+        }
+        let best = plan
+            .hypotheses
+            .iter()
+            .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+            .cloned();
+        let best_chain = best.as_ref().map(|h| h.chain.clone()).unwrap_or_else(|| "sqli".into());
+        let best_probe = best.as_ref().and_then(|h| h.probe_tool.clone()).unwrap_or_else(|| "orderby_probe".into());
+        let bt = chain_meta(&best_chain);
+        let alt_chain = if best_chain == "sqli_time" { "sqli_bool" } else { "sqli_time" };
+        let options = vec![
+            BranchOption {
+                id: "plan-retry-best".into(),
+                label: format!("重试最佳假设（{}）", chain_meta(&best_chain).map(|m| m.title).unwrap_or("当前候选")),
+                detail: format!("清空引号（数字型）重跑探测 {} 并继续", best_probe),
+                action: BranchAction {
+                    tool: Some(best_probe.clone()),
+                    overrides: BTreeMap::from([("quote".to_string(), Value::String("".into()))]),
+                    note: Some("plan-retry".into()),
+                },
+            },
+            BranchOption {
+                id: "plan-switch-blind".into(),
+                label: if alt_chain == "sqli_bool" { "改走布尔盲注".into() } else { "改走时间盲注".into() },
+                detail: format!("切换到 {} 候选假设并重新规划", chain_meta(alt_chain).map(|m| m.title).unwrap_or(alt_chain)),
+                action: BranchAction {
+                    tool: chain_meta(alt_chain).map(|m| m.probe_tool.to_string()),
+                    overrides: BTreeMap::new(),
+                    note: Some(format!("plan-switch:{alt_chain}")),
+                },
+            },
+            BranchOption {
+                id: "plan-manual".into(),
+                label: "保留现场手动调整".into(),
+                detail: "停止自动执行，可编辑事实黑板/参数后从步骤卡继续".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("plan-manual".into()) },
+            },
+        ];
+        let dp = DecisionPoint {
+            id: "plan_exhausted".into(),
+            step: "plan".into(),
+            title: "候选假设均未命中".into(),
+            reason: format!(
+                "已探测 {} 个候选假设（最佳候选 {}，utility={:.2}）均未达到命中阈值；可重试数字型、改走盲注或手动调整",
+                plan.hypotheses.iter().filter(|h| h.probe_done).count(),
+                best_chain,
+                best.as_ref().map(|h| h.score).unwrap_or(0.0)
+            ),
+            options,
+        };
+        if let Some(p) = self.ws.plan.as_mut() {
+            p.status = PlanStatus::NeedsDecision;
+            p.decision = Some(dp.clone());
+            p.message = dp.reason.clone();
+        }
+        self.ws.decision = Some(dp.clone());
+        self.pending.clear();
+        for o in &dp.options { self.pending.insert(o.id.clone(), o.clone()); }
+        let _ = self.ws.save_state();
+        let _ = bt;
+        SqliOutcome::NeedsDecision { decision: dp, message: "Plan 已暂停：请选择下一步方案".into() }
+    }
+
+    // ---- 分支/人工干预 ----
+
+    pub fn plan_choose(&mut self, option_id: &str) -> SqliOutcome {
+        let Some(dp) = self.ws.decision.clone() else {
+            return SqliOutcome::Failed { message: "当前没有待选择的决策点".into() };
+        };
+        if dp.id == "budget_exhausted" {
+            return self.plan_handle_budget_option(option_id);
+        }
+        if dp.id == "plan_exhausted" {
+            let Some(opt) = dp.options.iter().find(|o| o.id == option_id).cloned() else {
+                return SqliOutcome::Failed { message: format!("未知方案：{option_id}") };
+            };
+            self.ws.decision = None;
+            self.pending.clear();
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.decision = None;
+                plan.status = PlanStatus::Running;
+            }
+            if option_id == "plan-manual" {
+                let _ = self.ws.save_state();
+                return SqliOutcome::Done { message: "已停止自动规划；可在步骤卡重跑/换策略，或修改顶部输入重新生成 Plan".into() };
+            }
+            if option_id == "plan-switch-blind" {
+                let chain = opt.action.note.as_deref().and_then(|n| n.strip_prefix("plan-switch:")).unwrap_or("sqli_time");
+                let hyp_id = format!("hyp-{chain}");
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == hyp_id) {
+                        h.status = HypothesisStatus::Candidate;
+                        h.probe_done = false;
+                        h.prune_reason = None;
+                    } else if let Some(meta) = chain_meta(chain) {
+                        let detail = make_score(0.0, 0.7, meta.cost, 0, vec!["用户手动切换".into()]);
+                        plan.hypotheses.push(Hypothesis {
+                            id: hyp_id.clone(), chain: chain.to_string(), title: meta.title.into(),
+                            description: "用户手动切换的盲注假设".into(), status: HypothesisStatus::Candidate,
+                            score: detail.utility, confidence: 0.7, cost: meta.cost, response_diff: 0.0,
+                            priority: 0, score_detail: detail, probe_tool: Some(meta.probe_tool.into()),
+                            probe_done: false, overrides: BTreeMap::new(), evidence: vec!["用户手动切换".into()],
+                            prune_reason: None, source: "user".into(), parallel_group: None,
+                        });
+                    }
+                }
+                let _ = self.ws.save_state();
+                return self.plan_run_single_hypothesis(&hyp_id);
+            }
+            // plan-retry-best
+            if let Some(plan) = self.ws.plan.as_mut() {
+                if let Some(h) = plan.hypotheses.iter_mut().max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal)) {
+                    h.status = HypothesisStatus::Candidate;
+                    h.probe_done = false;
+                    h.prune_reason = None;
+                }
+            }
+            let best_id = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal)).map(|h| h.id.clone())).unwrap_or_else(|| "hyp-sqli".into());
+            self.ws.facts.set("target.quote", "", "plan-branch");
+            let _ = self.ws.save_state();
+            return self.plan_run_single_hypothesis(&best_id);
+        }
+        // 其他（solver 分支）走既有 choose_branch
+        let outcome = self.choose_branch(option_id);
+        self.plan_sync_from_actions();
+        match &outcome {
+            SqliOutcome::FlagFound { flag, message } => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.status = PlanStatus::FlagFound;
+                    plan.flag = Some(flag.clone());
+                    plan.message = message.clone();
+                    plan.decision = None;
+                }
+            }
+            SqliOutcome::NeedsDecision { decision, .. } => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.status = if decision.id == "budget_exhausted" { PlanStatus::BudgetExhausted } else { PlanStatus::NeedsDecision };
+                    plan.decision = Some(decision.clone());
+                    plan.message = decision.reason.clone();
+                }
+            }
+            _ => {}
+        }
+        let _ = self.ws.save_state();
+        outcome
+    }
+
+    fn plan_handle_budget_option(&mut self, option_id: &str) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.as_mut() else {
+            return SqliOutcome::Failed { message: "没有 Plan".into() };
+        };
+        match option_id {
+            "budget-continue" => {
+                plan.budget.max_requests = plan.budget.requests_used + 20;
+                plan.budget.max_duration_s = (plan.budget.elapsed_ms / 1000) + 120;
+                plan.budget.max_cost = plan.budget.cost_used + 20.0;
+                plan.budget.over_budget = false;
+                plan.budget.over_budget_reason = None;
+            }
+            "budget-narrow" => {
+                let best = plan
+                    .hypotheses
+                    .iter()
+                    .filter(|h| matches!(h.status, HypothesisStatus::Selected | HypothesisStatus::Supported | HypothesisStatus::Candidate))
+                    .max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal))
+                    .map(|h| h.id.clone());
+                for h in plan.hypotheses.iter_mut() {
+                    if Some(&h.id) != best.as_ref() {
+                        h.status = HypothesisStatus::Pruned;
+                        h.prune_reason = Some("预算收窄：仅保留最高分假设".into());
+                    }
+                }
+                plan.budget.max_requests = plan.budget.requests_used + 8;
+                plan.budget.max_duration_s = (plan.budget.elapsed_ms / 1000) + 60;
+                plan.budget.max_cost = plan.budget.cost_used + 8.0;
+                plan.budget.over_budget = false;
+                plan.budget.over_budget_reason = None;
+            }
+            "budget-stop" => {
+                plan.status = PlanStatus::Done;
+                let msg = "预算耗尽后用户选择停止；现场已保留，可修改预算或从步骤卡继续".to_string();
+                plan.message = msg.clone();
+                plan.decision = None;
+                self.ws.decision = None;
+                self.pending.clear();
+                let _ = self.ws.save_state();
+                return SqliOutcome::Done { message: msg };
+            }
+            other => return SqliOutcome::Failed { message: format!("未知预算方案：{other}") },
+        }
+        self.ws.decision = None;
+        self.pending.clear();
+        let _ = self.ws.save_state();
+        self.plan_resume()
+    }
+
+    pub fn plan_set_budget(
+        &mut self,
+        max_parallel: Option<usize>,
+        max_candidates_per_round: Option<usize>,
+        max_requests: Option<u64>,
+        max_duration_s: Option<u64>,
+        max_cost: Option<f64>,
+    ) -> Result<(), String> {
+        let Some(plan) = self.ws.plan.as_mut() else {
+            return Err("当前工作区没有 Plan；请先生成 Plan".into());
+        };
+        if let Some(v) = max_parallel {
+            plan.budget.max_parallel = v.clamp(1, 8);
+        }
+        if let Some(v) = max_candidates_per_round {
+            plan.budget.max_candidates_per_round = v.clamp(2, 16);
+        }
+        if let Some(v) = max_requests {
+            plan.budget.max_requests = v.max(1);
+        }
+        if let Some(v) = max_duration_s {
+            plan.budget.max_duration_s = v.max(5);
+        }
+        if let Some(v) = max_cost {
+            plan.budget.max_cost = v.max(1.0);
+        }
+        plan.budget.over_budget = false;
+        plan.budget.over_budget_reason = None;
+        if plan.status == PlanStatus::BudgetExhausted {
+            plan.status = PlanStatus::NeedsDecision;
+        }
+        plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let _ = self.ws.save_state();
+        Ok(())
+    }
+
+    pub fn plan_adjust_priority(&mut self, hypothesis_id: &str, delta: i32) -> Result<(), String> {
+        let Some(plan) = self.ws.plan.as_mut() else {
+            return Err("当前工作区没有 Plan".into());
+        };
+        let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == hypothesis_id) else {
+            return Err(format!("未知假设：{hypothesis_id}"));
+        };
+        h.priority = (h.priority + delta).clamp(-5, 5);
+        let detail = make_score(h.response_diff, h.confidence, h.cost, h.priority, h.evidence.clone());
+        h.score = detail.utility;
+        h.score_detail = detail;
+        plan.hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let _ = self.ws.save_state();
+        Ok(())
+    }
+
+    pub fn plan_select_hypothesis(&mut self, hypothesis_id: &str) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.clone() else {
+            return SqliOutcome::Failed { message: "当前工作区没有 Plan".into() };
+        };
+        if !plan.hypotheses.iter().any(|h| h.id == hypothesis_id) {
+            return SqliOutcome::Failed { message: format!("未知假设：{hypothesis_id}") };
+        }
+        self.ws.decision = None;
+        self.pending.clear();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            for h in plan.hypotheses.iter_mut() {
+                if h.id == hypothesis_id {
+                    h.status = HypothesisStatus::Candidate;
+                    h.probe_done = false;
+                    h.prune_reason = None;
+                } else if matches!(h.status, HypothesisStatus::Selected | HypothesisStatus::Supported | HypothesisStatus::Running) {
+                    h.status = HypothesisStatus::Pruned;
+                    h.prune_reason = Some("用户手动选择其他假设".into());
+                }
+            }
+            plan.decision = None;
+            plan.status = PlanStatus::Running;
+            plan.message = format!("用户手动选择假设：{hypothesis_id}");
+        }
+        let _ = self.ws.save_state();
+        self.plan_run_single_hypothesis(hypothesis_id)
+    }
+
+    fn plan_run_single_hypothesis(&mut self, hypothesis_id: &str) -> SqliOutcome {
+        let Some(plan) = self.ws.plan.clone() else {
+            return SqliOutcome::Failed { message: "当前工作区没有 Plan".into() };
+        };
+        let Some(hyp) = plan.hypotheses.iter().find(|h| h.id == hypothesis_id).cloned() else {
+            return SqliOutcome::Failed { message: format!("未知假设：{hypothesis_id}") };
+        };
+        if let Some(out) = self.plan_budget_pause_if_needed() {
+            return out;
+        }
+        let tool = hyp.probe_tool.clone().unwrap_or_else(|| "orderby_probe".into());
+        let ov = self.filter_options(&tool);
+        let node_id = format!("n-{}-probe", hyp.id);
+        // 复用已有 probe 节点或新节点
+        if let Some(plan) = self.ws.plan.as_mut() {
+            if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == node_id) {
+                n.status = NodeStatus::Running;
+                n.attempts += 1;
+                n.evidence.push("用户手动选定/重试".into());
+            } else {
+                plan.nodes.push(PlanNode {
+                    id: node_id.clone(), title: format!("探测假设：{}", hyp.title), tool: Some(tool.clone()),
+                    hypothesis_id: Some(hyp.id.clone()), kind: "probe".into(), status: NodeStatus::Running,
+                    depends_on: vec!["n-root".into()], overrides: hyp.overrides.clone(), action_id: None,
+                    score: Some(hyp.score_detail.clone()), confidence: hyp.confidence, cost: hyp.cost,
+                    evidence: hyp.evidence.clone(), prune_reason: None, note: Some("用户手动选择".into()), attempts: 1,
+                });
+            }
+            if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == hit_id(hypothesis_id)) {
+                h.status = HypothesisStatus::Running;
+            }
+        }
+        let rec = match self.run_step(&tool, ov) {
+            Ok(r) => r,
+            Err(out) => {
+                self.plan_sync_from_actions();
+                return out;
+            }
+        };
+        let chain = hyp.chain.clone();
+        let (diff, conf, signals, evidence) = self.plan_probe_evidence(&chain, &rec);
+        let detail = make_score(diff, conf, hyp.cost, hyp.priority, signals);
+        let supported = diff >= 0.60 || rec.flag.is_some() || scan_hit(&rec);
+        if let Some(p) = self.ws.plan.as_mut() {
+            if let Some(n) = p.nodes.iter_mut().find(|n| n.id == node_id) {
+                n.action_id = Some(rec.id.clone());
+                n.status = if rec.status == "ok" { NodeStatus::Ok } else { NodeStatus::Failed };
+                n.score = Some(detail.clone());
+                n.confidence = conf;
+                n.evidence = evidence.clone();
+            }
+            if let Some(h) = p.hypotheses.iter_mut().find(|h| h.id == hypothesis_id) {
+                h.probe_done = true;
+                h.response_diff = diff;
+                h.confidence = conf;
+                h.score = detail.utility;
+                h.score_detail = detail;
+                h.evidence = evidence;
+                h.status = if supported { HypothesisStatus::Supported } else { HypothesisStatus::Rejected };
+                if !supported {
+                    h.prune_reason = Some(format!("探测未通过阈值（response_diff={:.2}）", diff));
+                }
+            }
+        }
+        if rec.flag.is_some() || supported {
+            self.plan_select_and_execute(hypothesis_id);
+            let out = self.plan_execute_selected();
+            if let SqliOutcome::FlagFound { flag, message } = &out {
+                return SqliOutcome::FlagFound { flag: flag.clone(), message: message.clone() };
+            }
+            return out;
+        }
+        self.plan_sync_from_actions();
+        self.plan_exhausted_decision()
+    }
+
+    fn plan_find_node(&self, node_id: &str) -> Option<PlanNode> {
+        self.ws.plan.as_ref()?.nodes.iter().find(|n| n.id == node_id).cloned()
+    }
+
+    fn plan_chain_for_node(&self, node: &PlanNode) -> String {
+        if let Some(plan) = self.ws.plan.as_ref() {
+            if let Some(hid) = &node.hypothesis_id {
+                if let Some(h) = plan.hypotheses.iter().find(|h| h.id == *hid) {
+                    return h.chain.clone();
+                }
+            }
+        }
+        self.active_chain.clone().unwrap_or_else(|| "sqli".into())
+    }
+
+    /// 从某个步骤继续（已成功步骤直接推进后续；失败步骤按原策略重试）。
+    pub fn plan_resume_node(&mut self, node_id: &str) -> SqliOutcome {
+        let Some(node) = self.plan_find_node(node_id) else {
+            return SqliOutcome::Failed { message: format!("未知步骤：{node_id}") };
+        };
+        let chain = self.plan_chain_for_node(&node);
+        self.active_chain = Some(chain.clone());
+        self.ws.decision = None;
+        self.pending.clear();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.decision = None;
+            plan.status = PlanStatus::Running;
+            if let Some(hid) = &node.hypothesis_id {
+                plan.active_hypothesis = Some(hid.clone());
+            }
+        }
+        let Some(tool) = node.tool.clone() else {
+            return self.plan_resume();
+        };
+        let ov: Map<String, Value> = node.overrides.clone().into_iter().collect();
+        let outcome = match (chain.as_str(), tool.as_str()) {
+            ("sqli", "orderby_probe") => {
+                if self.ws.facts.get("sqli.columns").is_some() {
+                    if self.ws.facts.get("sqli.echo_col").is_some() { self.stage_extract() } else { self.stage_union_probe() }
+                } else {
+                    match self.run_step(&tool, ov) { Ok(_) => self.stage_union_probe(), Err(out) => out }
+                }
+            }
+            ("sqli", "union_probe") => {
+                if self.ws.facts.get("sqli.echo_col").is_some() { self.stage_extract() } else { match self.run_step(&tool, ov) { Ok(_) => self.stage_extract(), Err(out) => out } }
+            }
+            ("sqli", "union_extract") => match self.run_step(&tool, ov) { Ok(rec) => SqliOutcome::Done { message: format!("已从步骤继续执行 union_extract（状态 {}）；{}", rec.status, if rec.flag.is_some() { "命中 flag" } else { "未命中 flag，可换策略重跑" }) }, Err(out) => out },
+            ("sqli_bool", "bool_compare") => {
+                if self.ws.facts.get("sqli.bool_true").is_some() { self.stage_bool_engine() } else { self.stage_bool_compare(false) }
+            }
+            ("sqli_time", "time_calibrate") => {
+                if self.ws.facts.get("sqli.time_threshold").is_some() { self.stage_time_engine(false) } else { self.stage_time_calibrate(false) }
+            }
+            (_, t) if chain_meta(&chain).map(|m| m.probe_tool) == Some(t) => {
+                if self.ws.facts.get("web.param").is_some() || self.ws.actions.iter().any(|a| a.tool == t && scan_hit(a)) {
+                    self.stage_web_exploit(&chain)
+                } else {
+                    self.stage_web_scan(&chain, Map::new())
+                }
+            }
+            _ => match self.run_step(&tool, ov) {
+                Ok(rec) => {
+                    if let Some(f) = rec.flag { SqliOutcome::FlagFound { flag: f.clone(), message: "步骤重跑命中 flag".into() } }
+                    else { SqliOutcome::Done { message: format!("已执行 {}（状态 {}）", tool, rec.status) } }
+                }
+                Err(out) => out,
+            },
+        };
+        self.plan_sync_from_actions();
+        self.plan_finalize_outcome(outcome)
+    }
+
+    /// 换策略重跑某一步（可带 override，如 quote="" / --opt）。
+    pub fn plan_rerun_node(&mut self, node_id: &str, overrides: BTreeMap<String, Value>) -> SqliOutcome {
+        let Some(node) = self.plan_find_node(node_id) else {
+            return SqliOutcome::Failed { message: format!("未知步骤：{node_id}") };
+        };
+        let Some(tool) = node.tool.clone() else {
+            return SqliOutcome::Failed { message: "根节点无需重跑".into() };
+        };
+        let chain = self.plan_chain_for_node(&node);
+        self.active_chain = Some(chain.clone());
+        self.ws.decision = None;
+        self.pending.clear();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.decision = None;
+            plan.status = PlanStatus::Running;
+        }
+        let mut ov: Map<String, Value> = node.overrides.clone().into_iter().collect();
+        for (k, v) in overrides {
+            if k == "quote" {
+                let qs = match &v { Value::String(s) => s.clone(), other => other.to_string() };
+                self.ws.facts.set("target.quote", &qs, "user-rerun");
+            }
+            ov.insert(k, v);
+        }
+        let outcome = match self.run_step(&tool, ov.clone()) {
+            Ok(rec) => {
+                if let Some(f) = rec.flag.clone() {
+                    SqliOutcome::FlagFound { flag: f, message: format!("步骤 {} 换策略重跑命中 flag", tool) }
+                } else if chain == "sqli" && tool == "orderby_probe" && self.ws.facts.get("sqli.columns").is_some() {
+                    self.stage_union_probe()
+                } else if chain == "sqli" && tool == "union_probe" && self.ws.facts.get("sqli.echo_col").is_some() {
+                    self.stage_extract()
+                } else if chain == "sqli_bool" && tool == "bool_compare" && self.ws.facts.get("sqli.bool_true").is_some() {
+                    self.stage_bool_engine()
+                } else if chain == "sqli_time" && tool == "time_calibrate" && self.ws.facts.get("sqli.time_threshold").is_some() {
+                    self.stage_time_engine(false)
+                } else if chain_meta(&chain).map(|m| m.probe_tool) == Some(tool.as_str()) && scan_hit(&rec) {
+                    self.stage_web_exploit(&chain)
+                } else {
+                    SqliOutcome::Done { message: format!("已按新策略重跑 {}（状态 {}，未命中 flag，可继续换参数）", tool, rec.status) }
+                }
+            }
+            Err(out) => out,
+        };
+        // 修正依赖：让新同步的动作节点依赖原节点
+        self.plan_sync_from_actions();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            if let Some(new_node) = plan.nodes.last().cloned() {
+                if new_node.id != node.id && !new_node.depends_on.contains(&node.id) {
+                    if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == new_node.id) {
+                        n.depends_on = vec![node.id.clone()];
+                        n.note = Some(format!("换策略重跑自 {}", node.id));
+                    }
+                    plan.edges.push(PlanEdge {
+                        id: format!("e-rerun-{}", plan.edges.len() + 1),
+                        from: node.id.clone(), to: new_node.id, kind: "fallback".into(),
+                        label: Some("换策略重跑".into()),
+                    });
+                }
+            }
+        }
+        let _ = self.ws.save_state();
+        self.plan_finalize_outcome(outcome)
+    }
+
+    fn plan_finalize_outcome(&mut self, outcome: SqliOutcome) -> SqliOutcome {
+        if let SqliOutcome::FlagFound { flag, message } = &outcome {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.status = PlanStatus::FlagFound;
+                plan.flag = Some(flag.clone());
+                plan.message = message.clone();
+                plan.decision = None;
+            }
+            let _ = self.ws.save_state();
+        } else if let SqliOutcome::NeedsDecision { decision, .. } = &outcome {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.decision = Some(decision.clone());
+                plan.status = if decision.id == "budget_exhausted" { PlanStatus::BudgetExhausted } else { PlanStatus::NeedsDecision };
+                plan.message = decision.reason.clone();
+            }
+            let _ = self.ws.save_state();
+        }
+        outcome
+    }
+
+    // ---- LLM 反思规划（默认关闭，算法独立运行） ----
+
+    pub fn plan_llm_config(&mut self, cfg: LlmConfig, api_key: Option<String>) -> Result<(), String> {
+        if let Some(key) = api_key {
+            if !key.trim().is_empty() {
+                self.llm_api_key = Some(key.trim().to_string());
+            }
+        }
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.llm = cfg;
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            let _ = self.ws.save_state();
+            Ok(())
+        } else {
+            // 尚无 Plan 时先暂存在 Session；下次 plan_start 创建 Plan 后应用
+            self.llm_pending = Some(cfg);
+            Ok(())
+        }
+    }
+
+    fn plan_effective_llm(&self) -> LlmConfig {
+        self.ws
+            .plan
+            .as_ref()
+            .map(|p| p.llm.clone())
+            .or_else(|| self.llm_pending.clone())
+            .unwrap_or_default()
+    }
+
+    fn plan_maybe_reflect(&mut self, stage: &str) {
+        let cfg = self.plan_effective_llm();
+        if !cfg.enabled {
+            return;
+        }
+        let endpoint = cfg.endpoint.clone().unwrap_or_default();
+        if endpoint.trim().is_empty() {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.reflections.push(LlmReflection {
+                    stage: stage.into(), status: "skipped".into(),
+                    summary: "LLM 反思已启用但未配置 endpoint，已跳过；算法引擎独立运行".into(),
+                    suggestions: vec![], error: None,
+                    created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                });
+            }
+            return;
+        }
+        let Some(plan) = self.ws.plan.clone() else { return };
+        let observations: Vec<Value> = plan.hypotheses.iter().map(|h| json!({
+            "id": h.id, "chain": h.chain, "title": h.title, "status": h.status, "score": h.score,
+            "confidence": h.confidence, "evidence": h.evidence, "prune_reason": h.prune_reason
+        })).collect();
+        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
+        let user = format!(
+            "阶段：{stage}\n目标：{}\n题型：{}\n描述：{}\n当前候选假设与证据：{}\n请给出 0-2 条新的语义候选假设或反思。",
+            plan.input.target, plan.input.problem_type, plan.input.description,
+            serde_json::to_string(&observations).unwrap_or_default()
+        );
+        let req = json!({
+            "endpoint": endpoint,
+            "model": cfg.model.clone().unwrap_or_else(|| "gpt-4o-mini".into()),
+            "api_key": self.llm_api_key.clone(),
+            "api_key_env": cfg.api_key_env.clone(),
+            "temperature": if cfg.temperature > 0.0 { cfg.temperature } else { 0.2 },
+            "messages": [
+                {"role": "system", "content": sys},
+                {"role": "user", "content": user}
+            ],
+            "timeout_s": 20
+        });
+        let resp = match self.runner.call_sidecar_value("llm", &req) {
+            Ok(v) => v,
+            Err(e) => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.reflections.push(LlmReflection {
+                        stage: stage.into(), status: "error".into(),
+                        summary: "LLM 接口调用失败，已回退算法引擎".into(),
+                        suggestions: vec![], error: Some(e.to_string()),
+                        created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                    });
+                }
+                return;
+            }
+        };
+        let ok = resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        if !ok {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.reflections.push(LlmReflection {
+                    stage: stage.into(), status: "error".into(),
+                    summary: "LLM 返回失败/未配置 API Key，已回退算法引擎".into(),
+                    suggestions: vec![],
+                    error: resp.get("error").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                });
+            }
+            return;
+        }
+        let parsed = resp.get("parsed").cloned().unwrap_or_else(|| json!({}));
+        let summary = parsed.get("summary").and_then(|v| v.as_str()).unwrap_or("LLM 反思完成").to_string();
+        let mut suggestions: Vec<LlmSuggestion> = Vec::new();
+        if let Some(arr) = parsed.get("suggestions").and_then(|v| v.as_array()) {
+            for s in arr {
+                let chain = s.get("chain").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if chain_meta(&chain).is_none() { continue; }
+                let conf = s.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.5).clamp(0.0, 1.0);
+                let overrides: BTreeMap<String, Value> = s
+                    .get("overrides")
+                    .and_then(|v| v.as_object())
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                    .unwrap_or_default();
+                suggestions.push(LlmSuggestion {
+                    title: s.get("title").and_then(|v| v.as_str()).unwrap_or("LLM 建议候选").to_string(),
+                    chain: chain.clone(),
+                    tool: s.get("tool").and_then(|v| v.as_str()).map(|x| x.to_string()),
+                    rationale: s.get("rationale").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    confidence: conf,
+                    overrides,
+                });
+            }
+        }
+        if let Some(plan) = self.ws.plan.as_mut() {
+            for s in &suggestions {
+                let id = format!("hyp-llm-{}", plan.hypotheses.len() + 1);
+                if plan.hypotheses.iter().any(|h| h.chain == s.chain && h.status == HypothesisStatus::Selected) {
+                    continue;
+                }
+                if let Some(meta) = chain_meta(&s.chain) {
+                    let detail = make_score(0.0, s.confidence, meta.cost, 0, vec![format!("LLM 建议：{}", s.rationale)]);
+                    plan.hypotheses.push(Hypothesis {
+                        id: id.clone(), chain: s.chain.clone(), title: s.title.clone(),
+                        description: format!("LLM Agent 语义分支：{}", s.rationale),
+                        status: HypothesisStatus::Candidate, score: detail.utility, confidence: s.confidence,
+                        cost: meta.cost, response_diff: 0.0, priority: 0, score_detail: detail,
+                        probe_tool: Some(meta.probe_tool.to_string()), probe_done: false,
+                        overrides: s.overrides.clone(), evidence: vec![format!("LLM：{}", s.rationale)],
+                        prune_reason: None, source: "llm".into(), parallel_group: None,
+                    });
+                }
+            }
+            plan.reflections.push(LlmReflection {
+                stage: stage.into(), status: "ok".into(), summary, suggestions: suggestions.clone(),
+                error: None, created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            });
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            let _ = self.ws.save_state();
+        }
+    }
+
+    // ---- Solver 接口（z3 / sympy / 约束建模 / 符号执行，可复用 Crypto/Reverse/Pwn） ----
+
+    fn solver_script_path(&self) -> PathBuf {
+        self.runner
+            .scripts_dir
+            .parent()
+            .map(|r| r.join("v2/tools/solver/solver_iface.py"))
+            .unwrap_or_else(|| self.runner.scripts_dir.join("../tools/solver/solver_iface.py"))
+    }
+
+    fn call_solver(&self, req: &Value) -> Result<Value, String> {
+        let script = self.solver_script_path();
+        if !script.exists() {
+            return Err(format!("solver 接口脚本不存在: {}", script.display()));
+        }
+        let mut child = Command::new(&self.runner.python)
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("无法启动 solver 接口: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(req.to_string().as_bytes()).map_err(|e| e.to_string())?;
+        }
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!("solver 接口退出码 {:?}: {}", out.status.code(), String::from_utf8_lossy(&out.stderr)));
+        }
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("solver 返回非 JSON: {e}; {}", String::from_utf8_lossy(&out.stdout)))
+    }
+
+    pub fn solver_probe(&self) -> Result<Value, String> {
+        self.call_solver(&json!({"kind": "probe"}))
+    }
+
+    pub fn solver_solve(&self, spec: &Value) -> Result<Value, String> {
+        let mut req = spec.clone();
+        if let Some(obj) = req.as_object_mut() {
+            obj.insert("kind".into(), Value::String("solve".into()));
+        }
+        self.call_solver(&req)
+    }
+}
+
+fn hit_id(id: &str) -> &str { id }
+
+fn short_cmd(cmd: &str, max: usize) -> String {
+    if cmd.chars().count() <= max { cmd.to_string() } else { format!("{}…", cmd.chars().take(max - 1).collect::<String>()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_input(target: &str, ptype: &str, desc: &str) -> PlanInput {
+        PlanInput {
+            target: target.into(),
+            problem_type: ptype.into(),
+            description: desc.into(),
+            ..PlanInput::default()
+        }
+    }
+
+    #[test]
+    fn score_utility_rewards_evidence_and_penalizes_cost() {
+        let high = score_utility(0.95, 0.95, 2.0, 0);
+        let low = score_utility(0.20, 0.30, 14.0, 0);
+        assert!(high > low + 0.3, "高分假设应明显高于低分: {high} vs {low}");
+        // 人工优先级权重 0.05/级；用中段分数避免 clamp 到 1.0
+        let mid = score_utility(0.5, 0.5, 2.0, 0);
+        let boosted = score_utility(0.5, 0.5, 2.0, 3);
+        assert!((boosted - mid - 0.15).abs() < 0.001, "人工优先级 +3 应 +0.15 效用: {boosted} vs {mid}");
+        assert_eq!(score_utility(1.0, 1.0, 0.0, 5), 1.0);
+    }
+
+    #[test]
+    fn build_plan_detects_chain_and_builds_valid_dag() {
+        let p = build_plan(test_input("http://127.0.0.1:8899/vuln/get?id=1", "auto", "sql injection flag"), PlanBudget::default());
+        assert_eq!(p.detected.chain.as_deref(), Some("sqli"));
+        let top = &p.hypotheses[0];
+        assert_eq!(top.chain, "sqli");
+        assert!(p.hypotheses.len() <= 8, "每轮最多 8 个候选: {}", p.hypotheses.len());
+        assert!(p.hypotheses.len() >= 2, "应有多个候选假设用于评分剪枝");
+        // 初始候选尚未探测，response_diff=0，评分只含置信度/代价项；置信度应显著领先
+        assert!(top.confidence > 0.9, "URL 命中的主链应有高置信度: {}", top.confidence);
+        assert!(top.score > 0.4, "初始 utility 应高于低先验候选: {}", top.score);
+        assert!(p.hypotheses.iter().skip(1).all(|h| h.score < top.score));
+        assert!(validate_dag(&p.nodes, &p.edges).is_ok(), "初始 Plan DAG 必须无环");
+        assert_eq!(p.budget.max_parallel, 3);
+        assert_eq!(p.budget.max_candidates_per_round, 8);
+        assert!(!p.llm.enabled, "LLM 默认关闭");
+        assert!(!p.algorithm.scoring_formula.is_empty());
+    }
+
+    #[test]
+    fn build_plan_extracts_url_from_description_and_handles_missing() {
+        let p = build_plan(test_input("", "auto", "题目：访问 http://127.0.0.1:8899/vuln/ssti?name=guest 拿 flag"), PlanBudget::default());
+        assert_eq!(p.input.target, "http://127.0.0.1:8899/vuln/ssti?name=guest");
+        assert_eq!(p.detected.chain.as_deref(), Some("ssti"));
+        let empty = build_plan(test_input("", "auto", ""), PlanBudget::default());
+        assert_eq!(empty.status, PlanStatus::Failed);
+        assert!(empty.message.contains("缺少目标 URL"));
+    }
+
+    #[test]
+    fn candidates_respect_max_candidates_per_round() {
+        let p = build_plan(
+            test_input("http://127.0.0.1:8899/vuln/get?a=1&b=2", "web", "sql ssti cmd lfi ssrf xxe upload noalnum 注入 模板 命令"),
+            PlanBudget { max_candidates_per_round: 4, ..PlanBudget::default() },
+        );
+        assert!(p.hypotheses.len() <= 4, "候选应被每轮上限截断: {}", p.hypotheses.len());
+        assert_eq!(p.budget.max_candidates_per_round, 4);
+    }
+
+    #[test]
+    fn prune_losers_writes_explainable_reasons() {
+        let mut hyps = vec![
+            Hypothesis { id: "h1".into(), status: HypothesisStatus::Supported, score: 0.91, response_diff: 0.95, confidence: 0.99, ..Hypothesis::default() },
+            Hypothesis { id: "h2".into(), status: HypothesisStatus::Rejected, score: 0.22, response_diff: 0.08, confidence: 0.25, ..Hypothesis::default() },
+            Hypothesis { id: "h3".into(), status: HypothesisStatus::Supported, score: 0.55, response_diff: 0.70, confidence: 0.60, ..Hypothesis::default() },
+        ];
+        let pruned = prune_losers(&mut hyps, "h1");
+        assert!(pruned.contains(&"h3".to_string()) || pruned.contains(&"h2".to_string()));
+        assert_eq!(hyps[0].status, HypothesisStatus::Supported);
+        assert!(hyps.iter().any(|h| h.id == "h3" && h.status == HypothesisStatus::Pruned && h.prune_reason.as_ref().unwrap().contains("综合评分低于最佳假设")));
+        assert!(hyps.iter().find(|h| h.id == "h2").unwrap().prune_reason.is_some());
+    }
+
+    #[test]
+    fn validate_dag_detects_cycles() {
+        let nodes = vec![
+            PlanNode { id: "a".into(), depends_on: vec!["b".into()], ..PlanNode::default() },
+            PlanNode { id: "b".into(), depends_on: vec!["a".into()], ..PlanNode::default() },
+        ];
+        assert!(validate_dag(&nodes, &[]).is_err());
+        let good = vec![
+            PlanNode { id: "a".into(), ..PlanNode::default() },
+            PlanNode { id: "b".into(), depends_on: vec!["a".into()], ..PlanNode::default() },
+        ];
+        let edges = vec![PlanEdge { id: "e1".into(), from: "a".into(), to: "b".into(), kind: "dependency".into(), label: None }];
+        assert!(validate_dag(&good, &edges).is_ok());
+        let bad_edge = vec![PlanEdge { id: "e2".into(), from: "a".into(), to: "missing".into(), kind: "dependency".into(), label: None }];
+        assert!(validate_dag(&good, &bad_edge).is_err());
+    }
+
+    #[test]
+    fn pick_winner_prefers_detected_chain_when_close() {
+        let hyps = vec![
+            Hypothesis { id: "h-sqli".into(), chain: "sqli".into(), status: HypothesisStatus::Supported, score: 0.89, ..Hypothesis::default() },
+            Hypothesis { id: "h-cmd".into(), chain: "cmd".into(), status: HypothesisStatus::Supported, score: 0.92, ..Hypothesis::default() },
+        ];
+        // 差 0.03 ≤ 0.15，优先 URL 命中的主链 sqli
+        assert_eq!(pick_winner(&hyps, Some("sqli")).unwrap().chain, "sqli");
+        // 若主链未支持，则返回最高分 cmd
+        let mut hyps2 = hyps.clone();
+        hyps2[0].status = HypothesisStatus::Rejected;
+        assert_eq!(pick_winner(&hyps2, Some("sqli")).unwrap().chain, "cmd");
+    }
+
+    #[test]
+    fn best_first_and_backtrack_pick() {
+        let hyps = vec![
+            Hypothesis { id: "a".into(), status: HypothesisStatus::Supported, score: 0.88, ..Hypothesis::default() },
+            Hypothesis { id: "b".into(), status: HypothesisStatus::Supported, score: 0.55, ..Hypothesis::default() },
+            Hypothesis { id: "c".into(), status: HypothesisStatus::Candidate, score: 0.70, probe_done: false, ..Hypothesis::default() },
+        ];
+        assert_eq!(best_next_candidate(&hyps).unwrap().id, "c");
+        assert_eq!(pick_backtrack_target(&hyps, "a").unwrap().id, "b");
+        assert_eq!(pick_backtrack_target(&hyps, "b").unwrap().id, "a");
+    }
+}

@@ -12,6 +12,7 @@
 pub mod facts;
 pub mod flags;
 pub mod manifest;
+pub mod plan;
 pub mod policy;
 pub mod runner;
 pub mod solver;
@@ -21,6 +22,7 @@ pub use facts::{Fact, FactStore};
 pub use manifest::{ArgDef, Contract, ManifestV2, ProduceRule, ToolDef};
 pub use policy::{Policy, TargetDecision, WhitelistEntry};
 pub use runner::{RunRecord, Runner, RunnerError};
+pub use plan::{Plan, PlanBudget, PlanInput, PlanNode, ScoreDetail};
 pub use solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
 pub use workspace::{Artifact, Workspace, WorkspaceKind};
 

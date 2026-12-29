@@ -1,14 +1,16 @@
-# CTFkit 2.0 beta2 架构说明（beta1 基础 + beta2 Web 全链）
+# CTFkit 2.0 beta2 架构说明（beta1 基础 + Web 全链 + 通用 Plan 算法引擎 + Raycast GUI）
 
 ## 1. 总览
 
 ```
 ┌──────────────────────────── Tauri 2 桌面壳（v2/app）────────────────────────────┐
 │  SvelteKit / Svelte 5 / TypeScript / Vite（adapter-static，build/ 静态产物）       │
-│  ├─ 左栏 FactBoard      事实黑板：可改/可删/chips/来源/缺失提示                     │
-│  ├─ 中栏 ActionStream   一把梭输入 + FLAG 横幅 + 分支方案卡片 + 动作流(命令/输出)     │
+│  ├─ 左栏 FactBoard      事实黑板：分组/可改/可删/chips/缺失/空状态                  │
+│  ├─ 中栏 PlanView       通用目标/附件/题型输入 + 候选假设卡 + 单栏时间线步骤卡 +       │
+│  │                      FLAG 横幅 + 分支方案 + 换策略重跑/从此步继续 + DAG 抽屉/全屏    │
 │  └─ 右栏 ArtifactsPanel 产物列表 + 内置代码编辑器（保存/运行）+ 导出 exp/writeup/zip │
-│  Ctrl+K 命令面板 · 授权确认弹窗 · 插件包面板 · 暗/浅主题 · 三栏自适应折叠            │
+│  Raycast 顶栏(居中全局输入+右侧图标按钮) · Ctrl+K 命令面板 · 授权/插件/设置弹窗 ·     │
+│  暗/浅主题 · 紧凑/舒适密度 · 减少动效 · 三栏/双栏/单栏响应式                          │
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
@@ -18,8 +20,9 @@
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │
 │  manifest.rs   manifest v2：ToolDef + Contract(consumes/produces/next/branches)   │
 │  runner.rs     Runner v2：白名单校验 → sidecar 执行 → 解析 --json → 写事实 →       │
-│                flag 正则提取 → 产物登记 → 动作记录持久化                           │
-│  solver.rs     SQLi 一把梭状态机（Session::oneclick_sqli / choose_branch）         │
+│                flag 正则提取 → 产物登记 → 动作记录持久化；Plan 预算钩子             │
+│  solver.rs     Session：旧一元一把梭 + Plan 引擎 Session 方法（plan_* / solver_*）  │
+│  plan.rs       通用 Plan DAG：多假设/评分/剪枝/最佳优先/失败回溯/预算/LLM 反思       │
 │  flags.rs      flag 正则（flag/ctf/key/nss/isctf/dasctf/ctfhub/...）              │
 └───────────────────────────────┬───────────────────────────────────────────────┘
                stdin JSON / stdout JSON（子进程）│ cwd = 工作区根目录
@@ -28,11 +31,13 @@
 │  exec       执行 scripts/<entry>（1.x 331 个）+ v2/tools/web（beta2 9 个新增）                │
 │  run-script 执行用户 Python / JavaScript（Node 可选探测）脚本                     │
 │  probe      探测 python/node 版本，缺失给出安装命令                                │
+│  llm        可选 OpenAI 兼容 /chat/completions 反思调用（默认不启用）               │
 │  只做“执行 + 最后一个顶层 JSON 提取”，不做事实映射 / 白名单 / 工作区                │
 └───────────────────────────────┬───────────────────────────────────────────────┘
                                 ▼
                现有 Python 工具脚本库（scripts/，1.x 原样保留）
-               例：scripts/web/02_union/{orderby_probe,union_probe,union_extract}.py
+               v2/tools/web（9 个 Web 链脚本 + wc.py + ssti_scan 副本）
+               v2/tools/solver/solver_iface.py（z3 / sympy 求解接口）
 ```
 
 **分工原则**：Rust core 是唯一的状态拥有者（工作区/事实/manifest/调度/白名单）；Python sidecar 是无状态执行器；前端只做展示与交互（通过 `invokeCmd` 调命令，浏览器环境回退 `MockBackend` 仅用于 UI 演示与单测）。
@@ -167,7 +172,13 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `check_target(url,scan)` / `authorize_target(url,scan)` | 白名单校验 / 确认授权 |
 | `oneclick_sqli(url,param,quote,comment)` | SQLi 一把梭（兼容 beta1），返回 `{outcome, workspace}` |
 | `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（10 条链），返回 `{outcome, workspace}` |
-| `choose_branch(option_id)` | 选定分支方案，返回 `{outcome, workspace}` |
+| `plan_start(input, budget?)` | 通用 Plan 引擎入口：自动识别链/生成候选假设/DAG/预算；返回 `{outcome, workspace}` |
+| `plan_resume` / `plan_choose(option_id)` | 授权后继续 / 选择预算或耗尽决策选项 |
+| `plan_select_hypothesis(id)` | 手动选择候选假设并执行 |
+| `plan_resume_node(node_id)` / `plan_rerun_node(node_id, overrides)` | 从步骤继续 / 换策略重跑（overrides 如 `quote=""`） |
+| `plan_adjust_priority(id, delta)` / `plan_set_budget(...)` / `plan_llm_config(config, api_key?)` | 调优先级 / 热更新预算 / 配置可选 LLM 反思 |
+| `solver_probe` / `solver_solve(spec)` | z3/sympy 探测与求解 |
+| `choose_branch(option_id)` | 选定旧版分支方案，返回 `{outcome, workspace}` |
 | `run_tool(tool_id, overrides)` | 直接运行单个工具（受白名单约束） |
 | `run_script(name, code, lang)` | 保存并运行用户脚本（python/javascript） |
 | `read_file(path)` / `write_file(path, content)` | 工作区内读写（防目录穿越） |
@@ -177,16 +188,17 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 
 > 所有自定义命令使用 `#[tauri::command(rename_all = "snake_case")]`，与前端传入的 snake_case 参数键一致。
 
-## 9. 前端结构（`v2/app`）
+## 9. 前端结构（`v2/app`，Raycast 风重做）
 
 - `src/routes/+layout.ts`：`prerender = true; ssr = false`（adapter-static 输出 SPA `build/index.html` 作为 fallback）。
-- `src/routes/+page.svelte`：整体壳（TopBar + 三栏网格 / 双栏抽屉 + 弹窗 + toast）；监听 `resize` 计算布局（≥1500 三栏；≥1100 双栏且默认折叠右栏为抽屉；更窄单栏）；`Ctrl+K` / `Esc` 快捷键。
-- `src/lib/store.svelte.ts`：Svelte 5 runes 全局状态（snapshot、主题、一把梭输入、授权弹窗、布局、编辑器、toasts）；所有写操作走 `invokeCmd`。
+- `src/routes/+page.svelte`：整体壳（Raycast TopBar + 三栏/双栏/单栏 + side-drawer/backdrop + 弹窗 + toast stack）；`handleLayout`：`>=1400` 三栏、`>=760` 左+中（右抽屉）、`<760` 仅中（左右抽屉）；`Ctrl+K` 打开命令面板；`Esc` 分层关闭 palette/弹窗/抽屉。
+- `src/lib/store.svelte.ts`：Svelte 5 runes 全局状态（snapshot、Plan 输入 `planTarget/planAttachment/planType/planCustomType/globalInput`、预算字段、LLM 字段、`theme/density/reduceMotion` 持久化到 localStorage 并写 `<html data-*>`、`dagOpen/dagFullscreen/settingsOpen/settingsTab`、授权/插件/编辑器/toast）；`startPlan/startPlanFromGlobal/resumePlan/choosePlanOption/selectHypothesis/adjustPriority/resumeNode/rerunNode/applyBudget/applyLlmConfig/refreshRuntimes/solverProbe`；授权后 `confirmAuth` 调 `plan_resume`。
 - `src/lib/api.ts`：Tauri 检测（`__TAURI_INTERNALS__` / `__TAURI__`）→ `@tauri-apps/api/core` 的 `invoke`；否则 `MockBackend`。
-- `src/lib/mock.ts`：浏览器演示用后端（同命令名/同返回结构，不发送真实网络请求）。
-- `src/lib/logic.ts`：纯函数（flag 提取、事实分类、缺失提示、布局断点、格式化、命令过滤、分支方案数校验），被组件与单测共用。
-- 组件：`TopBar`、`FactBoard`、`ActionStream`（含 FLAG 横幅、决策卡片、动作卡片）、`ArtifactsPanel`（产物列表 + 编辑器）、`AuthDialog`、`CommandPalette`、`PluginPanel`。
-- 主题：`src/app.css` CSS 变量双主题（`data-theme=dark|light`），暗色默认。
+- `src/lib/mock.ts`：浏览器演示用后端（同命令名/同返回结构，不触发真实网络）；完整 mock Plan 状态机（未授权只建 Plan、授权后 resume、优先级/预算/LLM、非注入目标 `plan_exhausted` 3 选项、rerun/select、solver probe）。
+- `src/lib/logic.ts`：纯函数（flag 提取、事实分类/分组、缺失提示、`resolveLayout`、`parseGlobalInput`、`PLAN_TYPE_OPTIONS`、评分/状态/stagger 辅助、DAG `computeNodeDepths`/`buildDagLayout` 8px 整数坐标、命令过滤）。
+- 组件：`TopBar`（居中全局 pill + 右侧纯图标按钮 tooltip）、`PlanView`（通用输入、候选假设卡、单栏 `.timeline` 步骤卡、分支决策、FLAG、LLM 反思、覆盖参数重跑/继续、内嵌 DAG）、`DagView`（抽屉/全屏 SVG DAG）、`FactBoard`（分组/缺失/空状态/增删改）、`ArtifactsPanel`（Lucide 文件图标、编辑器、zip）、`AuthDialog`、`CommandPalette`、`PluginPanel`、`SettingsDialog`（外观/算法预算/LLM 反思/求解器与运行时/工作区）。旧 `ActionStream.svelte` 已删除。
+- 设计系统：`src/app.css` 重写 Raycast 风（见 §14）。
+- 测试：`src/lib/logic.test.ts` 24；`src/lib/components/layout.test.ts` 6（jsdom DOM/断点）；`vite.config.ts` 仅 `mode==='test'` 时 `resolve.conditions=['browser']` 让 Svelte5 组件可 mount。
 
 ## 10. 安全边界与注意事项
 
@@ -224,11 +236,9 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - 其他 Web 链 → 从最近成功动作的 JSON `steps` 生成请求重放脚本（支持 GET/POST、headers、body、上传两步），跑完统一 flag 正则输出。
 - `writeup.md` / zip 保持既有格式，含 `web.*` 事实与动作流。
 
-### 11.5 前端
-- `WEB_CHAINS`（`logic.ts`）：10 条链的 label/short/hint/labUrl/steps/optionsPlaceholder/sqlLike；`parseChainOptions` 解析 `k=v;k=v`；`shouldSwapChainUrl` 切换链自动换靶场地址；`expectedFactsForChain` 提供左黑板缺失提示。
-- `store.svelte.ts`：`chain` / `customChain`（自定义非空优先）/ `chainOptionsText`；`runOneclick` 调 `oneclick_web`（`quote` 永远传字符串，空串=数字型）。
-- `ActionStream.svelte`：链下拉预设 + 同屏自定义输入框 + options 输入框 + 动态链提示/空状态步骤。
-- `MockBackend`：`oneclick_web` 全链演示（命中/扫描未命中决策）；`logic.test.ts` 16 测。
+### 11.5 前端（旧版说明，当前由 PlanView 承载）
+- `WEB_CHAINS`（`logic.ts`）保留 10 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
+- 当前界面与 PlanView 说明见 §9、§13、§14。
 
 ### 11.6 VulnLab 新增靶位
 - `POST /vuln/upload`（multipart 任意文件上传，内存 `UPLOAD_STORE`）+ `GET /uploads/<name>`（`.php` 带 `?cmd=` 模拟 `system`，`cat /flag` 返回 `flag{s2_upload_webshell}`）。
@@ -239,3 +249,75 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - Tauri `Cargo.toml`：`ctfkit-core` 路径 `../../core`，桌面 `crate-type = ["staticlib","rlib"]`（避免 GNU PE cdylib ordinal >65535）。
 - `icons/icon.ico` 随仓库提供；`tauri.conf.json` 默认窗口 840×500、最小 760×460；Rust setup 用 `fit_window_to_work_area` 读取当前 monitor `work_area`（按 scale_factor 转逻辑像素）clamp 初始尺寸并居中。
 - 前端 `handleLayout`：`>=1400` 三栏；`>=760` 左 260（<1050 时 230）+ 中栏、右栏抽屉；`<760` 仅中栏、左右抽屉；抽屉 absolute 覆盖在 body 内容区，标题栏 `@media (max-width:980px)` 自动换行。
+
+## 13. 通用 Plan 算法引擎（`v2/core/src/plan.rs`）
+
+### 13.1 Schema（serde snake_case）
+```
+Plan {
+  input: PlanInput { target, attachment, problem_type, description, options }
+  budget: PlanBudget { max_parallel=3, max_candidates_per_round=8, max_requests=24,
+                       max_duration_s=180, max_cost=40,
+                       requests_used, elapsed_ms, cost_used, over_budget, over_budget_reason }
+  status: PlanStatus = draft|running|needs_decision|needs_auth|flag_found|budget_exhausted|failed|done
+  detected: DetectedInfo { chain?, url?, param?, quote?, comment?, confidence, evidence[] }
+  hypotheses: Hypothesis[] {
+    id, chain, title, description,
+    status: candidate|running|supported|rejected|pruned|selected|failed,
+    score, confidence, cost, response_diff, priority,
+    score_detail: ScoreDetail { utility, response_diff, confidence, cost, priority, signals[], formula },
+    probe_tool?, probe_done, overrides{}, evidence[], prune_reason?, source("algorithm"|"llm"), parallel_group?
+  }
+  nodes: PlanNode[] { id, title, tool?, hypothesis_id?, kind(probe|step|exploit|export|branch),
+    status: pending|running|ok|failed|blocked|skipped|pruned, depends_on[], overrides{}, action_id?,
+    score?, confidence, cost, evidence[], prune_reason?, note?, attempts }
+  edges: PlanEdge[] { from, to, kind(dependency|branch|fallback), label? }
+  decision?, flag?, message, llm: LlmConfig, reflections: LlmReflection[],
+  algorithm: AlgorithmMeta { name, search, heuristic, scoring_formula, ... }, ...
+}
+```
+
+### 13.2 算法流程
+1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（10 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
+2. `plan_start_with_budget`：白名单校验（未授权只建 Plan 返回 `needs_auth`，不执行工具、不写事实/flag）；应用 `llm_pending`；数字型参数盲注默认 `quote=""`；进入 `plan_execute_frontier`。
+3. `plan_execute_frontier` 循环：
+   - `best_next_candidate` 按 utility 排序取前 `max_candidates_per_round` 个未探测候选并行探测（同一时间最多 `max_parallel`）；
+   - 每个 probe 结果由 `plan_probe_evidence` 计算响应差异/置信度/signals，写回节点与假设；
+   - 无 Supported 时继续下一轮；候选耗尽则（若启用 LLM 且未反思）`plan_maybe_reflect("exhausted")`，产生 LLM 候选则可继续探测，否则 `plan_exhausted_decision`（`plan-retry-best` / `plan-switch-blind` / `plan-manual`）；
+   - 有 Supported 时 `pick_winner`（主链分数距最高 ≤0.15 优先主链）→ `prune_losers` 给落选/被拒假设计算并写 `prune_reason` → `plan_select_and_execute` → `plan_execute_selected` 执行链步骤；
+   - 当前假设执行失败无 Supported 回溯时，若存在 `source="llm"` 未探测候选，加 `fallback` 边并继续循环探测。
+4. 评分：`utility = clamp(0.45×response_diff + 0.40×confidence + 0.15×(1 - cost/(cost+5)) + 0.05×priority, 0, 1)`；`priority ∈ [-5,5]`；`plan_adjust_priority` 重算并排序。
+5. 预算：Runner `run_step` 前后调用 `plan_before_request/plan_after_request` 累计请求/耗时/代价；`plan_budget_pause_if_needed` 在超预算时置 `budget_exhausted` 并返回 3 选项 `budget-continue`（自动追加预算）/`budget-narrow`/`budget-stop`；`plan_set_budget` 热更新并解除暂停。
+6. 手动控制：`plan_select_hypothesis`（强制候选并执行，其余置 pruned）、`plan_resume_node`、`plan_rerun_node(node, overrides)`（如 `quote=""` 写回 `target.quote`，可触发后续阶段）。
+7. LLM 反思：`LlmConfig{enabled, endpoint, model, api_key_env, temperature}`；仅 `enabled && endpoint` 才调用 sidecar `llm`；输出解析 `summary/suggestions`（chain/title/tool/rationale/confidence/overrides），有效建议加 `source="llm"` 假设并记录 `LlmReflection{stage,status,summary,suggestions,error}`；失败记录 error 并继续算法。默认关闭，测试用本地 OpenAI 兼容 mock 验证。
+8. 求解器：`solver_script_path` → `v2/tools/solver/solver_iface.py`；`solver_probe` 返回各 backend 可用性/版本/install_hint；`solver_solve` 支持 z3 SMT-LIB2（`check-sat/get-model` 解析 `solution`）与 sympy；缺依赖 `ok=false`。
+9. 持久化/导出：`plan_sync_from_actions` 把 Runner 动作回填节点/假设；`.ctfkit/plan.json`；writeup 增「通用 Plan（算法引擎）」段（状态/识别/预算/算法/公式/候选假设表/步骤/反思）；runner/CLI/Tauri 共用同一 `Session` API。
+
+### 13.3 CLI 与 Tauri 对应
+- CLI：`ctfkit-core [--repo DIR] plan --url URL [--attach FILE] [--type auto|web|10链] [--desc TEXT] [--authorize] [--budget-requests N] [--budget-seconds N] [--choose option_id ...] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]`；`solver --probe | --spec JSON`。
+- Tauri：`plan_start/plan_resume/plan_choose/plan_select_hypothesis/plan_resume_node/plan_rerun_node/plan_adjust_priority/plan_set_budget/plan_llm_config/solver_probe/solver_solve`（均为 `rename_all="snake_case"`）。
+
+## 14. Raycast 风 GUI 设计系统（`v2/app`）
+
+### 14.1 设计 tokens（`src/app.css`）
+- 主题：默认暗色暖炭（背景 `--bg`/面板 `--panel`/浮层 `--elevated` 分层，暖光晕 `--glow`，轻玻璃 `backdrop-filter: blur`，1px hairline `--line`）；`html[data-theme='light']` 暖纸浅色主题全面重算 tokens；顶栏或设置切换，localStorage 持久化。
+- 强调色：单一珊瑚 `--accent:#ff6a4d`（hover/active/焦点环/评分条统一使用，不混用多强调色）。
+- 间距/圆角/字号：8px 网格 tokens（`--sp-1..` 8/16/24 等）、统一圆角与控件高度；紧凑/舒适两档通过 `html[data-density='comfortable']` 放大行高与点击区（默认紧凑 Raycast 风，点击区仍 ≥32px）。
+- 动效：`--ease-spring` 与 150–300ms 过渡；hover 光晕/焦点环、drawer 滑入、弹窗/命令面板入场、候选评分条 width 动画、步骤卡 stagger（`staggerDelay`）/展开、toast 入场；`html[data-reduce-motion='1']` 与 `@media (prefers-reduced-motion: reduce)` 全局禁用/缩短动效。
+- Primitives：`.btn/.btn-primary/.btn-ghost/.icon-btn/.input/.select/.chip/.card/.tabs/.tab/.dialog/.dialog-head/.dialog-body/.dialog-foot/.drawer/.palette-dialog/.switch/.seg-card/.toast/.score-fill/.step-card/.hyp-card/.branch-card/.fact-item/.empty-state/.kbd/.code-block/.side-drawer/.drawer-backdrop`。
+- 图标：`lucide-svelte`（Shield/Sparkles/Folder/FileCode/Settings/Sun/Moon/Terminal/Play 等），flag 保留 emoji；纯图标按钮带 `data-tip` tooltip 与 `aria-label`。
+
+### 14.2 布局与四区域
+- 顶栏：左侧面板开关/工作区信息/品牌+版本；中间 `.global-trigger` 全局输入 pill（点击或 Ctrl+K 打开命令面板）；右侧纯图标按钮（新建、关闭清理、主题、插件、设置）；断点处 CSS 隐藏次级文字，禁止换行裁切。
+- 三栏边界：`resolveLayout` 阈值 `>=1400 three / >=760 two / else compact`；`three` 左栏/中栏/右栏 grid 固定间距与 hairline；`two` 右栏为 `.side-drawer.right-drawer`；`compact` 左右均为 side-drawer + backdrop。
+- 中栏 PlanView：通用输入卡（目标/附件/题型 12 项预设 + 同屏 `input.custom-type` 自定义输入优先）；识别/预算 chips；状态 banner；FLAG banner；2–3 方案分支卡；候选假设卡（评分/置信度/代价条 + signals + 剪枝原因 + 选假设/优先级 ±）；单栏 `.timeline` 步骤卡（展开/收起、命令行/stdout/stderr/flag、评分公式、依赖 chips、`rerunText` 覆盖参数 + 换策略重跑/从此步继续）；LLM reflections；算法 details；DAG 抽屉/全屏。
+- 左栏 FactBoard：`groupFactsByCategory` 分组（target/flag/sqli/web/export/other）、缺失 `.missing-box`、空状态、添加/编辑/删除。
+- 右栏 ArtifactsPanel：Lucide 文件类型图标、产物列表、zip 输入、编辑器 textarea（重载/保存/运行/导出）。
+- 弹窗：AuthDialog / PluginPanel / SettingsDialog（5 tabs：外观、算法预算、LLM 反思、求解器与运行时、工作区）统一 `.scrim/.dialog/.dialog-head/.dialog-body/.dialog-foot`；toast-stack 带 Lucide 图标。
+- 命令面板：空查询列全部命令；非空首项「用此输入生成 Plan（一把梭）」+ 已有 Plan 加「用此输入重新规划（换策略）」；`.palette-parse` 显示 `目标：/附件：/描述：` chips；键盘 ↑↓/Enter/Esc。
+
+### 14.3 前端回归测试
+- `src/lib/logic.test.ts`（24）：布局断点、全局输入解析、Plan 题型/状态/事实分组、DAG 分层（含悬空边过滤/环兜底）、Mock Plan 状态机（未授权/授权/预算/LLM/优先级/非注入三选项/10 链识别）、solver probe。
+- `src/lib/components/layout.test.ts`（6，`@vitest-environment jsdom`）：TopBar（居中全局入口+纯图标+品牌版本+打开 palette）；CommandPalette（URL/附件解析+空查询命令）；PlanView（通用输入、12 项下拉与 custom-type 同屏、无 SQLi 专属大表单、hyp 评分/剪枝/优先级、单栏 timeline、展开/重跑、flag banner、DAG 抽屉节点边、全屏）；FactBoard（分组/缺失/添加）；ArtifactsPanel+SettingsDialog（Lucide 图标、appearance/budget/llm/solver 页签）；断点 1920/1366/853/759 + 页面 `.layout-*`/side-drawer/backdrop。
+- `vite.config.ts`：`defineConfig(({mode}) => ...)`；`mode==='test'` 时 `resolve.conditions=['browser']`，解决 Svelte 5 组件 mount 走 server 入口报错。
+- 结果：`svelte-check` 0 errors / 10 warnings（仅 `{@const}` deprecation）；`vitest 30 passed`；`vite build` 成功。

@@ -7,6 +7,43 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
 
+## 2026-12-29 · 2.0.0-beta2 增补（算法引擎 + 通用 Plan 视图 + Raycast 风 GUI 重做）
+
+> 用户对 beta1 GUI（Linear 旧版）强烈不满，要求 beta2 同版本重做为 Raycast 风精修并补齐通用 Plan 算法引擎；仍为 `v2` 分支本地提交，不动 `main`，不发 Release/MSI，不删 1.x Kotlin。
+
+### 后端（Rust core / sidecar / CLI / Tauri）
+- 新增 `v2/core/src/plan.rs`：Plan DAG schema（Plan/PlanInput/PlanBudget/ScoreDetail/Hypothesis/PlanNode/PlanEdge/PlanStatus/LlmConfig/LlmReflection/AlgorithmMeta）、10 链元数据；多假设评分 `utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×优先级, 0, 1)`；`pick_winner`/`prune_losers`/`pick_backtrack_target`/`validate_dag`；默认预算 3 并发 / 8 候选 / 24 请求 / 180s / 代价 40，超预算暂停给 `budget-continue/budget-narrow/budget-stop`；手工选假设、调优先级、预算热更新、从此步继续、换策略重跑；可关闭 LLM 反思（`llm_pending` 新 Plan 应用、候选耗尽 `exhausted` 反思、语义分支假设可实际探测、失败自动回溯，mock 验证）；求解器 `solver_probe/solver_solve` + `v2/tools/solver/solver_iface.py`（z3/sympy）。
+- 修复：`solver.rs::scan_hit` 移除仅凭 payload 非空判命中（避免 noalnum 在 `/vuln/bool` 误报抢跑）；数字型参数盲注 Plan 默认 `quote=""`；`validate_dag` 方向/依赖存在性；`prune_losers` Rejected 也写原因；评分单测避免 clamp 干扰。
+- Runner `PreparedRun`/`plan_before_request`/`plan_after_request` 预算钩子；workspace `.ctfkit/plan.json` + writeup 「通用 Plan（算法引擎）」章节；sidecar 新增 `llm` 子命令；manifest 340 工具/27 契约/14 包；CLI 新增 `plan` / `solver`；Tauri 注册 `plan_*` / `solver_*` 命令。
+
+### 前端（Raycast 风 GUI）
+- 新依赖 `lucide-svelte`，统一 Lucide 图标替换混杂 emoji（flag 保留）。
+- `app.css` 重写设计系统：暖炭暗色默认 + 暖纸浅色（`data-theme`）、珊瑚单一强调 `#ff6a4d`、8px 网格、轻玻璃/暖光晕、紧凑默认/舒适两档（`data-density`）、150–300ms spring 动效 + `data-reduce-motion`/`prefers-reduced-motion`、统一 primitives、响应式断点。
+- 顶栏重做：居中全局输入 pill（Ctrl+K）+ 右侧纯图标快捷按钮（新建/关闭清理/主题/插件/设置）；命令面板解析 URL/附件/描述为 chips，生成 Plan/重新规划；新增设置弹窗 5 页签（外观/算法预算/LLM 反思/求解器与运行时/工作区）。
+- 新增 `PlanView.svelte`（通用输入：目标/附件/题型下拉 12 项 + 同屏自定义输入优先；候选假设评分条/剪枝原因/优先级/选分支；单栏时间线步骤卡展开/换策略重跑/从此步继续；LLM 反思/算法 details；内嵌 DAG 抽屉/全屏）与 `DagView.svelte`（SVG 边/箭头/状态色/active 高亮）；删除旧 `ActionStream.svelte`。
+- 重做 `FactBoard`（分组/缺失/空状态/增删改）、`ArtifactsPanel`（Lucide 文件图标/编辑器）、`AuthDialog`、`PluginPanel`、`+page.svelte`（三/双/单栏 + 抽屉/backdrop + 分层 Esc）。
+- 前端测试：`logic.test.ts` 24 用例（含 Plan 解析、DAG 分层、Mock 状态机、10 链识别）；新增 `layout.test.ts` 6 个 jsdom DOM/断点回归；`vite.config.ts` test mode `conditions:['browser']` 支持组件 mount。
+
+### 验证记录（VM 实测）
+```
+cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1
+  lib: 18 passed; invariants: 12 passed; 0 failed
+  （新增 3 个集成测试：Plan SQLi 预算→继续→flag→优先级→热更新预算→重跑/继续→导出/writeup/plan.json；
+    Plan 布尔盲注端到端 + 重跑 + z3 solver probe/solve；LLM mock 反思/语义分支可探测、未启用时零反思）
+npx vitest run: 30 passed (logic 24 + DOM/layout 6)
+npm run check: 0 errors / 10 warnings（仅 Svelte 5 {@const} deprecation）
+npm run build: 成功（adapter-static 写 build/）
+python3 tests/test_r29_lab.py: 7 passed; python3 tests/test_manifest.py: 9 passed
+CLI plan 10 链实测全部 flag_found：sqli req7/nodes13、sqli_bool 4/10(~13s)、sqli_time 4/10(~99s)、
+  ssti/cmd/lfi/ssrf/noalnum 4/10、xxe/upload 3/4；预算 1 暂停给 3 选项并 --choose budget-continue 续跑成功；
+  solver --probe z3 found/sympy missing+hint；solver --spec z3 sat {"x":"3"}。
+```
+
+### 未完成 / 下一步
+- Windows 本机拉取 v2 验证 Tauri 编译、`plan_*`/`solver_*` IPC 与 Raycast GUI 高 DPI 截图（1280×800@150%、1366×768、1080p/2K；暗/浅、紧凑/舒适、减少动效、命令面板、Plan 单栏/DAG 抽屉全屏、事实/产物/设置/弹窗）。
+- 真机 Tauri API 差异修正；sympy 实装验证；LLM 真实远端服务验证（当前默认关闭，仅 mock）；时间盲注体验加速。
+- 方向包下载/SHA-256 校验；更多 Web 链与方向工作台；打包/签名。
+
 ## 2026-12-29 · 2.0.0-beta2（Web 全链补齐）
 
 ### 已完成

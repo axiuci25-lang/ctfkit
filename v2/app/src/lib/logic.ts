@@ -1,5 +1,5 @@
 // 纯函数工具：flag 提取、事实分类、Web 链元数据/参数解析、缺失提示、布局断点、格式化（供组件与单测共用）
-import type { WebChain } from './types';
+import type { Plan, PlanNode, PlanEdge, WebChain } from './types';
 
 export const FLAG_RE =
   /(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}/gi;
@@ -190,10 +190,10 @@ export function missingFacts(facts: Record<string, string>, expected: string[] =
 
 export type LayoutMode = 'three' | 'two' | 'compact';
 
-/** 三栏自适应：>=1500px 三栏；>=1100px 双栏（右栏折叠为抽屉）；更窄单栏 */
+/** 三栏自适应：>=1400px 三栏；>=760px 双栏（右栏折叠为抽屉）；更窄单栏 */
 export function resolveLayout(width: number): LayoutMode {
-  if (width >= 1500) return 'three';
-  if (width >= 1100) return 'two';
+  if (width >= 1400) return 'three';
+  if (width >= 760) return 'two';
   return 'compact';
 }
 
@@ -248,4 +248,217 @@ export function filterCommands<T extends { title: string; keywords: string }>(it
     const hay = `${it.title} ${it.keywords}`.toLowerCase();
     return parts.every((p) => hay.includes(p));
   });
+}
+
+// ---------------- beta2 Plan 视图辅助（纯函数，可单测） ----------------
+
+/** 顶栏全局输入解析：URL / 附件路径 / 题目描述 自动分流 */
+export function parseGlobalInput(text: string): { target?: string; attachment?: string; description?: string } {
+  const t = (text || '').trim();
+  if (!t) return {};
+  if (/^https?:\/\//i.test(t)) return { target: t };
+  const looksPath =
+    /^(?:[a-zA-Z]:\\|\/|~\/|\.\.?\/)/.test(t) ||
+    /\.(zip|tar|gz|tgz|7z|rar|pcap|pcapng|py|js|ts|txt|md|json|xml|html|apk|so|bin|elf|exe|pdf|docx?|xlsx?)$/i.test(t) ||
+    t.includes('\\');
+  if (looksPath) return { attachment: t };
+  return { description: t };
+}
+
+export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = [
+  { id: 'auto', label: '自动识别', hint: '按 URL 路径 / 描述关键词 / 附件识别' },
+  { id: 'web', label: 'Web 通用', hint: '多假设并行打分：SQLi / SSTI / CMD / LFI / SSRF / XXE / Upload / NoAlnum' },
+  { id: 'sqli', label: 'SQLi · UNION', hint: 'UNION 回显注入闭环' },
+  { id: 'sqli_bool', label: 'SQLi · 布尔盲注', hint: '自动校准引号 + 逐位二分' },
+  { id: 'sqli_time', label: 'SQLi · 时间盲注', hint: '校准 sleep + 逐位提取' },
+  { id: 'ssti', label: 'SSTI', hint: '模板注入' },
+  { id: 'cmd', label: '命令注入', hint: '命令分隔符 RCE' },
+  { id: 'lfi', label: '路径穿越 / LFI', hint: '多级 ../ 读文件' },
+  { id: 'ssrf', label: 'SSRF', hint: '云元数据/内网' },
+  { id: 'xxe', label: 'XXE', hint: 'XML 外部实体' },
+  { id: 'upload', label: '文件上传', hint: 'webshell 上传' },
+  { id: 'noalnum', label: '无字母数字 RCE', hint: '~ 位运算绕过' }
+];
+
+export function planChainLabel(chain: string): string {
+  return WEB_CHAINS.find((c) => c.id === chain)?.label ?? chain ?? '-';
+}
+
+export function planChainShort(chain: string): string {
+  return WEB_CHAINS.find((c) => c.id === chain)?.short ?? (chain || '-').toUpperCase();
+}
+
+export function planStatusLabel(status: string): string {
+  const map: Record<string, string> = {
+    draft: '草稿', running: '运行中', needs_decision: '待选择', needs_auth: '待授权',
+    flag_found: '已命中 flag', budget_exhausted: '预算耗尽', failed: '失败', done: '已停止'
+  };
+  return map[status] ?? status;
+}
+
+export function hypothesisStatusLabel(status: string): string {
+  const map: Record<string, string> = {
+    candidate: '候选', running: '探测中', supported: '有证据支持', rejected: '证据不足',
+    pruned: '已剪枝', selected: '当前选择', failed: '执行失败'
+  };
+  return map[status] ?? status;
+}
+
+export function nodeStatusLabel(status: string): string {
+  const map: Record<string, string> = {
+    pending: '待执行', running: '执行中', ok: '成功', failed: '失败', blocked: '已拦截',
+    skipped: '跳过', pruned: '剪枝'
+  };
+  return map[status] ?? status;
+}
+
+export function scorePercent(n: number): string {
+  return `${Math.round(Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0)) * 100)}%`;
+}
+
+/** 给步骤卡/候选假设分配 stagger 动画延迟（0..8，防止过长等待） */
+export function staggerDelay(index: number): string {
+  return `${Math.min(index, 8) * 28}ms`;
+}
+
+/** Plan 左黑板期望事实：根据当前 Plan 的选中/识别链给出提示 */
+export function expectedFactsForPlan(plan: Plan | null | undefined): string[] {
+  if (!plan) return ['target.url', 'target.param', 'flag'];
+  const chain = plan.detected?.chain ?? plan.hypotheses?.find((h) => h.id === plan.active_hypothesis)?.chain ?? 'sqli';
+  return expectedFactsForChain(chain);
+}
+
+/** 事实黑板分组（保持稳定顺序） */
+export interface FactGroup {
+  id: FactCategory;
+  label: string;
+  keys: string[];
+}
+
+export function groupFactsByCategory(facts: Record<string, string>): FactGroup[] {
+  const defs: { id: FactCategory; label: string }[] = [
+    { id: 'target', label: '目标' },
+    { id: 'flag', label: 'Flag' },
+    { id: 'sqli', label: 'SQLi 证据' },
+    { id: 'web', label: 'Web 证据' },
+    { id: 'export', label: '导出' },
+    { id: 'other', label: '其他' }
+  ];
+  const buckets: Record<FactCategory, string[]> = { target: [], sqli: [], web: [], flag: [], export: [], other: [] };
+  for (const key of Object.keys(facts).sort()) {
+    buckets[factCategory(key)].push(key);
+  }
+  return defs.map((d) => ({ ...d, keys: buckets[d.id] })).filter((g) => g.keys.length > 0);
+}
+
+// ---------------- Plan DAG 布局（纯函数，用于 DAG 抽屉与单测） ----------------
+
+export interface DagNodePos {
+  id: string;
+  x: number;
+  y: number;
+  depth: number;
+  row: number;
+}
+
+export interface DagLayout {
+  width: number;
+  height: number;
+  nodeWidth: number;
+  nodeHeight: number;
+  nodes: DagNodePos[];
+  edges: PlanEdge[];
+  maxDepth: number;
+}
+
+/** 按依赖/边计算最长路径层级（Kahn 拓扑；若存在环则兜底按索引分层，不崩溃）。 */
+export function computeNodeDepths(nodes: PlanNode[], edges: PlanEdge[]): Record<string, number> {
+  const ids = new Set(nodes.map((n) => n.id));
+  const indeg: Record<string, number> = {};
+  const adj: Record<string, string[]> = {};
+  for (const n of nodes) {
+    indeg[n.id] = 0;
+    adj[n.id] = [];
+  }
+  const addEdge = (from: string, to: string) => {
+    if (!ids.has(from) || !ids.has(to) || from === to) return;
+    if (!adj[from].includes(to)) {
+      adj[from].push(to);
+      indeg[to] += 1;
+    }
+  };
+  for (const e of edges) addEdge(e.from, e.to);
+  for (const n of nodes) for (const d of n.depends_on ?? []) addEdge(d, n.id);
+  const depth: Record<string, number> = {};
+  for (const n of nodes) depth[n.id] = 0;
+  const queue = nodes.filter((n) => indeg[n.id] === 0).map((n) => n.id);
+  let visited = 0;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    visited += 1;
+    for (const nxt of adj[cur] ?? []) {
+      depth[nxt] = Math.max(depth[nxt] ?? 0, (depth[cur] ?? 0) + 1);
+      indeg[nxt] -= 1;
+      if (indeg[nxt] === 0) queue.push(nxt);
+    }
+  }
+  if (visited < nodes.length) {
+    // 兜底：环上节点按原始顺序递增，保证布局仍可用
+    nodes.forEach((n, i) => {
+      if (depth[n.id] === undefined) depth[n.id] = i;
+      else if (visited < nodes.length && indeg[n.id] > 0) depth[n.id] = Math.max(depth[n.id], i);
+    });
+  }
+  return depth;
+}
+
+/** 生成 DAG 抽屉坐标：列 = 依赖深度，行 = 同层顺序；所有节点严格按 8px 网格对齐。 */
+export function buildDagLayout(
+  plan: Pick<Plan, 'nodes' | 'edges'> | null | undefined,
+  opts: { nodeWidth?: number; nodeHeight?: number; gapX?: number; gapY?: number; pad?: number } = {}
+): DagLayout {
+  const nodeWidth = opts.nodeWidth ?? 216;
+  const nodeHeight = opts.nodeHeight ?? 78;
+  const gapX = opts.gapX ?? 52;
+  const gapY = opts.gapY ?? 16;
+  const pad = opts.pad ?? 24;
+  const nodes = plan?.nodes ?? [];
+  const edges = plan?.edges ?? [];
+  const depths = computeNodeDepths(nodes, edges);
+  const byDepth: Record<number, PlanNode[]> = {};
+  for (const n of nodes) {
+    const d = depths[n.id] ?? 0;
+    (byDepth[d] ??= []).push(n);
+  }
+  const maxDepth = Math.max(0, ...Object.keys(byDepth).map((d) => Number(d)));
+  let maxRows = 0;
+  for (const d of Object.keys(byDepth)) maxRows = Math.max(maxRows, byDepth[Number(d)].length);
+  const pos: DagNodePos[] = [];
+  for (let d = 0; d <= maxDepth; d++) {
+    const list = byDepth[d] ?? [];
+    const colHeight = list.length * nodeHeight + Math.max(0, list.length - 1) * gapY;
+    const totalHeight = maxRows * nodeHeight + Math.max(0, maxRows - 1) * gapY;
+    const offsetY = pad + Math.max(0, (totalHeight - colHeight) / 2);
+    list.forEach((n, row) => {
+      pos.push({
+        id: n.id,
+        x: pad + d * (nodeWidth + gapX),
+        y: Math.round(offsetY + row * (nodeHeight + gapY)),
+        depth: d,
+        row
+      });
+    });
+  }
+  const width = pad * 2 + (maxDepth + 1) * nodeWidth + maxDepth * gapX;
+  const height = pad * 2 + Math.max(1, maxRows) * nodeHeight + Math.max(0, maxRows - 1) * gapY;
+  const ids = new Set(nodes.map((n) => n.id));
+  return {
+    width,
+    height,
+    nodeWidth,
+    nodeHeight,
+    nodes: pos,
+    edges: edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
+    maxDepth
+  };
 }
