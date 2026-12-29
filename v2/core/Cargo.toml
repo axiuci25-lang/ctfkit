@@ -1,0 +1,22 @@
+[package]
+name = "ctfkit-core"
+version = "2.0.0-beta1"
+edition = "2021"
+description = "CTFkit 2.0 core: workspace, fact blackboard, manifest v2, policy whitelist, runner, SQLi solver"
+license = "MIT-NC"
+
+[lib]
+name = "ctfkit_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ctfkit-core"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

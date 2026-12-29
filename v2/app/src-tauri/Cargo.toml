@@ -1,0 +1,24 @@
+[package]
+name = "ctfkit-app"
+version = "2.0.0-beta1"
+edition = "2021"
+description = "CTFkit 2.0 beta1 Tauri 2 desktop shell"
+license = "MIT-NC"
+
+[lib]
+name = "ctfkit_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+ctfkit-core = { path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+# 用户自备 AI API Key：Windows 存 Credential Manager（不写配置文件），支持清除
+keyring = { version = "3", default-features = false, features = ["windows-native"] }

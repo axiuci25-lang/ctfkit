@@ -1,0 +1,11 @@
+# v2 构建产物 / 依赖缓存（相对于 v2/；1.x 的 .gitignore 保持不动）
+node_modules/
+app/node_modules/
+app/build/
+app/.svelte-kit/
+app/src-tauri/target/
+app/src-tauri/gen/
+core/target/
+**/__pycache__/
+*.pyc
+.DS_Store
