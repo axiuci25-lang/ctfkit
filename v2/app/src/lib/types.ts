@@ -1,6 +1,21 @@
-// CTFkit 2.0 beta1 前端类型（与 Rust core 序列化保持一致）
+// CTFkit 2.0 beta2 前端类型（与 Rust core 序列化保持一致）
 
 export type WorkspaceKind = 'temp' | 'persistent';
+
+/** beta2：Web 全链 id（与 Rust solver / manifest v2 契约一致） */
+export type WebChain =
+  | 'sqli'
+  | 'sqli_bool'
+  | 'sqli_time'
+  | 'ssti'
+  | 'cmd'
+  | 'lfi'
+  | 'ssrf'
+  | 'xxe'
+  | 'upload'
+  | 'noalnum';
+
+export type Outcome = SqliOutcome;
 
 export interface Fact {
   key: string;

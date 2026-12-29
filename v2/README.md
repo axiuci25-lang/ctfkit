@@ -1,10 +1,28 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-beta1 原型）
+# CTFkit 2.0 — `v2` 分支（2.0.0-beta2 原型：Web 全链补齐）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
-> 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等 beta1 原型验收后再决定是否彻底切换。
+> 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 
-## beta1 做了什么（验收重点：SQLi 端到端闭环 + 三栏工作区真实可点）
+## 已完成：beta1（SQLi 闭环 + 三栏工作区）→ beta2（Web 全链）
+
+### beta2 新增（Web 全链补齐）
+
+- **10 条 Web 链**：`sqli`（UNION）、`sqli_bool`（布尔盲注全自动）、`sqli_time`（时间盲注全自动）、`ssti`、`cmd`、`lfi`、`ssrf`、`xxe`、`upload`（任意文件上传）、`noalnum`（无字母数字 RCE）。
+  - 扫描 → 利用固定链：`ssti_scan→ssti_exploit`、`cmd_inject→cmd_exploit`、`traversal_scan→lfi_exploit`、`ssrf_scan→ssrf_exploit`、`xxe_scan→xxe_exploit`、`upload_scan→upload_exploit`、`noalnum_scan→noalnum_exploit`；每条都自动抓 flag + 回填 `web.*` 事实 + 可导出 `exp.py` / `writeup.md` / 做题包 zip。
+  - 盲注全自动：`sqli_bool` 自动 `bool_compare`（字符型无判据时自动清空 quote 做数字型重试）→ `bool_engine` 逐位二分取 flag；`sqli_time` 自动 `time_calibrate`（提不出阈值/引号不对时自动数字型重试）→ `time_engine --what flag` 逐位取 flag。
+  - 失败/分支点 2–3 方案：扫描未命中（直接利用 / 全参数重扫 / 备用载荷）；利用未命中 flag（重试 / 换备用载荷 / 重扫）；盲注失败（数字型重试 / 改走布尔或时间 / 报错注入 / flag_hunt）。
+- **Runner 支持 `--json <文件>` 输出模式**：契约字段 `json_file_arg`（如 41_web_inject 的 `--json <path>`）自动写入工作区 `.ctfkit/out/<action_id>.json` 并运行后读回解析（数组→`{"rows":[...]}`；对象原样）；新增 `timeout_s` 契约字段（时间盲注 900s）。
+- **新增 9 个 Web 链工具脚本**（`v2/tools/web/`，不污染 1.x `scripts/manifest.json`）：`ssti_exploit`、`cmd_exploit`、`lfi_exploit`、`ssrf_exploit`、`xxe_exploit`、`upload_scan`、`upload_exploit`、`noalnum_scan`、`noalnum_exploit`；共享 `v2/tools/web/wc.py`（请求/拼 URL/flag 正则/JSON 结果/steps 记录）。
+- **共享脚本 bug 修复（v2 分支）**：`scripts/web/vuln_common.py` 的 `done()` 调 `json_out(obj, path)` 参数顺序写反（导致 41_web_inject 扫描 `TypeError`）；`ssti_scan.py` 改为按目标字符串出现次数相对基线判断命中（避免页面自带 "49" 漏报）→ 为不改 1.x 脚本 checksum，该修复放在 v2 副本 `v2/tools/web/17_ssti/ssti_scan.py`，manifest v2 指向副本。
+- **VulnLab 新增靶位**：`POST /vuln/upload` + `GET /uploads/<name>`（任意文件上传 → 上传 webshell → `?cmd=cat /flag`）、`/vuln/noalnum?code=`（WAF 拦 ASCII 字母数字，`~` 位运算编码可绕过并执行命令/读 `/flag`）；新增 beta2 测试端点（不加入 1.x 关卡表，保持 1.x 54 关与 flag 不变量测试不破）。
+- **导出**：`Session::export_exp()` 按当前链分派：UNION SQLi、布尔盲注独立复现脚本、时间盲注独立复现脚本、Web 通用请求步骤重放脚本（利用脚本记录 `steps`：方法/URL/头/body，可直接重放）。
+- **前端**：中栏新增漏洞链下拉预设 + 可见自定义 chain 输入框（自定义非空优先）；额外参数 options 输入框（`k=v;k=v`）；切换链自动填入对应本地靶场地址；事实黑板按链给缺失提示；MockBackend 支持 `oneclick_web` 全链演示。
+- **运行时**：`detect_python()` 自动 `python3 → python → py` 回退（Windows 友好）；显式空 quote 不再被回退为单引号（数字型注入点可直接留空）。
+- **版本/清单**：`2.0.0-beta2`；manifest v2 = **340 工具**（331 + 9 新增）/ **27 个 Web/SQLi 契约** / 14 插件包。
+
+### beta1 交付（保留）
+
 
 - **新桌面壳**：Tauri 2 + **SvelteKit（Svelte 5 + TypeScript + Vite，adapter-static 静态适配器）**。
   - Linear 风格：近黑画布 `#0a0b0d`、1px hairline、单一强调色（靛蓝 → 青渐变点缀）、克制微动效。
@@ -12,11 +30,11 @@
   - 三栏可折叠工作区：左「事实黑板」｜中「动作流」｜右「产物与脚本（内置代码编辑器）」。
     1080p/2K 自动三栏；1366×768 自动折叠右栏为抽屉（双栏）；更窄折叠为单栏。
   - `Ctrl+K` 命令面板；授权目标白名单确认弹窗（首次授权 / 越界二次确认）。
-- **Rust core**（`v2/core`，crate `ctfkit-core` 2.0.0-beta1）
+- **Rust core**（`v2/core`，crate `ctfkit-core` 2.0.0-beta2）
   - 临时工作区（默认，关闭应用或关闭工作区即清理）、持久工作区；
   - 事实黑板 `FactStore`（键值 + 来源 + 时间 + 缺失提示，可手动改/删）；
   - 授权目标白名单 `Policy`（首次确认后 host 入当前工作区白名单；公网扫描二次确认；扫描类默认限本机/私网靶场；被拦截不执行）；
-  - manifest v2（331 工具，SQLi 13 个工具补齐 `consumes/produces/next/branches` 契约）；
+  - manifest v2（beta1：331 工具 + 13 个 SQLi 契约；beta2：340 工具 + 27 个 Web/SQLi 契约）；
   - Runner v2（白名单校验 → Python sidecar 执行，cwd=工作区 → 解析 `--json` 写回事实 → flag 正则 → 产物登记）；
   - SQLi 一把梭状态机 `Session`（探测 → orderby → union_probe → union_extract tables/columns/data → flag；失败/无回显/无 flag 时停下给 2–3 个方案）；
   - 导出 `writeup.md`（事实+命令+输出+flag）、做题包 `zip`、独立可运行的 `exp.py`。
@@ -31,14 +49,15 @@
 ```
 v2/
 ├── README.md                  # 本文件
-├── progress.md                # beta1 进度与验证记录
+├── progress.md                # beta1/beta2 进度与验证记录
 ├── docs/
 │   ├── ARCHITECTURE.md        # 架构说明（组件/数据流/IPC/契约/策略/状态机）
-│   └── BETA1_SCOPE.md         # beta1 范围、已知限制与未完成项
+│   ├── BETA1_SCOPE.md         # beta1 范围、已知限制
+│   └── BETA2_SCOPE.md         # beta2 Web 全链范围、契约/分支/验证
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
-│   └── manifest.v2.json       # schema=2，331 工具 / 13 个 SQLi 契约 / 14 个插件包
-├── core/                      # Rust core（ctfkit-core 2.0.0-beta1，库 + CLI）
+│   └── manifest.v2.json       # schema=2，340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包
+├── core/                      # Rust core（ctfkit-core 2.0.0-beta2，库 + CLI）
 │   ├── src/{lib,facts,flags,policy,manifest,runner,workspace,solver,main}.rs
 │   └── tests/invariants.rs    # 6 个集成不变量测试（含真实 vuln_lab 端到端）
 ├── sidecar/
@@ -75,6 +94,10 @@ cargo build
 ./target/debug/ctfkit-core --repo ../.. probe
 
 # 一把梭（--authorize 模拟用户在首次授权弹窗上点确认）
+./target/debug/ctfkit-core --repo ../.. web --chain ssti \
+  --url "http://127.0.0.1:8899/vuln/ssti?name=guest" --authorize --export-exp --writeup
+# 可选链：sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
+# 盲注时间链可加 --opt seconds=0.05 --opt repeat=1 加速（默认 1s）；--choose <option_id> 可非交互选择分支
 ./target/debug/ctfkit-core --repo ../.. sqli \
   --url "http://127.0.0.1:8899/vuln/get?id=1" \
   --authorize --export-exp --writeup --zip /tmp/ctfkit-pack.zip --out /tmp/ctfkit-demo-ws
@@ -95,7 +118,7 @@ npm run dev        # http://127.0.0.1:1420
 
 ```bash
 npm run check      # svelte-check：0 errors / 0 warnings
-npm test           # vitest：10 个前端单测
+npm test           # vitest：16 个前端单测
 npm run build      # adapter-static 产出 v2/app/build
 ```
 
@@ -110,7 +133,7 @@ npm install
 # 原型阶段尚未打包资源：设置 CTFKIT_REPO 指向仓库根目录（含 scripts/ 与 v2/）
 $env:CTFKIT_REPO = (Resolve-Path ..\..).Path
 npm run tauri dev            # 开发运行（Vite 1420 + Tauri 2）
-# 或只构建前端 + Tauri 可执行（beta1 bundle.active=false，不产出 MSI）
+# 或只构建前端 + Tauri 可执行（beta2 bundle.active=false，不产出 MSI）
 npm run tauri build -- --no-bundle
 ```
 
@@ -121,7 +144,7 @@ Linux（具备依赖时）：
 cd v2/app && npm install && CTFKIT_REPO=$(realpath ../..) npm run tauri dev
 ```
 
-Windows 上默认 python 命令可能叫 `python` 而不是 `python3`；若 `probe` 显示找不到 Python，可先创建 `python3` 别名或把 Python 安装目录加入 PATH（beta2 将做 `python3 → python → py -3` 自动回退）。
+Windows 上默认 python 命令可能叫 `python` 而不是 `python3`：beta2 已做 `python3 → python → py` 自动探测回退；若 `probe` 仍显示找不到 Python，请把 Python 安装目录加入 PATH（`winget install Python.Python.3.12`）。
 
 ## beta1 验收演示脚本（桌面原型 / 浏览器 Mock 均可走查）
 
@@ -134,13 +157,20 @@ Windows 上默认 python 命令可能叫 `python` 而不是 `python3`；若 `pro
 7. 换一个不可注入地址（如 `http://127.0.0.1:8899/easy/comment?x=1`）再点一把梭 → 停在「列数探测失败」，展示 3 个可选方案卡片（数字型重试 / UNION 自动扫列 / 改用布尔盲注）；点任一项继续执行。
 8. `Ctrl+K` 打开命令面板；顶栏「◇ 插件包」查看 14 个插件包与运行时探测结果；顶栏切换暗/浅主题；顶栏「关闭清理」删除临时工作区。
 
+## beta2 验收演示脚本（Web 全链）
+
+1. 启动靶场：`python3 scripts/web/lab/vuln_lab.py --port 8899`。
+2. 浏览器 Mock 或 Tauri：中栏「漏洞链」下拉选 `SQLi · 布尔盲注全自动` → 地址自动变 `http://127.0.0.1:8899/vuln/bool?id=1` → 授权 → 一把梭（Mock 立即出 flag；Tauri 真实执行约 10s 逐位取回）。依次可试 `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum` / `sqli_time`。
+3. 扫描命中后自动利用 → FLAG 横幅 → 导出 `exp.py` / `writeup.md` / zip；`scripts/exp.py` 可独立运行复现。
+4. 想演示分支：选 `ssti` 把 URL 改成 `http://127.0.0.1:8899/vuln/xss?q=hi` → 一把梭 → 停在「扫描未命中」，展示 3 个方案（直接利用 / 全参数重扫 / 备用载荷）；点方案后继续执行并按结果再次停下或结束。
+
 ## 测试
 
 ```bash
-# Rust core：9 单测 + 6 集成测试（自动拉起本地 vuln_lab，占用随机端口）
+# Rust core：9 单测 + 9 集成测试（自动拉起本地 vuln_lab，占用随机端口）
 cd v2/core && PATH="$HOME/.cargo/bin:$PATH" cargo test -- --test-threads=1
 
-# 前端：10 单测 + 类型检查 + 生产构建
+# 前端：16 单测 + 类型检查 + 生产构建
 cd v2/app && npm test && npm run check && npm run build
 
 # Python sidecar 自检（可选）
@@ -149,7 +179,7 @@ python3 -c "import sys; sys.path.insert(0,'v2/sidecar'); import ctfkit_sidecar a
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-beta1**（beta：很不完善的原型）。
+- 当前版本：**2.0.0-beta2**（beta：Web 全链原型；仍需 Windows 本机 Tauri 编译验收）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**本次未提交 main、未发 Release / MSI**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
@@ -157,7 +187,7 @@ python3 -c "import sys; sys.path.insert(0,'v2/sidecar'); import ctfkit_sidecar a
 
 ## 已知限制（详见 `docs/BETA1_SCOPE.md`）
 
-- 插件包下载 / 哈希校验 / 本地缓存尚未接入（beta1 仅展示元数据与分发约定）。
+- 插件包下载 / 哈希校验 / 本地缓存尚未接入（beta2 仍仅展示元数据与分发约定）。
 - 原生保存对话框未接（zip / writeup 路径用手动输入或工作区默认路径）。
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Windows 本机构建需按上文验证。
 - 仅 Web SQLi（UNION 主链 + 报错/布尔/时间分支选项）做了完整闭环；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 逻辑（Ghidra headless、QEMU 编排、AI 攻防工作台、LLM 对话助手）及学院/靶场进度导入、真题回归集为后续 beta 范围。

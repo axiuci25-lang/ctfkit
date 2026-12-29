@@ -3,9 +3,58 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-beta1`
+- 当前版本：`2.0.0-beta2`
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
+
+## 2026-12-29 · 2.0.0-beta2（Web 全链补齐）
+
+### 已完成
+
+1. **Web 链脚本（`v2/tools/web/`，9 个新增 + 共享 wc.py）**
+   - 利用：`ssti_exploit`、`cmd_exploit`、`lfi_exploit`、`ssrf_exploit`、`xxe_exploit`、`upload_exploit`、`noalnum_exploit`；扫描：`upload_scan`、`noalnum_scan`。
+   - 统一 `--json <path>` 输出对象（`ok/kind/url/param/payload/evidence/flag/final_url/steps`）；`steps` 记录完整复现请求（方法/URL/头/body），供导出 exp.py 重放。
+   - 共享脚本 bugfix：`scripts/web/vuln_common.py` `done()` 的 `json_out` 参数顺序写反；SSTI 扫描固定 `"49"` 在页面文案中出现导致漏报 → v2 副本 `v2/tools/web/17_ssti/ssti_scan.py` 改为相对基线出现次数增加判定（manifest v2 指向副本，1.x 原脚本与 checksum 不动）。
+   - VulnLab 新增 2 个靶位：`POST /vuln/upload` + `GET /uploads/<name>`；`GET /vuln/noalnum?code=`（`~` 位运算编码绕过 WAF）。新增 beta2 测试端点（不加入 1.x 关卡表，1.x 54 关与测试保持通过）。
+2. **manifest v2**：340 工具（331+9）、27 个 Web/SQLi 契约；`Contract` 新增 `json_file_arg` / `timeout_s`；SQLi 契约修正（`bool_compare` 产出 `target.quote`；`bool_engine`/`time_engine` `max=120`；`time_calibrate` `time_sleep` 取 `workable[0].payload`；`time_engine` timeout 900s）。
+3. **Rust core**：
+   - Runner：`json_file_arg` 自动传工作区 `.ctfkit/out/<action_id>.json` 并读回解析（数组→`{"rows":[...]}`；对象原样）；v2 工具路径解析；`detect_python` Windows 回退。
+   - Solver：`oneclick_web` 10 条链；扫描→利用固定链；布尔/时间盲注全自动（数字型 quote 自动重试）；扫描未命中/利用未命中/盲注失败的 2–3 分支方案与 `choose_branch` 续跑；显式空 quote 保留为数字型；`export_exp` 分派 + 布尔/时间/请求重放导出。
+   - CLI：新增 `web --chain CHAIN --url ... --opt k=v --choose option_id --export-exp --writeup --zip --out --json`。
+4. **前端**：漏洞链下拉预设（10 条）+ 同屏自定义 chain 输入框（非空优先）+ options 输入框；切换链自动换本地靶场 URL；`oneclick_web` 接入；事实黑板 `web.*` 分类与按链缺失提示；MockBackend 全链演示；版本 2.0.0-beta2。
+5. **Tauri 壳**：新增 `oneclick_web` 命令；`export_exp` 改为 `Session::export_exp`；`make_session` 使用 `detect_python`；版本/zip 名 beta2。
+6. **文档**：README、ARCHITECTURE（beta2 章节）、新增 `docs/BETA2_SCOPE.md`、本文件。
+
+### 验证记录（VM 实测）
+
+```
+cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1
+  unit: 9 passed; integration invariants: 9 passed; 0 failed
+  （新增：manifest 340 工具/27 契约；json_file_arg 扫描 rows 解析；9 条链端到端 + exp.py 独立运行复现 + writeup/zip；Web 分支 2–3 方案与续跑）
+npx vitest run: 16 passed
+npm run check (svelte-check): 0 errors, 0 warnings
+npm run build (adapter-static): 成功
+CLI 实测（本地 vuln_lab 127.0.0.1:8899）：
+  ssti   → flag{s2_ssti_global_flag}    （ssti_scan → ssti_exploit）
+  cmd    → flag{s2_cmd_cat_flag}        （cmd_inject → cmd_exploit）
+  lfi    → flag{s2_path_root_flag}      （traversal_scan → lfi_exploit）
+  ssrf   → flag{s2_ssrf_iam_creds}      （ssrf_scan → ssrf_exploit）
+  xxe    → flag{s2_xxe_root_flag}       （xxe_scan → xxe_exploit）
+  upload → flag{s2_upload_webshell}     （upload_scan → upload_exploit）
+  noalnum→ flag{s2_noalnum_rce}         （noalnum_scan → noalnum_exploit）
+  bool   → flag{l4b_union_1s_e4sy}      （bool_compare ×2 自动数字型 → bool_engine）
+  time   → flag{l4b_union_1s_e4sy}      （time_calibrate → time_engine，0.05s 加速实测）
+  以上每条导出 scripts/exp.py 独立运行复现同一 flag；writeup.md / 做题包 zip 生成成功。
+分支演示：ssti 指向 /vuln/xss?q=hi → scan_no_hit 3 方案 → force-exploit → exploit_no_flag 3 方案 → 继续不崩溃。
+```
+
+### 未完成 / 下一步（beta3 候选）
+
+- Windows 本机 Tauri 编译/运行问题修复（等待用户反馈）。
+- 方向包 GitHub Releases 下载 + SHA-256 校验 + 本地缓存与离线全量包安装。
+- 报错注入/NoSQL/CRLF/HDR 等更多 Web 链（目前 `err_payload`/`err_extract` 作为盲注失败分支，未做成独立一把梭链）。
+- 原生保存对话框；Windows 运行时 `py -3` 精确参数；旧 1.x 数据导入。
+- xss/auto_scan 等其余 Web 工具纳入链；AI 助手、Reverse/Pwn 编排、真题回归集、打包/签名/更新。
 
 ## 2026-12-29 · 2.0.0-beta1 原型
 

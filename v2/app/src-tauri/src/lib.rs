@@ -1,11 +1,11 @@
-//! CTFkit 2.0 beta1 Tauri 命令层：把前端 invoke 映射到 ctfkit-core。
+//! CTFkit 2.0 beta2 Tauri 命令层：把前端 invoke 映射到 ctfkit-core。
 //! 所有业务逻辑（工作区/事实黑板/白名单/调度/manifest v2）都在 ctfkit-core，本层只做状态持有与序列化。
 
 mod secrets;
 
 use ctfkit_core::manifest::ManifestV2;
 use ctfkit_core::policy::{TargetDecision, WhitelistEntry};
-use ctfkit_core::runner::Runner;
+use ctfkit_core::runner::{detect_python, Runner};
 use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::{Workspace, WorkspaceSnapshot};
 use serde::Serialize;
@@ -64,7 +64,12 @@ impl AppState {
 
     fn make_session(&self) -> Result<Session, String> {
         let ws = Workspace::create_temp()?;
-        let runner = Runner::new("python3", self.sidecar.clone(), self.scripts.clone(), self.manifest.clone());
+        let runner = Runner::new(
+            detect_python("python3"),
+            self.sidecar.clone(),
+            self.scripts.clone(),
+            self.manifest.clone(),
+        );
         Ok(Session::new(ws, runner))
     }
 
@@ -185,6 +190,34 @@ fn oneclick_sqli(
     })
 }
 
+/// beta2：Web 全链一把梭（sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）。
+#[tauri::command(rename_all = "snake_case")]
+fn oneclick_web(
+    state: tauri::State<'_, AppState>,
+    chain: String,
+    url: String,
+    param: Option<String>,
+    quote: Option<String>,
+    comment: Option<String>,
+    options: Option<Value>,
+) -> Result<OutcomeResponse, String> {
+    state.with_session(|s| {
+        let ov = options.and_then(|v| v.as_object().cloned());
+        let outcome = s.oneclick_web(
+            &chain,
+            &url,
+            param.as_deref(),
+            quote.as_deref(),
+            comment.as_deref(),
+            ov.as_ref(),
+        );
+        Ok(OutcomeResponse {
+            outcome,
+            workspace: snap(s),
+        })
+    })
+}
+
 #[tauri::command(rename_all = "snake_case")]
 fn choose_branch(state: tauri::State<'_, AppState>, option_id: String) -> Result<OutcomeResponse, String> {
     state.with_session(|s| {
@@ -254,7 +287,7 @@ fn write_file(state: tauri::State<'_, AppState>, path: String, content: String) 
 #[tauri::command(rename_all = "snake_case")]
 fn export_exp(state: tauri::State<'_, AppState>) -> Result<PathResponse, String> {
     state.with_session(|s| {
-        let p = s.export_sqli_exp()?;
+        let p = s.export_exp()?;
         Ok(PathResponse {
             path: p.to_string_lossy().to_string(),
             workspace: snap(s),
@@ -281,7 +314,7 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     state.with_session(|s| {
         let path = if dest.trim().is_empty() {
             std::env::temp_dir().join(format!(
-                "ctfkit-2.0.0-beta1-pack-{}.zip",
+                "ctfkit-2.0.0-beta2-pack-{}.zip",
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ))
         } else {
@@ -349,7 +382,7 @@ pub fn run() {
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             let backend = secrets::backend_name();
             app.manage(state);
-            println!("[ctfkit] 2.0.0-beta1 启动；AI Key 存储后端: {backend}");
+            println!("[ctfkit] 2.0.0-beta2 启动；AI Key 存储后端: {backend}");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -361,6 +394,7 @@ pub fn run() {
             check_target,
             authorize_target,
             oneclick_sqli,
+            oneclick_web,
             choose_branch,
             run_tool,
             run_script,

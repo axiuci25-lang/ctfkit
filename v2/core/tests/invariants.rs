@@ -1,4 +1,4 @@
-//! CTFkit 2.0 beta1 核心不变量集成测试：
+//! CTFkit 2.0 beta2 核心不变量集成测试（beta1 SQLi + beta2 Web 全链）：
 //! 1. 临时工作区关闭/退出即清理
 //! 2. manifest v2 契约完整 + 事实传递（cols/echo_col 自动带入下一工具）
 //! 3. 授权白名单拦截（首次授权 / 公网扫描二次确认 / 拦截不执行）
@@ -82,8 +82,8 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.0.0-beta1");
-    assert_eq!(m.tools.len(), 331);
+    assert_eq!(m.app.version, "2.0.0-beta2");
+    assert_eq!(m.tools.len(), 340, "331 个 1.x 工具 + beta2 新增 9 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
         "bool_compare", "bool_engine", "time_calibrate", "time_engine", "schema_dump",
@@ -94,9 +94,32 @@ fn manifest_v2_sqli_contracts_complete() {
         assert!(!t.contract.consumes.is_empty(), "{id} 缺 consumes");
         assert!(!t.contract.produces.is_empty(), "{id} 缺 produces");
         assert!(t.args.iter().any(|a| a.key == "json"), "{id} 缺 json 开关");
-        let script = repo.join("scripts").join(&t.entry);
+        let script = if t.entry.starts_with("v2/") { repo.join(&t.entry) } else { repo.join("scripts").join(&t.entry) };
         assert!(script.exists(), "{id} 脚本不存在: {}", script.display());
     }
+    // beta2：Web 链契约完整（扫描 → 利用），json 文件输出模式声明
+    let web_chains = [
+        ("ssti_scan", "ssti_exploit", "ssti_scan.py"),
+        ("cmd_inject", "cmd_exploit", "cmd_inject.py"),
+        ("traversal_scan", "lfi_exploit", ""),
+        ("ssrf_scan", "ssrf_exploit", ""),
+        ("xxe_scan", "xxe_exploit", ""),
+        ("upload_scan", "upload_exploit", ""),
+        ("noalnum_scan", "noalnum_exploit", ""),
+    ];
+    for (scan, exploit, _) in web_chains {
+        let st = m.tool(scan).unwrap_or_else(|| panic!("缺少扫描工具 {scan}"));
+        assert_eq!(st.contract.json_file_arg.as_deref(), Some("json"), "{scan} 应声明 json_file_arg");
+        assert!(st.contract.next.iter().any(|n| n == exploit), "{scan}.next 应指向 {exploit}");
+        let et = m.tool(exploit).unwrap_or_else(|| panic!("缺少利用工具 {exploit}"));
+        assert_eq!(et.contract.json_file_arg.as_deref(), Some("json"), "{exploit} 应声明 json_file_arg");
+        assert!(et.contract.produces.iter().any(|p| p.key == "web.flag"), "{exploit} 应 produce web.flag");
+        assert!(et.entry.starts_with("v2/"), "{exploit} 应位于 v2/tools");
+        assert!(repo.join(&et.entry).exists(), "脚本不存在: {}", et.entry);
+    }
+    assert!(m.tool("time_engine").unwrap().contract.timeout_s.unwrap_or(0) >= 600);
+    assert!(m.tool("ssti_exploit").unwrap().contract.branches.iter().any(|b| b.id == "exploit_no_flag"));
+    assert!(m.tool("ssti_scan").unwrap().contract.branches.iter().any(|b| b.id == "scan_no_hit"));
     // 关键示例事实键出现在契约中
     let union_probe = m.tool("union_probe").unwrap();
     let keys: Vec<&str> = union_probe.contract.produces.iter().map(|p| p.key.as_str()).collect();
@@ -229,7 +252,7 @@ fn sqli_oneclick_end_to_end_on_local_lab() {
     }
 
     // 保存做题包 zip
-    let zip_path = std::env::temp_dir().join(format!("ctfkit-beta1-e2e-{}.zip", std::process::id()));
+    let zip_path = std::env::temp_dir().join(format!("ctfkit-beta2-sqli-e2e-{}.zip", std::process::id()));
     let _ = std::fs::remove_file(&zip_path);
     s.ws.save_zip(&zip_path).expect("save zip");
     let f = std::fs::File::open(&zip_path).unwrap();
@@ -333,4 +356,154 @@ fn sidecar_extracts_json_after_noisy_logs() {
     let v: serde_json::Value = serde_json::from_str(&out).expect("sidecar 输出 JSON");
     assert_eq!(v["exit_code"], 0);
     assert_eq!(v["json"]["columns"], 3, "sidecar 应能从带日志的 stdout 提取 JSON: {}", v["stdout"]);
+}
+
+#[test]
+fn json_file_output_runner_parses_web_scan_rows() {
+    let lab = LabGuard::start();
+    let url = format!("http://127.0.0.1:{}/vuln/ssti?name=guest", lab.port);
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let rec = s
+        .runner
+        .run_tool(&mut s.ws, "ssti_scan", &serde_json::json!({"url": url, "param": "name"}).as_object().unwrap().clone())
+        .expect("ssti_scan 应运行成功");
+    let argv: Vec<&str> = rec.argv.iter().map(|x| x.as_str()).collect();
+    let jpos = argv.iter().position(|x| *x == "--json").expect("应传 --json 文件路径");
+    let out_path = argv[jpos + 1];
+    assert!(out_path.contains(".ctfkit/out/act-1.json"), "json 输出应落在工作区: {out_path}");
+    let j = rec.json.as_ref().expect("Runner 应读取 JSON 文件并解析");
+    let rows = j.get("rows").and_then(|v| v.as_array()).expect("数组应包装为 rows");
+    assert!(!rows.is_empty(), "SSTI 扫描应命中 rows: {j}");
+    assert_eq!(rows[0]["param"], "name");
+    // 事实回填：web.param / web.scan_payload 来自 rows[0]
+    assert_eq!(s.ws.facts.get("web.param"), Some("name"));
+    assert!(s.ws.facts.get("web.scan_payload").unwrap_or("").contains("7*7"));
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
+}
+
+#[test]
+fn web_chains_end_to_end_on_local_lab() {
+    let lab = LabGuard::start();
+    let base = format!("http://127.0.0.1:{}", lab.port);
+    let cases: Vec<(&str, String, &str, Option<serde_json::Map<String, serde_json::Value>>)> = vec![
+        ("ssti", format!("{base}/vuln/ssti?name=guest"), "flag{s2_ssti_global_flag}", None),
+        ("cmd", format!("{base}/vuln/cmd?host=127.0.0.1"), "flag{s2_cmd_cat_flag}", None),
+        ("lfi", format!("{base}/vuln/path?file=readme.txt"), "flag{s2_path_root_flag}", None),
+        ("ssrf", format!("{base}/vuln/ssrf?url=http://example.com/"), "flag{s2_ssrf_iam_creds}", None),
+        ("xxe", format!("{base}/vuln/xxe"), "flag{s2_xxe_root_flag}", None),
+        ("upload", format!("{base}/vuln/upload"), "flag{s2_upload_webshell}", None),
+        ("noalnum", format!("{base}/vuln/noalnum?code=1"), "flag{s2_noalnum_rce}", None),
+        ("sqli_bool", format!("{base}/vuln/bool?id=1"), "flag{l4b_union_1s_e4sy}",
+         Some(serde_json::json!({"delay": "0"}).as_object().unwrap().clone())),
+        ("sqli_time", format!("{base}/vuln/time?id=1"), "flag{l4b_union_1s_e4sy}",
+         Some(serde_json::json!({"seconds": "0.05", "repeat": "1"}).as_object().unwrap().clone())),
+    ];
+    for (chain, url, expected, opts) in cases {
+        let ws = Workspace::create_temp().unwrap();
+        let ws_root = ws.root.clone();
+        let mut s = build_session(ws);
+        s.authorize_target(&url, true);
+        let outcome = s.oneclick_web(chain, &url, None, None, None, opts.as_ref());
+        let flag = match &outcome {
+            SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+            other => panic!("链 {chain} 应一把梭命中 flag，实际: {other:?}；actions={:?}",
+                s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+        };
+        assert_eq!(flag, expected, "链 {chain} flag 不符");
+        let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+        let expected_tools: Vec<&str> = match chain {
+            "ssti" => vec!["ssti_scan", "ssti_exploit"],
+            "cmd" => vec!["cmd_inject", "cmd_exploit"],
+            "lfi" => vec!["traversal_scan", "lfi_exploit"],
+            "ssrf" => vec!["ssrf_scan", "ssrf_exploit"],
+            "xxe" => vec!["xxe_scan", "xxe_exploit"],
+            "upload" => vec!["upload_scan", "upload_exploit"],
+            "noalnum" => vec!["noalnum_scan", "noalnum_exploit"],
+            "sqli_bool" => vec!["bool_compare", "bool_compare", "bool_engine"], // 字符型探测为空后自动数字型重试
+            "sqli_time" => vec!["time_calibrate", "time_engine"],
+            _ => unreachable!(),
+        };
+        assert_eq!(tools, expected_tools, "链 {chain} 动作顺序不对");
+        assert_eq!(s.ws.facts.get("web.chain"), Some(chain));
+        assert_eq!(s.ws.facts.get("flag"), Some(flag.as_str()));
+        if chain.starts_with("sqli_") {
+            let has_value = s.ws.facts.get("sqli.bool_value").is_some()
+                || s.ws.facts.get("sqli.time_value").is_some();
+            assert!(has_value, "链 {chain} 应回填盲注结果事实");
+        } else {
+            assert!(s.ws.facts.get("web.evidence").is_some(), "链 {chain} 应有 web.evidence 事实");
+        }
+
+        // 导出 exp.py 并独立运行复现 flag
+        let exp = s.export_exp().unwrap_or_else(|e| panic!("链 {chain} 导出 exp.py 失败: {e}"));
+        assert!(exp.exists());
+        let code = std::fs::read_to_string(&exp).unwrap();
+        let rec = s.runner.run_user_script(&mut s.ws, "exp.py", &code, "python").expect("run exp.py");
+        assert_eq!(rec.status, "ok", "链 {chain} exp.py 运行失败: stderr={}", rec.stderr);
+        assert_eq!(rec.flag.as_deref(), Some(flag.as_str()), "链 {chain} exp.py 应复现 flag: stdout={}", rec.stdout);
+
+        // writeup + zip
+        let wp = s.ws.export_writeup(None).unwrap();
+        let md = std::fs::read_to_string(&wp).unwrap();
+        assert!(md.contains(flag.as_str()), "链 {chain} writeup 应含 flag");
+        let zip_path = std::env::temp_dir().join(format!("ctfkit-beta2-{chain}-{}.zip", std::process::id()));
+        let _ = std::fs::remove_file(&zip_path);
+        s.ws.save_zip(&zip_path).unwrap();
+        let f = std::fs::File::open(&zip_path).unwrap();
+        let mut z = zip::ZipArchive::new(f).unwrap();
+        let mut names = Vec::new();
+        for i in 0..z.len() {
+            names.push(z.by_index(i).unwrap().name().to_string());
+        }
+        assert!(names.iter().any(|n| n == "scripts/exp.py"), "链 {chain} zip 缺 exp.py: {names:?}");
+        let _ = std::fs::remove_file(&zip_path);
+
+        s.ws.close().unwrap();
+        assert!(!ws_root.exists(), "链 {chain} 临时工作区关闭后应清理");
+    }
+}
+
+#[test]
+fn web_branch_decisions_give_2_to_3_options_and_continue() {
+    let lab = LabGuard::start();
+    // 非 SSTI 页面（XSS 反射页，不会执行模板载荷，也不含 flag）→ 停在 scan_no_hit，给 2–3 方案
+    let url = format!("http://127.0.0.1:{}/vuln/xss?q=hi", lab.port);
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let outcome = s.oneclick_web("ssti", &url, None, None, None, None);
+    let decision = match outcome {
+        SqliOutcome::NeedsDecision { decision, .. } => decision,
+        other => panic!("非 SSTI 页面应停下给方案，实际: {other:?}"),
+    };
+    assert!((2..=3).contains(&decision.options.len()), "scan_no_hit 应给 2–3 个方案: {:?}",
+        decision.options.iter().map(|o| &o.id).collect::<Vec<_>>());
+    assert_eq!(decision.id, "scan_no_hit");
+    assert!(s.ws.decision.is_some());
+    assert_eq!(s.ws.actions.len(), 1);
+    // 选“直接利用（默认载荷）”：不会崩溃，继续停在 exploit_no_flag 给 2–3 方案
+    let after = s.choose_branch("force-exploit");
+    let decision2 = match after {
+        SqliOutcome::NeedsDecision { decision, .. } => decision,
+        other => panic!("强制利用未取到 flag 应继续给方案，实际: {other:?}"),
+    };
+    assert!((2..=3).contains(&decision2.options.len()), "exploit_no_flag 应给 2–3 个方案");
+    assert_eq!(decision2.id, "exploit_no_flag");
+    assert!(s.ws.actions.len() >= 2);
+    // 再选备用载荷 → 仍应返回决策/完成态，不 panic
+    let after2 = s.choose_branch("alt-payload");
+    match after2 {
+        SqliOutcome::NeedsDecision { decision, .. } => {
+            assert!((2..=3).contains(&decision.options.len()));
+        }
+        SqliOutcome::Done { .. } | SqliOutcome::Failed { .. } | SqliOutcome::FlagFound { .. } => {}
+        SqliOutcome::NeedsAuth { .. } => panic!("已授权目标不应再次要求授权"),
+    }
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
 }

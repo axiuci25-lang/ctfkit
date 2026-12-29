@@ -92,6 +92,9 @@ def extract_report(payload):
 
 NL = chr(10)   # 换行简写，给下面几个模拟函数用
 
+# beta2：文件上传靶位（内存存储，模拟 uploaded webshell 可访问/可执行）
+UPLOAD_STORE = {}
+
 # 第 31 轮（v1.2.0）：学习模式题解（独立内部模块 _lab_guides.py，T8 允许 _ 前缀不计 manifest）
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
@@ -1109,6 +1112,47 @@ class H(BaseHTTPRequestHandler):
                 resp["drawer"] = "flag{s2_nosql_regex_drawer}"
             return self._send(200, json.dumps(resp, ensure_ascii=False), "application/json; charset=utf-8")
 
+        # beta2：上传后的文件访问（.php 可触发命令）
+        if p.startswith("/uploads/"):
+            name = urllib.parse.unquote(p[len("/uploads/"):])
+            content = UPLOAD_STORE.get(name)
+            if content is None:
+                return self._send(404, "not found", "text/plain; charset=utf-8")
+            if name.lower().endswith(".php") and qs.get("cmd"):
+                cmd = urllib.parse.unquote(qs.get("cmd", [""])[0])
+                low = cmd.lower()
+                if "flag" in low:
+                    out = "flag{" + "s2_upload_webshell}" + "\n"
+                elif "id" in low:
+                    out = "uid=33(www-data) gid=33(www-data) groups=33(www-data)\n"
+                else:
+                    out = "OK\n"
+                return self._send(200, out + "<!-- 上传的 webshell：system($_GET[cmd]) 模拟执行 -->")
+            return self._send(200, content, "text/plain; charset=utf-8")
+
+        # beta2：无字母数字 RCE（WAF 拦 ASCII 字母/数字；~ 位运算编码可绕过）
+        if p == "/vuln/noalnum":
+            raw_q = urllib.parse.urlparse(self.path).query
+            code = urllib.parse.parse_qs(raw_q, encoding="latin-1", keep_blank_values=True).get("code", [""])[0]
+            if re.search(r"[A-Za-z0-9]", code):
+                return self._send(200, page("无字母数字 RCE",
+                    "保安把字母和数字全没收了，只留下符号。",
+                    "<p>WAF：检测到字母/数字，已拦截。提示：试试 PHP 的 ~ 位运算。</p>"))
+            decoded = []
+            for m in re.finditer(r"~['\"]([^'\"]*)['\"]", code):
+                lit = m.group(1).encode("latin-1", "replace")
+                decoded.append("".join(chr((~b) & 0xFF) for b in lit))
+            joined = " ".join(decoded)
+            low = joined.lower()
+            if "phpinfo" in low:
+                return self._send(200, page("无字母数字 RCE", "没有字母数字也能施法？",
+                    "<pre>PHP Version 5.6.40-lab\nSystem: Linux lab 5.15 x86_64</pre><p>魔术师：位运算把字变回来了。</p>"))
+            if any(k in low for k in ("/flag", "flag")) and any(f in low for f in ("system", "highlight_file", "show_source", "readfile")):
+                return self._send(200, page("无字母数字 RCE", "没有字母数字也能施法？",
+                    "<pre>" + "flag{" + "s2_noalnum_rce}" + "</pre><p>魔术师：连字母数字都没用，就把保险箱打开了。</p>"))
+            return self._send(200, page("无字母数字 RCE", "没有字母数字也能施法？",
+                "<p>OK：无字母数字表达式已执行（没有输出）。</p><p>解码出的字符串：%s</p>" % (joined[:200].replace("<", "&lt;") or "(空)")))
+
         return self._send(404, page("没这间屋子", "你推开了新手村的一扇门，里面只有蜘蛛网和一张纸条：404。", "<p>no such lab</p>"))
 
     # ---------- POST ----------
@@ -1117,6 +1161,19 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n).decode("utf-8", "replace")
 
+        # beta2：任意文件上传（不检查扩展名/内容，传完可从 /uploads/<name> 访问）
+        if p == "/vuln/upload":
+            m = re.search(r'filename="([^"]+)"', raw)
+            if not m:
+                return self._send(400, page("文件上传", "上传口：你连文件都没带？", "<p>缺少 multipart 的 filename 字段</p>"))
+            fname = os.path.basename(m.group(1))
+            idx = raw.find("\r\n\r\n")
+            content = raw[idx + 4:] if idx >= 0 else ""
+            content = re.sub(r"\r\n--[^\r\n]*--?\s*$", "", content)
+            UPLOAD_STORE[fname] = content
+            link = "/uploads/" + urllib.parse.quote(fname)
+            return self._send(200, page("文件上传", "上传口：只看后缀，内容不管。",
+                '<p>上传成功：<a href="%s">%s</a></p>' % (link, link)))
         if p == "/api/submit":
             try:
                 obj = json.loads(raw or "{}")
@@ -1302,6 +1359,7 @@ def main():
     print('    错误提交归属: POST /api/submit {"flag":"...","challenge_id":"<关卡id>"}（不带 challenge_id 记「未归因」）')
     print("    旧注入靶位仍可用（全部两阶段 Boss 彩蛋）: /vuln/get /vuln/err /vuln/bool /vuln/time /vuln/post /vuln/json /vuln/nosql")
     print("                                              /vuln/xss /vuln/cmd /vuln/path /vuln/ssrf /vuln/ssti /vuln/crlf /vuln/xxe")
+    print("    beta2 新增靶位: POST /vuln/upload + GET /uploads/<name> ｜ /vuln/noalnum?code=<无字母数字 PHP 表达式>")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "CTFkit 2.0 beta1 默认窗口能力（仅核心权限；业务能力全部通过自定义命令走 Rust core）",
+  "description": "CTFkit 2.0 beta2 默认窗口能力（仅核心权限；业务能力全部通过自定义命令走 Rust core）",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

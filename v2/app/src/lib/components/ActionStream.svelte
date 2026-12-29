@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
-  import { actionLabel, shortCmd, validateDecisionOptions, extractFlags } from '$lib/logic';
+  import { actionLabel, shortCmd, validateDecisionOptions, extractFlags, chainInfo, WEB_CHAINS } from '$lib/logic';
+  import type { WebChain } from '$lib/types';
 
   let expandedId = $state<string | null>(null);
 
@@ -12,6 +13,12 @@
 
   const decision = $derived(app.snapshot?.decision ?? null);
   const flags = $derived(app.flags);
+  const info = $derived(chainInfo(app.activeChain()));
+
+  function onChainChange(e: Event) {
+    const v = (e.currentTarget as HTMLSelectElement).value as WebChain;
+    app.setChain(v);
+  }
 
   function stdoutFlags(text: string): string[] {
     return extractFlags(text);
@@ -30,14 +37,27 @@
 <section class="action-stream scroll">
   <div class="composer">
     <div class="composer-title">
-      <span>SQLi 一把梭</span>
-      <span class="chip accent">Web · UNION 链</span>
-      <span class="composer-hint">自动串联 + 关键点确认；失败/分支时停下给 2–3 个方案</span>
+      <span>Web 全链一把梭</span>
+      <span class="chip accent">Web · {info.short}</span>
+      <span class="composer-hint">{info.hint}；失败/分支时停下给 2–3 个方案</span>
+    </div>
+    <div class="composer-row">
+      <label class="field grow">
+        <span>漏洞链（下拉预设；右侧自定义输入框非空时优先）</span>
+        <div class="chain-controls">
+          <select value={app.chain} onchange={onChainChange} aria-label="选择 Web 漏洞链">
+            {#each WEB_CHAINS as c (c.id)}
+              <option value={c.id}>{c.label}</option>
+            {/each}
+          </select>
+          <input class="chain-custom" type="text" placeholder="自定义 chain id（非空优先）" bind:value={app.customChain} />
+        </div>
+      </label>
     </div>
     <div class="composer-row">
       <label class="field grow">
         <span>目标 URL</span>
-        <input type="text" placeholder="http://127.0.0.1:8899/vuln/get?id=1" bind:value={app.url} onkeydown={(e) => e.key === 'Enter' && app.runOneclick()} />
+        <input type="text" placeholder={info.labUrl} bind:value={app.url} onkeydown={(e) => e.key === 'Enter' && app.runOneclick()} />
       </label>
       <button class="primary run-btn" disabled={app.busy} onclick={() => app.runOneclick()}>
         {app.busy ? '运行中…' : '⚡ 一把梭'}
@@ -46,15 +66,19 @@
     <div class="composer-row compact">
       <label class="field">
         <span>参数（可空）</span>
-        <input type="text" placeholder="id" bind:value={app.param} />
+        <input type="text" placeholder="id / name / host / file / code" bind:value={app.param} />
       </label>
       <label class="field">
-        <span>闭合引号</span>
-        <input type="text" placeholder="'" bind:value={app.quote} title="字符型：单引号；数字型：留空" />
+        <span>闭合引号（SQLi 用）</span>
+        <input type="text" placeholder="'" bind:value={app.quote} title="字符型：单引号；数字型：清空（显式传空字符串）" />
       </label>
       <label class="field">
-        <span>注释符</span>
+        <span>注释符（SQLi 用）</span>
         <input type="text" placeholder="-- -" bind:value={app.comment} />
+      </label>
+      <label class="field grow">
+        <span>额外参数 options（k=v;k=v，可空）</span>
+        <input type="text" placeholder={info.optionsPlaceholder} bind:value={app.chainOptionsText} title="例如 cmd=cat /flag; file=/flag; seconds=1; repeat=3" />
       </label>
     </div>
   </div>
@@ -108,13 +132,11 @@
     {#if app.actions.length === 0 && !app.busy}
       <div class="empty-state">
         <div class="empty-title">动作流还是空的</div>
-        <div class="empty-sub">填入靶场地址（例如本地 VulnLab：<code>http://127.0.0.1:8899/vuln/get?id=1</code>），点「⚡ 一把梭」开始。</div>
+        <div class="empty-sub">选中一条 Web 链并填入靶场地址（例如本地 VulnLab：<code>{info.labUrl}</code>），点「⚡ 一把梭」开始。</div>
         <div class="empty-steps">
-          <span class="chip">1 · orderby_probe</span>
-          <span class="chip">2 · union_probe</span>
-          <span class="chip">3 · union_extract tables</span>
-          <span class="chip">4 · columns</span>
-          <span class="chip">5 · data → flag</span>
+          {#each info.steps as st, i}
+            <span class="chip">{i + 1} · {st}</span>
+          {/each}
         </div>
       </div>
     {/if}
@@ -213,6 +235,24 @@
   }
   .composer-row.compact .field {
     flex: 1;
+  }
+  .chain-controls {
+    display: flex;
+    gap: 6px;
+  }
+  .chain-controls select {
+    height: 32px;
+    padding: 0 8px;
+    background: var(--bg-inset);
+    color: var(--text);
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    font-size: 12px;
+    min-width: 200px;
+  }
+  .chain-controls .chain-custom {
+    flex: 1;
+    min-width: 140px;
   }
   .field {
     display: flex;

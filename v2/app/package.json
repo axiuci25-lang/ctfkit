@@ -1,9 +1,9 @@
 {
   "name": "ctfkit-app",
-  "version": "2.0.0-beta1",
+  "version": "2.0.0-beta2",
   "private": true,
   "type": "module",
-  "description": "CTFkit 2.0 beta1 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
+  "description": "CTFkit 2.0 beta2 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",

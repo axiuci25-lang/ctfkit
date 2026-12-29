@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
-  import { factCategory, missingFacts, FACT_HINTS } from '$lib/logic';
+  import { factCategory, missingFacts, FACT_HINTS, expectedFactsForChain } from '$lib/logic';
 
   let editingKey = $state<string | null>(null);
   let editValue = $state('');
@@ -8,7 +8,7 @@
   let newKey = $state('');
   let newValue = $state('');
 
-  const missing = $derived(missingFacts(app.facts));
+  const missing = $derived(missingFacts(app.facts, expectedFactsForChain(app.activeChain())));
 
   function startEdit(key: string, value: string) {
     editingKey = key;
@@ -95,7 +95,7 @@
         {/if}
       </div>
     {:else}
-      <div class="empty">暂无事实。在中间点「SQLi 一把梭」或手动添加。</div>
+      <div class="empty">暂无事实。在中间选一条 Web 链点「⚡ 一把梭」，或手动添加。</div>
     {/each}
   </div>
 </aside>
@@ -171,6 +171,7 @@
   }
   .cat-target { border-left-color: var(--accent); }
   .cat-sqli { border-left-color: var(--accent-2); }
+  .cat-web { border-left-color: var(--accent-2); }
   .cat-flag { border-left-color: var(--ok); }
   .cat-export { border-left-color: var(--warn); }
   .fact-top {

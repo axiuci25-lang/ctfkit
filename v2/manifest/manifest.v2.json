@@ -2,7 +2,7 @@
  "schema": 2,
  "app": {
   "name": "CTFkit",
-  "version": "2.0.0-beta1",
+  "version": "2.0.0-beta2",
   "binary": "ctfkit"
  },
  "directions": [
@@ -119,7 +119,7 @@
    "tier": "core",
    "directions": [],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-core.zip",
+   "asset": "ctfkit-2.0.0-beta2-core.zip",
    "size_hint": "随安装包内置",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -133,7 +133,7 @@
     "web"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-web.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-web.zip",
    "size_hint": "~8MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -147,7 +147,7 @@
     "pwn"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-pwn.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-pwn.zip",
    "size_hint": "~6MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -161,7 +161,7 @@
     "crypto"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-crypto.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-crypto.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -175,7 +175,7 @@
     "reverse"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-reverse.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-reverse.zip",
    "size_hint": "~7MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -189,7 +189,7 @@
     "misc"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-misc.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-misc.zip",
    "size_hint": "~6MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -203,7 +203,7 @@
     "traffic"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-traffic.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-traffic.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -217,7 +217,7 @@
     "ai-security"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-beta1-pack-ai-security.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-ai-security.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -232,7 +232,7 @@
     "lab"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-pack-academy.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-academy.zip",
    "size_hint": "~12MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -246,7 +246,7 @@
     "cloud"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-pack-cloud.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-cloud.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -260,7 +260,7 @@
     "chain"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-pack-chain.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-chain.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -274,7 +274,7 @@
     "mobile"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-pack-mobile.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-mobile.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -288,7 +288,7 @@
     "ops"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-pack-ops.zip",
+   "asset": "ctfkit-2.0.0-beta2-pack-ops.zip",
    "size_hint": "~3MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -302,7 +302,7 @@
     "*"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-beta1-offline-full.zip",
+   "asset": "ctfkit-2.0.0-beta2-offline-full.zip",
    "size_hint": "~90MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -2402,6 +2402,11 @@
       "key": "sqli.bool_payload",
       "from": "candidates[0].name",
       "label": "最稳判据名称"
+     },
+     {
+      "key": "target.quote",
+      "from": "quote",
+      "label": "判据使用的闭合引号（数字型可为空）"
      }
     ],
     "next": [
@@ -2768,25 +2773,18 @@
       "default": "-- -"
      },
      {
-      "key": "sqli.bool_true",
-      "arg": "true",
-      "label": "真值写法",
-      "required": false,
-      "default": null
-     },
-     {
-      "key": "sqli.bool_false",
-      "arg": "false",
-      "label": "假值写法",
-      "required": false,
-      "default": null
-     },
-     {
       "key": "target.base",
       "arg": "base",
       "label": "参数原始值",
       "required": false,
       "default": null
+     },
+     {
+      "key": "web.bool_max",
+      "arg": "max",
+      "label": "最大取回长度",
+      "required": false,
+      "default": "120"
      }
     ],
     "produces": [
@@ -3098,8 +3096,8 @@
      },
      {
       "key": "sqli.time_sleep",
-      "from": "workable[0].name",
-      "label": "可用的 sleep 写法"
+      "from": "workable[0].payload",
+      "label": "可用的 sleep 写法（如 sleep(1.0)）"
      }
     ],
     "next": [
@@ -3522,6 +3520,13 @@
       "label": "参数原始值",
       "required": false,
       "default": null
+     },
+     {
+      "key": "web.time_max",
+      "arg": "max",
+      "label": "最大取回长度",
+      "required": false,
+      "default": "120"
      }
     ],
     "produces": [
@@ -3534,6 +3539,7 @@
     "next": [
      "flag_hunt"
     ],
+    "timeout_s": 900,
     "branches": [
      {
       "id": "time_engine_failed",
@@ -4784,12 +4790,78 @@
    "examples": [],
    "checksum": "331d8daafcfc576d9e1433fc2435f7d1c7434969b155e6b3a5017f2f3f984045",
    "contract": {
-    "direction": null,
-    "scan": false,
-    "consumes": [],
-    "produces": [],
-    "next": [],
-    "branches": []
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "rows[0].param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.scan_name",
+      "from": "rows[0].name",
+      "label": "命中的漏洞类型"
+     },
+     {
+      "key": "web.scan_payload",
+      "from": "rows[0].payload",
+      "label": "扫描命中的探测载荷"
+     },
+     {
+      "key": "web.scan_evidence",
+      "from": "rows[0].evidence",
+      "label": "扫描证据"
+     }
+    ],
+    "next": [
+     "xxe_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "xxe_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   },
   {
@@ -4802,7 +4874,7 @@
    "when": "参数内容会被服务端模板渲染（姓名、标题、邮件模板）。",
    "need": "一个 URL。",
    "got": "出现 49 / 7777777 = 确认，并指出是哪种模板引擎。",
-   "entry": "web/17_ssti/ssti_scan.py",
+   "entry": "v2/tools/web/17_ssti/ssti_scan.py",
    "status": "ready",
    "args": [
     {
@@ -4963,12 +5035,78 @@
    "examples": [],
    "checksum": "8979889a90efa550cb9f28b370f59c6af99709ff49319bdb2171ac4e1e6eb6f3",
    "contract": {
-    "direction": null,
-    "scan": false,
-    "consumes": [],
-    "produces": [],
-    "next": [],
-    "branches": []
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "rows[0].param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.scan_name",
+      "from": "rows[0].name",
+      "label": "命中的漏洞类型"
+     },
+     {
+      "key": "web.scan_payload",
+      "from": "rows[0].payload",
+      "label": "扫描命中的探测载荷"
+     },
+     {
+      "key": "web.scan_evidence",
+      "from": "rows[0].evidence",
+      "label": "扫描证据"
+     }
+    ],
+    "next": [
+     "ssti_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "ssti_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   },
   {
@@ -5167,12 +5305,78 @@
    "examples": [],
    "checksum": "1d906ee8f02679d61bba0ebcb08fbf489e9104eaafd831b952faee98a11651a5",
    "contract": {
-    "direction": null,
-    "scan": false,
-    "consumes": [],
-    "produces": [],
-    "next": [],
-    "branches": []
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "rows[0].param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.scan_name",
+      "from": "rows[0].name",
+      "label": "命中的漏洞类型"
+     },
+     {
+      "key": "web.scan_payload",
+      "from": "rows[0].payload",
+      "label": "扫描命中的探测载荷"
+     },
+     {
+      "key": "web.scan_evidence",
+      "from": "rows[0].evidence",
+      "label": "扫描证据"
+     }
+    ],
+    "next": [
+     "ssrf_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "ssrf_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   },
   {
@@ -5383,12 +5587,78 @@
    "examples": [],
    "checksum": "c6a71dab88cd58b99e8e22ddd5a4b57650378d0f49d7f15764e2ffab1b29f7ae",
    "contract": {
-    "direction": null,
-    "scan": false,
-    "consumes": [],
-    "produces": [],
-    "next": [],
-    "branches": []
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "rows[0].param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.scan_name",
+      "from": "rows[0].name",
+      "label": "命中的漏洞类型"
+     },
+     {
+      "key": "web.scan_payload",
+      "from": "rows[0].payload",
+      "label": "扫描命中的探测载荷"
+     },
+     {
+      "key": "web.scan_evidence",
+      "from": "rows[0].evidence",
+      "label": "扫描证据"
+     }
+    ],
+    "next": [
+     "lfi_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "lfi_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   },
   {
@@ -5587,12 +5857,78 @@
    "examples": [],
    "checksum": "fda3d655ad06b2ba2bcbd6e6a2f30cd897d062887f7bb58fcb856be4977c61c2",
    "contract": {
-    "direction": null,
-    "scan": false,
-    "consumes": [],
-    "produces": [],
-    "next": [],
-    "branches": []
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "rows[0].param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.scan_name",
+      "from": "rows[0].name",
+      "label": "命中的漏洞类型"
+     },
+     {
+      "key": "web.scan_payload",
+      "from": "rows[0].payload",
+      "label": "扫描命中的探测载荷"
+     },
+     {
+      "key": "web.scan_evidence",
+      "from": "rows[0].evidence",
+      "label": "扫描证据"
+     }
+    ],
+    "next": [
+     "cmd_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "cmd_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   },
   {
@@ -33818,6 +34154,1836 @@
     "produces": [],
     "next": [],
     "branches": []
+   }
+  },
+  {
+   "id": "ssti_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "SSTI 利用取 flag",
+   "desc": "按扫描命中的模板语法投递 {{flag}}/引擎读数/命令执行载荷，抓 flag。",
+   "entry": "v2/tools/web/17_ssti/ssti_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "payload",
+     "label": "自定义 payload（非空只试它）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "{{flag}}",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "syntax",
+     "label": "扫描命中的模板语法（如 {{7*7}}）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "method",
+     "label": "请求方法",
+     "type": "select",
+     "required": false,
+     "default": "GET",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "GET",
+       "label": "GET（默认）"
+      },
+      {
+       "value": "POST",
+       "label": "POST"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "data",
+     "label": "POST 数据",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     },
+     {
+      "key": "web.scan_payload",
+      "arg": "syntax",
+      "label": "扫描命中的模板语法",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "cmd_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "命令注入利用取 flag",
+   "desc": "在参数值后拼接 8 种分隔符执行 --cmd（默认 cat /flag），抓回显 flag。",
+   "entry": "v2/tools/web/14_cmd/cmd_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cmd",
+     "label": "执行命令",
+     "type": "text",
+     "required": false,
+     "default": "cat /flag",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "method",
+     "label": "请求方法",
+     "type": "select",
+     "required": false,
+     "default": "GET",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "GET",
+       "label": "GET（默认）"
+      },
+      {
+       "value": "POST",
+       "label": "POST"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "data",
+     "label": "POST 数据",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "lfi_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "LFI/路径穿越利用取 flag",
+   "desc": "用 ../ 多层变体/绝对路径/php://filter 读取 --file（默认 /flag），抓 flag。",
+   "entry": "v2/tools/web/15_file/lfi_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "file",
+     "label": "要读的文件",
+     "type": "text",
+     "required": false,
+     "default": "/flag",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "os",
+     "label": "目标系统",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto"
+      },
+      {
+       "value": "linux",
+       "label": "linux"
+      },
+      {
+       "value": "windows",
+       "label": "windows"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "method",
+     "label": "请求方法",
+     "type": "select",
+     "required": false,
+     "default": "GET",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "GET",
+       "label": "GET（默认）"
+      },
+      {
+       "value": "POST",
+       "label": "POST"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "data",
+     "label": "POST 数据",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "ssrf_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "SSRF 利用取 flag",
+   "desc": "让服务器访问云元数据/user-data/IAM 等目标，抓回显 flag。",
+   "entry": "v2/tools/web/16_ssrf/ssrf_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "target",
+     "label": "服务端请求目标",
+     "type": "text",
+     "required": false,
+     "default": "169.254.169.254/latest/user-data",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "method",
+     "label": "请求方法",
+     "type": "select",
+     "required": false,
+     "default": "GET",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "GET",
+       "label": "GET（默认）"
+      },
+      {
+       "value": "POST",
+       "label": "POST"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "data",
+     "label": "POST 数据",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "xxe_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "XXE 利用取 flag",
+   "desc": "POST 带外部实体的 XML 读取 --file（默认 /flag），抓回显 flag。",
+   "entry": "v2/tools/web/18_xxe/xxe_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "file",
+     "label": "要读的文件",
+     "type": "text",
+     "required": false,
+     "default": "/flag",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "upload_scan",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "任意文件上传扫描",
+   "desc": "上传带唯一标记的 .php 探针，访问返回链接确认能否落地执行。",
+   "entry": "v2/tools/web/22_upload/upload_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "filename",
+     "label": "上传文件名",
+     "type": "text",
+     "required": false,
+     "default": "probe.php",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "探测载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "探测证据"
+     }
+    ],
+    "next": [
+     "upload_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "upload_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "upload_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "文件上传利用取 flag",
+   "desc": "上传 PHP webshell（默认 shell.php）并带 ?cmd=cat /flag 触发，抓 flag。",
+   "entry": "v2/tools/web/22_upload/upload_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "filename",
+     "label": "webshell 文件名",
+     "type": "text",
+     "required": false,
+     "default": "shell.php",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cmd",
+     "label": "执行命令",
+     "type": "text",
+     "required": false,
+     "default": "cat /flag",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     },
+     {
+      "key": "web.uploaded_url",
+      "from": "uploaded_url",
+      "label": "上传后的访问地址"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "noalnum_scan",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "无字母数字 RCE 扫描",
+   "desc": "对比普通 payload 被 WAF 拦截与 ~(按位取反) 编码 payload 是否可执行。",
+   "entry": "v2/tools/web/23_noalnum/noalnum_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.param",
+      "from": "param",
+      "label": "命中的参数"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "探测载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "探测证据"
+     }
+    ],
+    "next": [
+     "noalnum_exploit"
+    ],
+    "branches": [
+     {
+      "id": "scan_no_hit",
+      "title": "扫描未命中",
+      "options": [
+       {
+        "id": "force-exploit",
+        "label": "直接利用（默认载荷）",
+        "detail": "扫描未命中时仍投递利用载荷",
+        "action": {
+         "tool": "noalnum_exploit",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "rescan-all",
+        "label": "全参数重扫",
+        "detail": "改用更宽参数/备用扫描重试",
+        "action": {
+         "tool": null,
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "noalnum_exploit",
+   "category": "web",
+   "kit": "web-chain-kit",
+   "group": "44_web_chain",
+   "name": "无字母数字 RCE 利用取 flag",
+   "desc": "生成不含字母数字的 PHP ~ 编码 payload 执行命令/读 /flag，抓 flag。",
+   "entry": "v2/tools/web/23_noalnum/noalnum_exploit.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "url",
+     "label": "目标 URL",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "http://127.0.0.1:8899/vuln/...",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "param",
+     "label": "参数名（可空自动取 URL 第一个）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "id / name / code / file",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cmd",
+     "label": "执行命令",
+     "type": "text",
+     "required": false,
+     "default": "cat /flag",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "cookie",
+     "label": "Cookie",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "header",
+     "label": "额外请求头 K:V",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "超时(秒)",
+     "type": "number",
+     "required": false,
+     "default": "15",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "结果 JSON 文件（Runner 自动注入）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "quiet",
+     "label": "少打印",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "web",
+    "scan": true,
+    "json_file_arg": "json",
+    "consumes": [
+     {
+      "key": "target.url",
+      "arg": "url",
+      "label": "目标 URL",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "target.param",
+      "arg": "param",
+      "label": "注入参数名",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "web.kind",
+      "from": "kind",
+      "label": "漏洞类型"
+     },
+     {
+      "key": "web.payload",
+      "from": "payload",
+      "label": "最终载荷"
+     },
+     {
+      "key": "web.evidence",
+      "from": "evidence",
+      "label": "利用证据"
+     },
+     {
+      "key": "web.flag",
+      "from": "flag",
+      "label": "利用取到的 flag"
+     },
+     {
+      "key": "web.final_url",
+      "from": "final_url",
+      "label": "复现请求 URL"
+     }
+    ],
+    "next": [],
+    "branches": [
+     {
+      "id": "exploit_no_flag",
+      "title": "利用未命中 flag",
+      "options": [
+       {
+        "id": "retry-exploit",
+        "label": "重试默认利用载荷",
+        "detail": "用默认参数再投一次利用载荷",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       },
+       {
+        "id": "alt-payload",
+        "label": "换一套备用载荷/参数",
+        "detail": "换备用文件/命令/文件名/元数据目标再试",
+        "action": {
+         "tool": "EXPLOIT",
+         "overrides": {},
+         "note": null
+        }
+       }
+      ]
+     }
+    ]
    }
   }
  ]

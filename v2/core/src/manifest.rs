@@ -71,6 +71,11 @@ pub struct Contract {
     pub next: Vec<String>,
     pub branches: Vec<BranchRule>,
     pub scan: bool,
+    /// beta2：该参数是“JSON 结果输出文件路径”（如 41_web_inject 的 `--json <file>`）。
+    /// Runner 会自动传工作区内 `.ctfkit/out/<action_id>.json` 并在运行后读取解析为 JSON。
+    pub json_file_arg: Option<String>,
+    /// beta2：单工具超时覆盖（秒），慢速时间盲注等使用。
+    pub timeout_s: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

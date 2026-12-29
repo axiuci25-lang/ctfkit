@@ -1,4 +1,4 @@
-# CTFkit 2.0 beta1 架构说明
+# CTFkit 2.0 beta2 架构说明（beta1 基础 + beta2 Web 全链）
 
 ## 1. 总览
 
@@ -12,7 +12,7 @@
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
-│                      Rust core（v2/core，crate ctfkit-core 2.0.0-beta1）        │
+│                      Rust core（v2/core，crate ctfkit-core 2.0.0-beta2）        │
 │  workspace.rs  临时工作区(默认, 关闭即清理) / 持久工作区 / writeup.md / zip       │
 │  facts.rs      事实黑板 FactStore（BTreeMap<key, Fact{value,source,updated_at}>）│
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │
@@ -25,7 +25,7 @@
                stdin JSON / stdout JSON（子进程）│ cwd = 工作区根目录
 ┌───────────────────────────────▼───────────────────────────────────────────────┐
 │                 Python sidecar（v2/sidecar/ctfkit_sidecar.py）                  │
-│  exec       执行 scripts/<entry> + argv（现有 331 个 Python 工具）                │
+│  exec       执行 scripts/<entry>（1.x 331 个）+ v2/tools/web（beta2 9 个新增）                │
 │  run-script 执行用户 Python / JavaScript（Node 可选探测）脚本                     │
 │  probe      探测 python/node 版本，缺失给出安装命令                                │
 │  只做“执行 + 最后一个顶层 JSON 提取”，不做事实映射 / 白名单 / 工作区                │
@@ -82,7 +82,7 @@
 
 ## 4. manifest v2（`manifest.rs` + `manifest/build_manifest_v2.py`）
 
-由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry），并做两项改造：
+由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2 9 个 Web 链工具 → 340 工具），并做改造：
 
 1. **参数规范化 + 默认 `--json`**：`options/allowCustom/required/positional/advanced` 的 `null` 归一化；所有带 `json` 开关的工具 `default=true`，Runner 自动附加 `--json`。
 2. **机器可读契约 `contract`**：
@@ -165,12 +165,13 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `workspace_new` / `workspace_snapshot` / `workspace_close` | 新建临时工作区 / 读取快照 / 关闭并清理 |
 | `fact_set(key,value)` / `fact_delete(key)` | 手改（来源=user）/ 删除事实 |
 | `check_target(url,scan)` / `authorize_target(url,scan)` | 白名单校验 / 确认授权 |
-| `oneclick_sqli(url,param,quote,comment)` | 一把梭，返回 `{outcome, workspace}` |
+| `oneclick_sqli(url,param,quote,comment)` | SQLi 一把梭（兼容 beta1），返回 `{outcome, workspace}` |
+| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（10 条链），返回 `{outcome, workspace}` |
 | `choose_branch(option_id)` | 选定分支方案，返回 `{outcome, workspace}` |
 | `run_tool(tool_id, overrides)` | 直接运行单个工具（受白名单约束） |
 | `run_script(name, code, lang)` | 保存并运行用户脚本（python/javascript） |
 | `read_file(path)` / `write_file(path, content)` | 工作区内读写（防目录穿越） |
-| `export_exp` / `export_writeup` / `save_zip(dest)` | 导出脚本 / writeup / 做题包 zip |
+| `export_exp` / `export_writeup` / `save_zip(dest)` | 导出脚本（按当前链分派 UNION/布尔盲注/时间盲注/Web 请求重放）/ writeup / 做题包 zip |
 | `manifest_info` / `probe_runtimes` | 版本、工具数、插件包元数据 / 运行时探测 |
 | `set_ai_key` / `get_ai_key` / `clear_ai_key` | AI Key：Windows 存 Credential Manager（keyring 3 `windows-native`），不写配置文件；读取兼容环境变量；非 Windows beta1 仅进程内存 |
 
@@ -194,3 +195,41 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - 工具子进程超时（默认 120s）由 sidecar 处理，超时返回 `timed_out=true` 并记录失败动作。
 - sidecar 仅接受 stdin JSON 请求，不接受任意外壳命令字符串；`run-script` 的文件名取 `basename`。
 - beta1 原型未实现签名校验 / 沙箱隔离；发布前需补充（见 `docs/BETA1_SCOPE.md`）。
+
+## 11. beta2 Web 全链状态机与契约
+
+### 11.1 Runner：`--json <文件>` 输出模式
+- manifest v2 契约新增 `json_file_arg: Option<String>`（如 `"json"`）与 `timeout_s: Option<u64>`。
+- `Runner::run_tool` 对声明了 `json_file_arg` 的工具：在 resolve 前把该 arg 覆盖成工作区 `.ctfkit/out/<action_id>.json`（并清理旧文件）；执行后若文件存在则读入解析：数组 → `{"rows":[...]}`（适配 41_web_inject 扫描的 `rows[{level,cat,name,param,payload,evidence}]`），对象原样；stdout 追加一行解析记录；后续 `produces` 按 JSON path 取值（`rows[0].param` / `payload` / `evidence` / `flag` / `final_url` …）。
+- 脚本路径：`entry` 以 `v2/` 开头时相对仓库根解析（`v2/tools/web/...`），否则相对 `scripts/`；等价命令显示 `python3 v2/tools/...` 或 `python3 scripts/...`。
+- `detect_python("python3")`：优先 `python3`，失败回退 `python` / `py`（Windows）。
+
+### 11.2 契约（340 工具 / 27 Web+SQLi 契约）
+- SQLi 13 契约（修正）：`bool_compare` 产出 `target.quote`（数字型可为空）；`bool_engine` 移除 `--true/--false` 强制 consume（让脚本自动校准），`max` 默认 120；`time_calibrate` 的 `sqli.time_sleep` 取 `workable[0].payload`（如 `sleep(1.0)`）；`time_engine` 增加 `max=120` 与 `timeout_s=900`。
+- Web 扫描 7 个（`ssti_scan`/`cmd_inject`/`traversal_scan`/`ssrf_scan`/`xxe_scan`/`upload_scan`/`noalnum_scan`）：`direction="web"`、`scan=true`、`json_file_arg="json"`，消费 `target.url/target.param`，产出 `web.param` / `web.scan_name` / `web.scan_payload` / `web.scan_evidence`（或 `web.payload`/`web.evidence`），`next=[对应 exploit]`，分支 `scan_no_hit` 给 2–3 方案。
+- Web 利用 7 个（`ssti_exploit`/`cmd_exploit`/`lfi_exploit`/`ssrf_exploit`/`xxe_exploit`/`upload_exploit`/`noalnum_exploit`）：`json_file_arg="json"`，产出 `web.kind/web.payload/web.evidence/web.flag/web.final_url`（upload 额外 `web.uploaded_url`），分支 `exploit_no_flag` 给 2–3 方案；`ssti_exploit` 额外 consume `web.scan_payload → syntax`。
+
+### 11.3 Solver 状态机（`Session::oneclick_web`）
+- 输入：`chain`、`url`、`param`、`quote`（显式空串=数字型）、`comment`、`options: Map<String,Value>`（按工具已知参数过滤，如 `cmd=cat /flag`、`file=/flag`、`target=...`、`payload=...`、`sql=...`、`seconds=0.05`、`repeat=1`、`delay=0`）。
+- 固定链：`stage_web_scan` 跑扫描 → `scan_hit`（rows 非空或对象 `ok/payload`）→ 把 `web.param` 写回 `target.param` → `stage_web_exploit` 自动跑利用（注入用户 options + 链默认值）→ Runner flag 正则命中返回 `FlagFound`；失败进 `decision_web_scan_no_hit` / `decision_web_no_flag`。
+- 分支续跑 `continue_chain_branch`：扫描/利用结果决定继续、再决策或 `Done`（`tried_options` 去重，方案数保持 2–3）。
+- 布尔全自动：`stage_bool_compare` → 无判据且 quote 非空时自动置空 quote 重试一次（数字型）→ `stage_bool_engine` 默认 `sql=(SELECT flag FROM users LIMIT 1)` → 无 flag 进 `decision_bool_no_flag`（时间盲注 / 报错注入 / flag_hunt）。
+- 时间全自动：`stage_time_calibrate` 无阈值/无 sleep 时自动数字型重试 → `stage_time_engine`（`what=flag`、threshold/sleep 由事实带入）；空值且 quote 非空自动数字型重试一次；失败进 `decision_time_no_flag` / `decision_time_calibrate_failed`。
+- `choose_branch`：执行选项工具；若 override 带 `quote` 同步写回 `target.quote` 事实；命中 flag → `FlagFound`；否则按 `active_chain` 分派续跑。
+
+### 11.4 导出（`Session::export_exp`）
+- `sqli` → 既有 `export_sqli_exp`。
+- `sqli_bool` → 独立布尔盲注复现脚本（`BASE+QUOTE+" AND "+cond+COMMENT`、真/假响应指纹、二分 length/substr，JSON 字符串常量嵌入）。
+- `sqli_time` → 独立时间盲注复现脚本（`... AND cond AND sleep(...)`，`threshold` 来自 `sqli.time_threshold`，`sleep` 来自 `sqli.time_sleep`）。
+- 其他 Web 链 → 从最近成功动作的 JSON `steps` 生成请求重放脚本（支持 GET/POST、headers、body、上传两步），跑完统一 flag 正则输出。
+- `writeup.md` / zip 保持既有格式，含 `web.*` 事实与动作流。
+
+### 11.5 前端
+- `WEB_CHAINS`（`logic.ts`）：10 条链的 label/short/hint/labUrl/steps/optionsPlaceholder/sqlLike；`parseChainOptions` 解析 `k=v;k=v`；`shouldSwapChainUrl` 切换链自动换靶场地址；`expectedFactsForChain` 提供左黑板缺失提示。
+- `store.svelte.ts`：`chain` / `customChain`（自定义非空优先）/ `chainOptionsText`；`runOneclick` 调 `oneclick_web`（`quote` 永远传字符串，空串=数字型）。
+- `ActionStream.svelte`：链下拉预设 + 同屏自定义输入框 + options 输入框 + 动态链提示/空状态步骤。
+- `MockBackend`：`oneclick_web` 全链演示（命中/扫描未命中决策）；`logic.test.ts` 16 测。
+
+### 11.6 VulnLab 新增靶位
+- `POST /vuln/upload`（multipart 任意文件上传，内存 `UPLOAD_STORE`）+ `GET /uploads/<name>`（`.php` 带 `?cmd=` 模拟 `system`，`cat /flag` 返回 `flag{s2_upload_webshell}`）。
+- `GET /vuln/noalnum?code=`：WAF 拦 `[A-Za-z0-9]`；无字母数字表达式用 `~'...'`（percent 编码非 ASCII 字节）绕过，模拟解码位运算取反；解码含 `phpinfo` 返回 PHP 版本页，含 `system/highlight_file/...` + `/flag` 返回 `flag{s2_noalnum_rce}`。

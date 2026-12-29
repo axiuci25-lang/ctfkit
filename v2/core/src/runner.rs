@@ -127,17 +127,39 @@ impl Runner {
         overrides: &Map<String, Value>,
     ) -> Result<RunRecord, RunnerError> {
         let tool = self.tool(tool_id)?.clone();
-        let (argv, resolved) = self.resolve(&tool, ws, overrides);
+        let action_id = format!("act-{}", ws.actions.len() + 1);
+        // beta2：json_file_arg 类工具（41_web_inject 扫描 & v2 Web 链脚本）自动注入工作区输出文件
+        let mut ov_map = overrides.clone();
+        let mut out_json_path: Option<PathBuf> = None;
+        let mut out_json_rel: Option<String> = None;
+        if let Some(argkey) = &tool.contract.json_file_arg {
+            let dir = ws.root.join(".ctfkit").join("out");
+            std::fs::create_dir_all(&dir).map_err(|e| RunnerError::SidecarFailed(e.to_string()))?;
+            let path = dir.join(format!("{action_id}.json"));
+            let _ = std::fs::remove_file(&path);
+            let rel = format!(".ctfkit/out/{action_id}.json");
+            ov_map.insert(
+                argkey.clone(),
+                Value::String(path.to_string_lossy().to_string()),
+            );
+            out_json_path = Some(path);
+            out_json_rel = Some(rel);
+        }
+        let (argv, resolved) = self.resolve(&tool, ws, &ov_map);
+        let rel_script = if tool.entry.starts_with("v2/") {
+            tool.entry.clone()
+        } else {
+            format!("scripts/{}", tool.entry)
+        };
         let cmd_display = format!(
-            "python3 scripts/{} {}",
-            tool.entry,
+            "python3 {} {}",
+            rel_script,
             argv.iter()
                 .map(|a| if a.is_empty() || a.contains(' ') { format!("\"{a}\"") } else { a.clone() })
                 .collect::<Vec<_>>()
                 .join(" ")
         );
         let started_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let action_id = format!("act-{}", ws.actions.len() + 1);
 
         // 1) 目标白名单校验（任何带 URL 的扫描/注入类工具必须先过策略）
         if let Some(url) = resolved.get("url").filter(|u| !u.is_empty()) {
@@ -168,7 +190,14 @@ impl Runner {
         }
 
         // 2) 执行 Python sidecar，cwd=工作区
-        let script = self.scripts_dir.join(&tool.entry);
+        let script = if tool.entry.starts_with("v2/") {
+            self.scripts_dir
+                .parent()
+                .map(|r| r.join(&tool.entry))
+                .unwrap_or_else(|| self.scripts_dir.join(&tool.entry))
+        } else {
+            self.scripts_dir.join(&tool.entry)
+        };
         if !script.exists() {
             let rec = RunRecord {
                 id: action_id,
@@ -193,14 +222,32 @@ impl Runner {
             return Ok(rec);
         }
 
+        let timeout_s = tool.contract.timeout_s.unwrap_or(self.timeout_s);
         let req = json!({
             "script": script.to_string_lossy(),
             "argv": argv,
             "cwd": ws.root.to_string_lossy(),
-            "timeout_s": self.timeout_s,
+            "timeout_s": timeout_s,
         });
-        let resp = self.call_sidecar_exec(&req)?;
+        let mut resp = self.call_sidecar_exec(&req)?;
 
+        // beta2：读取脚本写出的 JSON 结果文件（数组 → {"rows": [...]}；对象原样）
+        if let Some(p) = &out_json_path {
+            if p.exists() {
+                if let Ok(text) = std::fs::read_to_string(p) {
+                    match serde_json::from_str::<Value>(&text) {
+                        Ok(Value::Array(rows)) => resp.json = Some(json!({"rows": rows})),
+                        Ok(v @ Value::Object(_)) => resp.json = Some(v),
+                        _ => {}
+                    }
+                    let rel = out_json_rel.clone().unwrap_or_default();
+                    resp.stdout.push_str(&format!(
+                        "\n[ctfkit] JSON 结果已从 {rel} 读入（{} 字节）",
+                        text.len()
+                    ));
+                }
+            }
+        }
         // 3) 解析 produces 规则写回事实黑板
         let mut facts_written: Vec<String> = Vec::new();
         let mut matched_flags: Vec<String> = Vec::new();
@@ -481,4 +528,26 @@ impl Runner {
 
 pub fn empty_overrides() -> Map<String, Value> {
     Map::new()
+}
+
+/// beta2：探测可用 Python（Windows 上常见 `python` 而非 `python3`）。
+pub fn detect_python(preferred: &str) -> String {
+    let probe = |cmd: &str| -> bool {
+        Command::new(cmd)
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    if probe(preferred) {
+        return preferred.to_string();
+    }
+    for cand in ["python3", "python", "py"] {
+        if probe(cand) {
+            return cand.to_string();
+        }
+    }
+    preferred.to_string()
 }

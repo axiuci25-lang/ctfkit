@@ -12,7 +12,7 @@
       <div class="head">
         <div>
           <h3>插件包与方向包</h3>
-          <p class="sub">全内置设计：核心 + 七大方向默认启用；按需方向包与「离线全量扩展包」统一由 GitHub Releases 附件分发（应用内下载并校验 SHA-256，beta1 先接入元数据与本地缓存规划）</p>
+          <p class="sub">全内置设计：核心 + 七大方向默认启用；按需方向包与「离线全量扩展包」统一由 GitHub Releases 附件分发（应用内下载并校验 SHA-256，beta2 仍先展示元数据，下载与 SHA-256 校验在后续节点接入）</p>
         </div>
         <button class="ghost" onclick={() => (app.pluginOpen = false)}>✕</button>
       </div>
@@ -41,7 +41,7 @@
             </div>
             <div class="desc">{p.desc}</div>
             <div class="meta mono">{p.asset} · {p.size_hint ?? '-'}</div>
-            <button class="small" disabled title="beta1 原型：下载 + SHA-256 校验在 beta2 接入">下载（beta2 接入）</button>
+            <button class="small" disabled title="后续节点接入：下载 + SHA-256 校验">下载（beta2 接入）</button>
           </div>
         {/each}
       </div>

@@ -1,4 +1,4 @@
-//! ctfkit-core —— CTFkit 2.0 beta1 核心库
+//! ctfkit-core —— CTFkit 2.0 beta2 核心库
 //!
 //! 职责边界（与用户确认的架构一致）：
 //! - workspace：临时工作区（关闭即清理）/持久化工作区 / 做题包 zip / writeup.md
@@ -24,4 +24,4 @@ pub use runner::{RunRecord, Runner, RunnerError};
 pub use solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
 pub use workspace::{Artifact, Workspace, WorkspaceKind};
 
-pub const VERSION: &str = "2.0.0-beta1";
+pub const VERSION: &str = "2.0.0-beta2";

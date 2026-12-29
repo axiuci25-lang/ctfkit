@@ -8,7 +8,12 @@ import {
   formatBytes,
   validateDecisionOptions,
   filterCommands,
-  shortCmd
+  shortCmd,
+  WEB_CHAINS,
+  chainInfo,
+  parseChainOptions,
+  shouldSwapChainUrl,
+  expectedFactsForChain
 } from './logic';
 import { MockBackend } from './mock';
 
@@ -24,6 +29,7 @@ describe('flag 提取与事实工具', () => {
   it('事实分类与缺失提示', () => {
     expect(factCategory('target.url')).toBe('target');
     expect(factCategory('sqli.columns')).toBe('sqli');
+    expect(factCategory('web.evidence')).toBe('web');
     expect(factCategory('flag')).toBe('flag');
     expect(factCategory('export.exp')).toBe('export');
     expect(factCategory('custom.key')).toBe('other');
@@ -137,5 +143,77 @@ describe('Mock 后端（浏览器演示路径）端到端状态机', () => {
     expect(s.actions.length).toBe(0);
     expect(s.flags.length).toBe(0);
     expect(s.policy.length).toBe(0);
+  });
+});
+
+describe('beta2 Web 全链元数据与参数解析', () => {
+  it('10 条 Web 链齐全、id 唯一且都有默认本地靶场地址', () => {
+    const ids = WEB_CHAINS.map((c) => c.id);
+    expect(ids).toEqual(['sqli', 'sqli_bool', 'sqli_time', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum']);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const c of WEB_CHAINS) {
+      expect(c.labUrl.startsWith('http://127.0.0.1:8899/')).toBe(true);
+      expect(c.steps.length).toBeGreaterThanOrEqual(2);
+      expect(chainInfo(c.id).id).toBe(c.id);
+    }
+    expect(chainInfo('unknown').id).toBe('sqli');
+  });
+
+  it('额外参数解析：k=v 分号/换行分隔，去空与非法段', () => {
+    expect(parseChainOptions('cmd=cat /flag; file=/flag')).toEqual({ cmd: 'cat /flag', file: '/flag' });
+    expect(parseChainOptions('seconds=0.05\nrepeat=1;=bad;flag;payload={{flag}}')).toEqual({
+      seconds: '0.05',
+      repeat: '1',
+      payload: '{{flag}}'
+    });
+    expect(parseChainOptions('')).toEqual({});
+  });
+
+  it('切换链时仅在 URL 为空或仍是默认靶场地址时自动换地址', () => {
+    expect(shouldSwapChainUrl('', 'ssti')).toBe(true);
+    expect(shouldSwapChainUrl('http://127.0.0.1:8899/vuln/get?id=1', 'ssti')).toBe(true);
+    expect(shouldSwapChainUrl('http://example.com/a?id=1', 'ssti')).toBe(false);
+    expect(shouldSwapChainUrl('http://127.0.0.1:8899/vuln/ssti?name=guest', 'ssti')).toBe(true);
+  });
+
+  it('按链生成左黑板期望事实', () => {
+    expect(expectedFactsForChain('sqli_bool')).toContain('sqli.bool_value');
+    expect(expectedFactsForChain('sqli_time')).toContain('sqli.time_value');
+    expect(expectedFactsForChain('ssti')).toContain('web.evidence');
+    expect(expectedFactsForChain('sqli')).toContain('sqli.columns');
+  });
+
+  it('Mock 后端：9 条非 UNION 链均扫描→利用命中 flag 并回填 web.* 事实', async () => {
+    const b = new MockBackend();
+    for (const c of WEB_CHAINS) {
+      if (c.id === 'sqli') continue;
+      await b.call('workspace_new', {});
+      // 首次未授权
+      const before = await b.call<any>('oneclick_web', { chain: c.id, url: c.labUrl });
+      expect(before.outcome.status).toBe('needs_auth');
+      await b.call('authorize_target', { url: c.labUrl, scan: true });
+      const out = await b.call<any>('oneclick_web', { chain: c.id, url: c.labUrl });
+      expect(out.outcome.status).toBe('flag_found');
+      const facts = out.workspace.facts_map;
+      expect(facts['web.chain']).toBe(c.id);
+      expect(facts['flag']).toBe(out.outcome.flag);
+      expect(out.workspace.actions.length).toBe(2);
+      expect(out.workspace.artifacts.some((a: any) => a.path === 'scripts/exp.py')).toBe(true);
+    }
+  });
+
+  it('Mock 后端：Web 链扫描未命中时停下给 2–3 个方案并可继续', async () => {
+    const b = new MockBackend();
+    const url = 'http://127.0.0.1:8899/easy/comment?x=1';
+    await b.call('authorize_target', { url, scan: true });
+    const out = await b.call<any>('oneclick_web', { chain: 'ssti', url });
+    expect(out.outcome.status).toBe('needs_decision');
+    const opts = out.outcome.decision.options;
+    expect(opts.length).toBeGreaterThanOrEqual(2);
+    expect(opts.length).toBeLessThanOrEqual(3);
+    expect(out.outcome.decision.id).toBe('scan_no_hit');
+    const after = await b.call<any>('choose_branch', { option_id: 'force-exploit' });
+    expect(['done', 'needs_decision', 'failed'].includes(after.outcome.status)).toBe(true);
+    expect(after.workspace.actions.length).toBeGreaterThan(out.workspace.actions.length);
   });
 });

@@ -439,7 +439,7 @@ def mk_probe(args, delay=0.0, method=None):
 def done(rows, args, title="结论"):
     print_verdicts(rows, title)
     if getattr(args, "json_out", ""):
-        json_out(args.json_out, rows)
+        json_out(rows, args.json_out)  # 修正参数顺序：json_out(obj, path)
         info("结果已写入 " + args.json_out)
     return 0
 

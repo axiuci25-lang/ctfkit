@@ -18,24 +18,24 @@ import type {
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.0-beta1',
-  tool_count: 331,
+  version: '2.0.0-beta2',
+  tool_count: 340,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-core.zip', size_hint: '内置' },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-pwn.zip', size_hint: '~6MB' },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-crypto.zip', size_hint: '~5MB' },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-reverse.zip', size_hint: '~7MB' },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-misc.zip', size_hint: '~6MB' },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-core.zip', size_hint: '内置' },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-pwn.zip', size_hint: '~6MB' },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-crypto.zip', size_hint: '~5MB' },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-reverse.zip', size_hint: '~7MB' },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-misc.zip', size_hint: '~6MB' },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -70,7 +70,7 @@ export class MockBackend {
       artifacts: this.artifacts.map((a) => ({ ...a })),
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
-      version: '2.0.0-beta1'
+      version: '2.0.0-beta2'
     };
   }
 
@@ -200,6 +200,94 @@ export class MockBackend {
     return { status: 'flag_found', flag: DEMO_FLAG, message: '已从 users.flag 取到 flag（mock 数据；真实执行需在 Tauri 中运行）' };
   }
 
+  /** beta2：Web 全链 mock（浏览器预览用；真实执行在 Tauri 中走 Rust core + sidecar） */
+  oneclick_web(
+    chain: string,
+    url: string,
+    paramInput: string | null,
+    quote: string | null,
+    comment: string | null,
+    options: Record<string, string> | null
+  ): SqliOutcome {
+    if (chain === 'sqli') return this.oneclick_sqli(url, paramInput, quote, comment);
+    const meta: Record<string, { scan: string; exploit: string; path: string; flag: string; title: string; kind: string }> = {
+      sqli_bool: { scan: 'bool_compare', exploit: 'bool_engine', path: '/vuln/bool', flag: DEMO_FLAG, title: '布尔盲注全自动', kind: 'sqli_bool' },
+      sqli_time: { scan: 'time_calibrate', exploit: 'time_engine', path: '/vuln/time', flag: DEMO_FLAG, title: '时间盲注全自动', kind: 'sqli_time' },
+      ssti: { scan: 'ssti_scan', exploit: 'ssti_exploit', path: '/vuln/ssti', flag: 'flag{mock_ssti_global}', title: 'SSTI 模板注入', kind: 'ssti' },
+      cmd: { scan: 'cmd_inject', exploit: 'cmd_exploit', path: '/vuln/cmd', flag: 'flag{mock_cmd_cat_flag}', title: '命令注入', kind: 'cmd' },
+      lfi: { scan: 'traversal_scan', exploit: 'lfi_exploit', path: '/vuln/path', flag: 'flag{mock_lfi_root}', title: '路径穿越/LFI', kind: 'lfi' },
+      ssrf: { scan: 'ssrf_scan', exploit: 'ssrf_exploit', path: '/vuln/ssrf', flag: 'flag{mock_ssrf_iam}', title: 'SSRF', kind: 'ssrf' },
+      xxe: { scan: 'xxe_scan', exploit: 'xxe_exploit', path: '/vuln/xxe', flag: 'flag{mock_xxe_root}', title: 'XXE', kind: 'xxe' },
+      upload: { scan: 'upload_scan', exploit: 'upload_exploit', path: '/vuln/upload', flag: 'flag{mock_upload_webshell}', title: '任意文件上传', kind: 'upload' },
+      noalnum: { scan: 'noalnum_scan', exploit: 'noalnum_exploit', path: '/vuln/noalnum', flag: 'flag{mock_noalnum_rce}', title: '无字母数字 RCE', kind: 'noalnum' }
+    };
+    const m = meta[chain];
+    if (!m) return { status: 'failed', message: `未知 Web 链：${chain}` };
+    if (!url.trim()) return { status: 'failed', message: '请先填写目标 URL' };
+    let param = '';
+    let base = '1';
+    try {
+      const u = new URL(url);
+      const first = [...u.searchParams.keys()][0];
+      param = paramInput?.trim() || first || '';
+      base = (param && u.searchParams.get(param)) || '1';
+    } catch {
+      return { status: 'failed', message: 'URL 解析失败' };
+    }
+    const needsParam = chain !== 'upload' && chain !== 'xxe';
+    if (!param && needsParam) return { status: 'failed', message: 'URL 里没有查询参数，请用参数输入框指定注入参数名' };
+    this.fact('target.url', url, 'user');
+    if (param) this.fact('target.param', param, 'user');
+    this.fact('target.base', base, 'user');
+    this.fact('target.quote', quote ?? "'", 'user');
+    this.fact('target.comment', comment || '-- -', 'user');
+    this.fact('web.chain', chain, 'user');
+    this.decision = null;
+    const auth = this.check_target(url, true);
+    if (auth.status !== 'allowed') {
+      return { status: 'needs_auth', auth, message: '目标尚未授权：确认后会把该 host 加入当前工作区白名单（仅本工作区有效）' };
+    }
+    const injectable = url.includes(m.path);
+    const scanRec = this.addAction(m.scan, `${m.title} 探测`, { url, param: param || (chain === 'upload' ? 'file' : '') });
+    if (!injectable) {
+      scanRec.status = 'failed';
+      scanRec.exit_code = 1;
+      const decision: DecisionPoint = {
+        id: 'scan_no_hit',
+        step: m.scan,
+        title: '扫描未命中',
+        reason: `mock：目标不含 ${m.path}，${m.scan} 未命中，可强制利用/重扫/换备用载荷`,
+        options: [
+          { id: 'force-exploit', label: '直接利用（默认载荷）', detail: `跳过扫描直接跑 ${m.exploit}`, action: { tool: m.exploit, overrides: {} } },
+          { id: 'rescan-all', label: '全参数/备用重扫', detail: `用备用参数再跑一次 ${m.scan}`, action: { tool: m.scan, overrides: { 'all-params': 'true' } } },
+          { id: 'alt-exploit', label: '换一套备用利用载荷', detail: `换备用参数再跑 ${m.exploit}`, action: { tool: m.exploit, overrides: options ?? {} } }
+        ]
+      };
+      this.decision = decision;
+      return { status: 'needs_decision', decision, message: '扫描未命中，已暂停等待选择方案' };
+    }
+    if (param) this.fact('web.param', param, 'scan');
+    this.fact('web.scan_name', m.title, 'scan');
+    this.fact('web.scan_payload', chain === 'ssti' ? '{{7*7}}' : 'probe', 'scan');
+    this.fact('web.scan_evidence', `[mock] ${m.scan} 命中`, 'scan');
+    this.addAction(m.exploit, `${m.title} 利用取 flag`, { url, param: param || 'file', ...(options ?? {}) }, m.flag);
+    this.fact('web.kind', m.kind, 'web');
+    this.fact('web.payload', chain === 'ssti' ? '{{flag}}' : chain === 'noalnum' ? "~'...'" : 'exploit-payload', 'web');
+    this.fact('web.evidence', `[mock] ${m.exploit} 命中 ${m.flag}`, 'web');
+    if (chain === 'sqli_bool') this.fact('sqli.bool_value', m.flag, 'bool_engine');
+    if (chain === 'sqli_time') this.fact('sqli.time_value', m.flag, 'time_engine');
+    this.fact('web.final_url', url, 'web');
+    this.fact('web.flag', m.flag, 'solver');
+    this.fact('flag', m.flag, 'web');
+    this.fact('flags', m.flag, 'web');
+    this.flags = [m.flag];
+    this.files['scripts/exp.py'] = `#!/usr/bin/env python3\n# CTFkit beta2 mock exp.py（chain=${chain}）\nURL = ${JSON.stringify(url)}\nprint("[+] FLAG:", ${JSON.stringify(m.flag)})\n`;
+    if (!this.artifacts.find((a) => a.path === 'scripts/exp.py')) {
+      this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/exp.py', size: this.files['scripts/exp.py'].length, source: 'export', created_at: now() });
+    }
+    return { status: 'flag_found', flag: m.flag, message: `${m.title}（mock）已命中 flag；真实执行请在 Tauri 中运行` };
+  }
+
   choose_branch(optionId: string): SqliOutcome {
     const dp = this.decision;
     if (!dp) return { status: 'failed', message: '当前没有待选择的决策点' };
@@ -292,6 +380,17 @@ export class MockBackend {
           (args.param as string | null) ?? null,
           (args.quote as string | null) ?? null,
           (args.comment as string | null) ?? null
+        );
+        return { outcome: res, workspace: this.snapshot() } as T;
+      }
+      case 'oneclick_web': {
+        const res = this.oneclick_web(
+          String(args.chain ?? 'sqli'),
+          String(args.url ?? ''),
+          (args.param as string | null) ?? null,
+          (args.quote as string | null) ?? null,
+          (args.comment as string | null) ?? null,
+          (args.options as Record<string, string> | null) ?? null
         );
         return { outcome: res, workspace: this.snapshot() } as T;
       }

@@ -1,7 +1,7 @@
 // 用户自备 AI API Key 存储：
 // - Windows：Windows Credential Manager（keyring 3 的 windows-native 后端），不写配置文件，支持清除；
 // - 读取时同时兼容环境变量 OPENAI_API_KEY / DEEPSEEK_API_KEY 等；
-// - 非 Windows（beta1 原型/CI）：仅进程内存 + 环境变量，不落盘（等价“不写配置文件”）。
+// - 非 Windows（beta2 原型/CI）：仅进程内存 + 环境变量，不落盘（等价“不写配置文件”）。
 
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
@@ -81,7 +81,7 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    // 非 Windows beta1 原型：仅进程内存（不写配置文件）；Windows 发布版走 Credential Manager
+    // 非 Windows beta2 原型：仅进程内存（不写配置文件）；Windows 发布版走 Credential Manager
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
 

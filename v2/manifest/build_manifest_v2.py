@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
-VERSION = "2.0.0-beta1"
+VERSION = "2.0.0-beta2"
 
 
 def consume(key, arg, label, required=False, default=None):
@@ -151,6 +151,7 @@ CONTRACTS = {
             produce("sqli.bool_true", "candidates[0].true", "最稳判据的真值写法"),
             produce("sqli.bool_false", "candidates[0].false", "最稳判据的假值写法"),
             produce("sqli.bool_payload", "candidates[0].name", "最稳判据名称"),
+            produce("target.quote", "quote", "判据使用的闭合引号（数字型可为空）"),
         ],
         "next": ["bool_engine"],
         "branches": [{"id": "bool_compare_done", "title": "布尔判据探测完成", "options": BRANCHES["union_probe_failed"]}],
@@ -159,9 +160,8 @@ CONTRACTS = {
         "direction": "web",
         "scan": True,
         "consumes": base_consumes([
-            consume("sqli.bool_true", "true", "真值写法"),
-            consume("sqli.bool_false", "false", "假值写法"),
             consume("target.base", "base", "参数原始值"),
+            consume("web.bool_max", "max", "最大取回长度", default="120"),
         ]),
         "produces": [
             produce("sqli.bool_value", "value", "布尔盲注取到的值"),
@@ -175,7 +175,7 @@ CONTRACTS = {
         "consumes": base_consumes([consume("target.base", "base", "参数原始值")]),
         "produces": [
             produce("sqli.time_threshold", "suggest_threshold", "建议延迟阈值（秒）"),
-            produce("sqli.time_sleep", "workable[0].name", "可用的 sleep 写法"),
+            produce("sqli.time_sleep", "workable[0].payload", "可用的 sleep 写法（如 sleep(1.0)）"),
         ],
         "next": ["time_engine"],
         "branches": [{"id": "time_calibrate_done", "title": "时间盲注校准完成", "options": BRANCHES["no_flag"]}],
@@ -187,11 +187,13 @@ CONTRACTS = {
             consume("sqli.time_threshold", "threshold", "延迟阈值（来自 time_calibrate）"),
             consume("sqli.time_sleep", "sleep-text", "sleep 写法"),
             consume("target.base", "base", "参数原始值"),
+            consume("web.time_max", "max", "最大取回长度", default="120"),
         ]),
         "produces": [
             produce("sqli.time_value", "value", "时间盲注取到的值"),
         ],
         "next": ["flag_hunt"],
+        "timeout_s": 900,
         "branches": [{"id": "time_engine_failed", "title": "时间盲注失败", "options": BRANCHES["no_flag"]}],
     },
     "schema_dump": {
@@ -249,44 +251,234 @@ CONTRACTS = {
     },
 }
 
+
+# ============================================================
+# beta2：Web 全链补齐（SSTI / 命令注入 / LFI / SSRF / XXE / 上传 / 无字母数字 RCE）
+# 新脚本放在 v2/tools/web（1.x scripts/ 只做必要 bugfix，不新增 1.x 工具定义）
+# ============================================================
+
+def targ(key, label, typ="text", required=False, default=None, options=None,
+         allow_custom=False, advanced=False, placeholder=None):
+    return {
+        "key": key, "label": label, "type": typ, "required": required,
+        "default": default, "placeholder": placeholder, "advanced": advanced,
+        "options": options or [], "allowCustom": allow_custom, "positional": False,
+    }
+
+
+def common_web_args(extra):
+    args = [
+        targ("url", "目标 URL", required=True, placeholder="http://127.0.0.1:8899/vuln/..."),
+        targ("param", "参数名（可空自动取 URL 第一个）", placeholder="id / name / code / file"),
+    ]
+    args += extra
+    args += [
+        targ("cookie", "Cookie", advanced=True),
+        targ("header", "额外请求头 K:V", advanced=True),
+        targ("timeout", "超时(秒)", typ="number", default="15", advanced=True),
+        targ("json", "结果 JSON 文件（Runner 自动注入）", advanced=True),
+        targ("quiet", "少打印", typ="check", advanced=True),
+    ]
+    return args
+
+
+METHOD_ARG = targ("method", "请求方法", typ="select", default="GET", allow_custom=True,
+                  options=[{"value": "GET", "label": "GET（默认）"}, {"value": "POST", "label": "POST"}])
+OS_ARG = targ("os", "目标系统", typ="select", default="auto", allow_custom=True,
+              options=[{"value": "auto", "label": "auto"}, {"value": "linux", "label": "linux"}, {"value": "windows", "label": "windows"}])
+
+EXTRA_TOOLS = [
+    {
+        "id": "ssti_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "SSTI 利用取 flag", "desc": "按扫描命中的模板语法投递 {{flag}}/引擎读数/命令执行载荷，抓 flag。",
+        "entry": "v2/tools/web/17_ssti/ssti_exploit.py", "status": "ready",
+        "args": common_web_args([
+            targ("payload", "自定义 payload（非空只试它）", placeholder="{{flag}}"),
+            targ("syntax", "扫描命中的模板语法（如 {{7*7}}）", advanced=True),
+            METHOD_ARG,
+            targ("data", "POST 数据", advanced=True),
+        ]),
+    },
+    {
+        "id": "cmd_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "命令注入利用取 flag", "desc": "在参数值后拼接 8 种分隔符执行 --cmd（默认 cat /flag），抓回显 flag。",
+        "entry": "v2/tools/web/14_cmd/cmd_exploit.py", "status": "ready",
+        "args": common_web_args([targ("cmd", "执行命令", default="cat /flag"), METHOD_ARG, targ("data", "POST 数据", advanced=True)]),
+    },
+    {
+        "id": "lfi_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "LFI/路径穿越利用取 flag", "desc": "用 ../ 多层变体/绝对路径/php://filter 读取 --file（默认 /flag），抓 flag。",
+        "entry": "v2/tools/web/15_file/lfi_exploit.py", "status": "ready",
+        "args": common_web_args([targ("file", "要读的文件", default="/flag"), OS_ARG, METHOD_ARG, targ("data", "POST 数据", advanced=True)]),
+    },
+    {
+        "id": "ssrf_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "SSRF 利用取 flag", "desc": "让服务器访问云元数据/user-data/IAM 等目标，抓回显 flag。",
+        "entry": "v2/tools/web/16_ssrf/ssrf_exploit.py", "status": "ready",
+        "args": common_web_args([targ("target", "服务端请求目标", default="169.254.169.254/latest/user-data"), METHOD_ARG, targ("data", "POST 数据", advanced=True)]),
+    },
+    {
+        "id": "xxe_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "XXE 利用取 flag", "desc": "POST 带外部实体的 XML 读取 --file（默认 /flag），抓回显 flag。",
+        "entry": "v2/tools/web/18_xxe/xxe_exploit.py", "status": "ready",
+        "args": common_web_args([targ("file", "要读的文件", default="/flag")]),
+    },
+    {
+        "id": "upload_scan", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "任意文件上传扫描", "desc": "上传带唯一标记的 .php 探针，访问返回链接确认能否落地执行。",
+        "entry": "v2/tools/web/22_upload/upload_scan.py", "status": "ready",
+        "args": common_web_args([targ("filename", "上传文件名", default="probe.php")]),
+    },
+    {
+        "id": "upload_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "文件上传利用取 flag", "desc": "上传 PHP webshell（默认 shell.php）并带 ?cmd=cat /flag 触发，抓 flag。",
+        "entry": "v2/tools/web/22_upload/upload_exploit.py", "status": "ready",
+        "args": common_web_args([targ("filename", "webshell 文件名", default="shell.php"), targ("cmd", "执行命令", default="cat /flag")]),
+    },
+    {
+        "id": "noalnum_scan", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "无字母数字 RCE 扫描", "desc": "对比普通 payload 被 WAF 拦截与 ~(按位取反) 编码 payload 是否可执行。",
+        "entry": "v2/tools/web/23_noalnum/noalnum_scan.py", "status": "ready",
+        "args": common_web_args([]),
+    },
+    {
+        "id": "noalnum_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "无字母数字 RCE 利用取 flag", "desc": "生成不含字母数字的 PHP ~ 编码 payload 执行命令/读 /flag，抓 flag。",
+        "entry": "v2/tools/web/23_noalnum/noalnum_exploit.py", "status": "ready",
+        "args": common_web_args([targ("cmd", "执行命令", default="cat /flag")]),
+    },
+]
+
+WEB_SCAN_TOOLS = {
+    "ssti_scan": ("ssti_exploit", {"rows": True}),
+    "cmd_inject": ("cmd_exploit", {"rows": True}),
+    "traversal_scan": ("lfi_exploit", {"rows": True}),
+    "ssrf_scan": ("ssrf_exploit", {"rows": True}),
+    "xxe_scan": ("xxe_exploit", {"rows": True}),
+    "upload_scan": ("upload_exploit", {"rows": False}),
+    "noalnum_scan": ("noalnum_exploit", {"rows": False}),
+}
+WEB_EXPLOIT_TOOLS = {
+    "ssti_exploit": {"extra_consumes": [consume("web.scan_payload", "syntax", "扫描命中的模板语法")]},
+    "cmd_exploit": {"alt": {"cmd": "cat /flag"}},
+    "lfi_exploit": {"alt": {"file": "/flag"}},
+    "ssrf_exploit": {"alt": {"target": "169.254.169.254/latest/meta-data/iam/security-credentials/"}},
+    "xxe_exploit": {"alt": {"file": "/flag"}},
+    "upload_exploit": {"alt": {"filename": "shell2.php", "cmd": "cat /flag"}, "extra_produces": [
+        produce("web.uploaded_url", "uploaded_url", "上传后的访问地址"),
+    ]},
+    "noalnum_exploit": {"alt": {"cmd": "cat /flag"}},
+}
+
+WEB_BRANCH_FOR_SCAN = [
+    opt("force-exploit", "直接利用（默认载荷）", "扫描未命中时仍投递利用载荷（可能是 WAF 漏报）", "EXPLOIT"),
+    opt("rescan-all", "全参数重扫", "开启 --all-params 把所有参数都扫一遍", "SCAN"),
+]
+WEB_BRANCH_FOR_EXPLOIT = [
+    opt("retry-exploit", "重试默认利用载荷", "用默认参数再投一次利用载荷", "EXPLOIT"),
+    opt("alt-payload", "换一套备用载荷/参数", "换备用文件/命令/文件名/元数据目标再试", "EXPLOIT"),
+]
+
+
+def web_scan_contract(exploit_tool, rows):
+    if rows:
+        produces = [
+            produce("web.param", "rows[0].param", "命中的参数"),
+            produce("web.scan_name", "rows[0].name", "命中的漏洞类型"),
+            produce("web.scan_payload", "rows[0].payload", "扫描命中的探测载荷"),
+            produce("web.scan_evidence", "rows[0].evidence", "扫描证据"),
+        ]
+    else:
+        produces = [
+            produce("web.param", "param", "命中的参数"),
+            produce("web.payload", "payload", "探测载荷"),
+            produce("web.evidence", "evidence", "探测证据"),
+        ]
+    branches = [{"id": "scan_no_hit", "title": "扫描未命中", "options": [
+        opt("force-exploit", "直接利用（默认载荷）", "扫描未命中时仍投递利用载荷", exploit_tool),
+        opt("rescan-all", "全参数重扫", "改用更宽参数/备用扫描重试", None),
+    ]}]
+    return {
+        "direction": "web", "scan": True, "json_file_arg": "json",
+        "consumes": [
+            consume("target.url", "url", "目标 URL", required=True),
+            consume("target.param", "param", "注入参数名"),
+        ],
+        "produces": produces,
+        "next": [exploit_tool],
+        "branches": branches,
+    }
+
+
+def web_exploit_contract(tid):
+    spec = WEB_EXPLOIT_TOOLS.get(tid, {})
+    produces = [
+        produce("web.kind", "kind", "漏洞类型"),
+        produce("web.payload", "payload", "最终载荷"),
+        produce("web.evidence", "evidence", "利用证据"),
+        produce("web.flag", "flag", "利用取到的 flag"),
+        produce("web.final_url", "final_url", "复现请求 URL"),
+    ] + spec.get("extra_produces", [])
+    return {
+        "direction": "web", "scan": True, "json_file_arg": "json",
+        "consumes": [
+            consume("target.url", "url", "目标 URL", required=True),
+            consume("target.param", "param", "注入参数名"),
+        ] + spec.get("extra_consumes", []),
+        "produces": produces,
+        "next": [],
+        "branches": [{"id": "exploit_no_flag", "title": "利用未命中 flag", "options": WEB_BRANCH_FOR_EXPLOIT}],
+    }
+
+
+for tid, (exploit_tool, meta) in WEB_SCAN_TOOLS.items():
+    CONTRACTS[tid] = web_scan_contract(exploit_tool, meta["rows"])
+for tid in WEB_EXPLOIT_TOOLS:
+    CONTRACTS[tid] = web_exploit_contract(tid)
+
+
 PACKAGES = [
     {
         "id": "core", "name": "核心引擎", "desc": "Rust core：工作区/事实黑板/manifest v2/调度/白名单 + Python sidecar",
         "tier": "core", "directions": [], "default_enabled": True,
-        "asset": "ctfkit-2.0.0-beta1-core.zip", "size_hint": "随安装包内置",
+        "asset": "ctfkit-2.0.0-beta2-core.zip", "size_hint": "随安装包内置",
     },
     {"id": "web", "name": "Web 方向包", "desc": "SQLi/XSS/命令注入/文件上传等 Web 工具", "tier": "default",
-     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-web.zip", "size_hint": "~8MB"},
+     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-web.zip", "size_hint": "~8MB"},
     {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排", "tier": "default",
-     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-pwn.zip", "size_hint": "~6MB"},
+     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-pwn.zip", "size_hint": "~6MB"},
     {"id": "crypto", "name": "Crypto 方向包", "desc": "RSA/AES/格/哈希与编码", "tier": "default",
-     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-crypto.zip", "size_hint": "~5MB"},
+     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-crypto.zip", "size_hint": "~5MB"},
     {"id": "reverse", "name": "Reverse 方向包", "desc": "Ghidra headless 编排 + 多载体 triage（Wasm/Flutter/Godot/Android）", "tier": "default",
-     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-reverse.zip", "size_hint": "~7MB"},
+     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-reverse.zip", "size_hint": "~7MB"},
     {"id": "misc", "name": "Misc 方向包", "desc": "隐写/编码/压缩包/杂项", "tier": "default",
-     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-misc.zip", "size_hint": "~6MB"},
+     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-misc.zip", "size_hint": "~6MB"},
     {"id": "traffic", "name": "Traffic 方向包", "desc": "流量分析/协议解析/pcap", "tier": "default",
-     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-traffic.zip", "size_hint": "~5MB"},
+     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-traffic.zip", "size_hint": "~5MB"},
     {"id": "ai-security", "name": "AI Security 方向包", "desc": "攻防双模式：防御自查 + 攻击端工作台（提示注入/文档投毒/Tokenizer/模型文件/MCP 审计）", "tier": "default",
-     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta1-pack-ai-security.zip", "size_hint": "~5MB"},
+     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.0.0-beta2-pack-ai-security.zip", "size_hint": "~5MB"},
     {"id": "academy", "name": "学院/靶场包", "desc": "VulnLab 本地靶场 + 新手学院课程（按需下载）", "tier": "ondemand",
-     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-pack-academy.zip", "size_hint": "~12MB"},
+     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-pack-academy.zip", "size_hint": "~12MB"},
     {"id": "cloud", "name": "云原生方向包", "desc": "k8s/容器/云元数据（按需下载）", "tier": "ondemand",
-     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-pack-cloud.zip", "size_hint": "~4MB"},
+     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-pack-cloud.zip", "size_hint": "~4MB"},
     {"id": "chain", "name": "区块链方向包", "desc": "EVM/Solana 合约与交易（按需下载）", "tier": "ondemand",
-     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-pack-chain.zip", "size_hint": "~4MB"},
+     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-pack-chain.zip", "size_hint": "~4MB"},
     {"id": "mobile", "name": "移动端方向包", "desc": "Android/鸿蒙逆向（按需下载）", "tier": "ondemand",
-     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-pack-mobile.zip", "size_hint": "~4MB"},
+     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-pack-mobile.zip", "size_hint": "~4MB"},
     {"id": "ops", "name": "运维方向包", "desc": "WSL/Docker/SSH 探测与运维辅助（按需下载）", "tier": "ondemand",
-     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-pack-ops.zip", "size_hint": "~3MB"},
+     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-pack-ops.zip", "size_hint": "~3MB"},
     {"id": "full-offline", "name": "离线全量扩展包", "desc": "全部方向 + 按需包 + 真题回归集，离线环境一次装齐", "tier": "ondemand",
-     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta1-offline-full.zip", "size_hint": "~90MB"},
+     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.0.0-beta2-offline-full.zip", "size_hint": "~90MB"},
 ]
 
 
 def main():
     m = json.load(open(SRC, encoding="utf-8"))
-    tools = m["tools"]
+    tools = m["tools"] + EXTRA_TOOLS
+    # beta2：SSTI 扫描使用 v2 副本（修复页面自带 "49" 漏报），不改 1.x 脚本与 checksum
+    for t in tools:
+        if t["id"] == "ssti_scan":
+            t["entry"] = "v2/tools/web/17_ssti/ssti_scan.py"
     by_id = {t["id"]: t for t in tools}
     missing = [tid for tid in CONTRACTS if tid not in by_id]
     if missing:
@@ -294,7 +486,7 @@ def main():
         sys.exit(1)
 
     for t in tools:
-        entry = os.path.join(REPO, "scripts", t["entry"])
+        entry = os.path.join(REPO, t["entry"]) if t["entry"].startswith("v2/") else os.path.join(REPO, "scripts", t["entry"])
         if not os.path.exists(entry):
             print("[!] 工具脚本不存在:", t["id"], t["entry"])
             sys.exit(1)
@@ -343,7 +535,7 @@ def main():
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(f"[+] 写出 {OUT}：{len(tools)} 工具，{len(CONTRACTS)} 个 SQLi 契约，{len(PACKAGES)} 个插件包")
+    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个），{len(CONTRACTS)} 个 Web/SQLi 契约，{len(PACKAGES)} 个插件包")
 
 
 if __name__ == "__main__":

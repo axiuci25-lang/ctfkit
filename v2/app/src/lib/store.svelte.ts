@@ -7,9 +7,10 @@ import type {
   RuntimeInfo,
   SqliOutcome,
   TargetDecision,
+  WebChain,
   WorkspaceSnapshot
 } from './types';
-import type { LayoutMode } from './logic';
+import { chainInfo, parseChainOptions, shouldSwapChainUrl, type LayoutMode } from './logic';
 
 export interface Toast {
   id: number;
@@ -26,7 +27,10 @@ class AppState {
   busy = $state(false);
   browserDemo = $state(!isTauri());
 
-  // SQLi 输入
+  // Web 一把梭输入（beta2：10 条链）
+  chain = $state<WebChain>('sqli');
+  customChain = $state('');
+  chainOptionsText = $state('');
   url = $state('http://127.0.0.1:8899/vuln/get?id=1');
   param = $state('');
   quote = $state("'");
@@ -185,6 +189,22 @@ class AppState {
     this.toast('warn', '已取消授权，未执行任何操作');
   }
 
+  /** 当前生效的链 id：自定义输入非空时优先于下拉预设 */
+  activeChain(): string {
+    return this.customChain.trim() || this.chain;
+  }
+
+  setChain(id: WebChain) {
+    this.chain = id;
+    this.customChain = '';
+    const info = chainInfo(id);
+    if (shouldSwapChainUrl(this.url, id)) {
+      this.url = info.labUrl;
+      this.param = '';
+    }
+    this.toast('info', `已切换 Web 链：${info.label}`);
+  }
+
   async runOneclick() {
     if (this.busy) return;
     const url = this.url.trim();
@@ -201,11 +221,15 @@ class AppState {
         this.busy = false;
         return;
       }
-      const res = await invokeCmd<{ outcome: SqliOutcome; workspace: WorkspaceSnapshot }>('oneclick_sqli', {
+      const options = parseChainOptions(this.chainOptionsText);
+      const res = await invokeCmd<{ outcome: SqliOutcome; workspace: WorkspaceSnapshot }>('oneclick_web', {
+        chain: this.activeChain(),
         url,
         param: this.param.trim() || null,
-        quote: this.quote === '' ? null : this.quote,
-        comment: this.comment.trim() || null
+        // quote 永远传字符串：空字符串表示显式数字型（后端不再把空串回退成单引号）
+        quote: this.quote,
+        comment: this.comment.trim() || null,
+        options: Object.keys(options).length ? options : null
       });
       this.lastOutcome = res.outcome;
       this.setSnapshot(res.workspace);

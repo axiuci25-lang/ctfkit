@@ -11,7 +11,7 @@
     <div class="brand">
       <span class="logo"></span>
       <span class="name">CTFkit</span>
-      <span class="chip accent mono">v{app.manifest?.version ?? '2.0.0-beta1'}</span>
+      <span class="chip accent mono">v{app.manifest?.version ?? '2.0.0-beta2'}</span>
     </div>
     <span class="divider"></span>
     <button class="ws-chip" title={app.snapshot?.root ?? ''} onclick={() => app.toast('info', `工作区：${app.snapshot?.root ?? '-'}`)}>

@@ -7,7 +7,7 @@
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const commands = $derived<CommandItem[]>([
-    { id: 'run-sqli', title: '运行 SQLi 一把梭', hint: 'Enter', keywords: 'sqli 一把梭 运行 oneclick 注入', run: () => app.runOneclick() },
+    { id: 'run-sqli', title: '运行 Web 全链一把梭', hint: 'Enter', keywords: 'sqli 一把梭 运行 oneclick 注入', run: () => app.runOneclick() },
     { id: 'export-exp', title: '导出 exp.py 并打开编辑器', keywords: '导出 exp 脚本 python', run: () => app.exportExp() },
     { id: 'export-writeup', title: '导出 writeup.md', keywords: '导出 writeup 报告 markdown', run: () => app.exportWriteup() },
     { id: 'save-zip', title: '保存做题包 zip', keywords: '保存 做题包 zip 压缩 导出', run: () => app.saveZip() },

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""CTFkit 2.0 Python sidecar。
+"""CTFkit 2.0 beta2 Python sidecar。
 
 职责（与 Rust core 的分工）：
 - 只负责“执行”：跑现有 Python 工具脚本 / 用户 Python·JavaScript 脚本，收集 stdout/stderr/退出码/耗时，
