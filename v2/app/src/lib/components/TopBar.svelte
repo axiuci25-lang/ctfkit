@@ -50,6 +50,27 @@
 </header>
 
 <style>
+  /* 小屏/高分屏缩放：标题栏自动换行，避免右栏与「⚡ 一把梭」等按钮被裁切 */
+  @media (max-width: 980px) {
+    .topbar {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: var(--header-h);
+      padding: 5px 10px;
+      gap: 4px 8px;
+    }
+    .left,
+    .right {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+    .ws-chip {
+      max-width: 150px;
+    }
+    .icon-btn {
+      padding: 4px 6px;
+    }
+  }
   .topbar {
     height: var(--header-h);
     display: flex;

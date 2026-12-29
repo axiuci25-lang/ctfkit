@@ -167,7 +167,7 @@ Windows 上默认 python 命令可能叫 `python` 而不是 `python3`：beta2 �
 ## 测试
 
 ```bash
-# Rust core：9 单测 + 9 集成测试（自动拉起本地 vuln_lab，占用随机端口）
+# Rust core：10 单测 + 9 集成测试（自动拉起本地 vuln_lab，占用随机端口；detect_python 实测 -c 输出）
 cd v2/core && PATH="$HOME/.cargo/bin:$PATH" cargo test -- --test-threads=1
 
 # 前端：16 单测 + 类型检查 + 生产构建

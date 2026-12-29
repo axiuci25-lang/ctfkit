@@ -50,7 +50,16 @@
 
 ## 验证与限制
 
-- Rust：`cargo test` 9 单元 + 9 集成全部通过（真实 vuln_lab 启动，9 条链端到端 + exp.py 复现 + writeup/zip + 分支 2–3 方案 + json 文件输出解析）。
+- Rust：`cargo test` 10 单元 + 9 集成全部通过（真实 vuln_lab 启动，9 条链端到端 + exp.py 复现 + writeup/zip + 分支 2–3 方案 + json 文件输出解析）。
 - 前端：`vitest` 16 通过；`svelte-check` 0/0；`vite build` 通过。
 - CLI：`ctfkit-core --repo . web --chain <10 条链> --url ... --authorize --export-exp --writeup --zip ...` 全部命中对应 flag。
 - 限制：VM 无 WebKitGTK/GTK，`src-tauri` 仍未在 VM 编译；方向包 GitHub Releases 下载/哈希校验尚未接入；报错注入/NoSQL/CRLF/HDR 尚未独立成链；upload/noalnum 的 lab 为 Python 模拟靶位（非真实 PHP 环境）。
+
+
+## Windows 真机兼容修复（beta2 一并提交）
+- `detect_python()` 改为无参、按 `python3 → python → py` 实测 `-c` 输出 `ctfkit-py3`，避开 App Execution Alias；`main.rs`、`src-tauri/lib.rs`、`tests/invariants.rs` 全部使用。
+- `src-tauri/Cargo.toml`：`ctfkit-core` 路径 `../../core`；`crate-type = ["staticlib", "rlib"]`。
+- `src-tauri/icons/icon.ico` 补齐（来自 `src/main/resources/ctfkit.ico`）。
+- 窗口默认 840×500 / min 760×460；setup 按 monitor `work_area` 自动 clamp 尺寸并居中。
+- 前端三栏响应式：`>=1400` 三栏、`>=760` 左+中（右抽屉）、`<760` 中栏（左右抽屉）；标题栏小屏自动换行。
+- `secrets.rs` 清理顶层未使用 imports。

@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "CTFkit 2.0 beta2",
-        "width": 1440,
-        "height": 900,
-        "minWidth": 1024,
-        "minHeight": 680,
+        "width": 840,
+        "height": 500,
+        "minWidth": 760,
+        "minHeight": 460,
         "resizable": true
       }
     ],
@@ -27,6 +27,6 @@
   "bundle": {
     "active": false,
     "targets": "all",
-    "icon": []
+    "icon": ["icons/icon.ico"]
   }
 }

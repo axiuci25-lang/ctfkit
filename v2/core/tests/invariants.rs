@@ -7,7 +7,7 @@
 //! 6. 导出 exp.py 可独立运行、writeup.md 与做题包 zip 完整
 
 use ctfkit_core::manifest::ManifestV2;
-use ctfkit_core::runner::Runner;
+use ctfkit_core::runner::{detect_python, Runner};
 use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::Workspace;
 use std::io::{Read, Write};
@@ -27,7 +27,7 @@ fn build_session(ws: Workspace) -> Session {
     let repo = repo_root();
     let manifest = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).expect("manifest v2");
     let runner = Runner::new(
-        "python3",
+        detect_python(),
         repo.join("v2/sidecar/ctfkit_sidecar.py"),
         repo.join("scripts"),
         manifest,
@@ -47,7 +47,7 @@ impl LabGuard {
         let port = listener.local_addr().unwrap().port();
         drop(listener);
         let script = repo_root().join("scripts/web/lab/vuln_lab.py");
-        let child = Command::new("python3")
+        let child = Command::new(detect_python())
             .arg(&script)
             .arg("--port")
             .arg(port.to_string())
@@ -341,7 +341,7 @@ fn sidecar_extracts_json_after_noisy_logs() {
         "cwd": ws.root.to_string_lossy(),
         "timeout_s": 30,
     });
-    let mut child = Command::new("python3")
+    let mut child = Command::new(detect_python())
         .arg(&sidecar)
         .arg("exec")
         .stdin(Stdio::piped())

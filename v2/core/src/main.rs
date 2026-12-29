@@ -118,7 +118,7 @@ fn main() {
         }
         "probe" => {
             let manifest = ManifestV2::from_path(&manifest_path).unwrap_or_default();
-            let runner = Runner::new(detect_python("python3"), &sidecar, &scripts_dir, manifest);
+            let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
             println!("{}", serde_json::to_string_pretty(&runner.probe_runtimes()).unwrap());
         }
         "sqli" => {
@@ -201,7 +201,7 @@ fn main() {
                 eprintln!("[!] 创建工作区失败: {e}");
                 std::process::exit(1);
             });
-            let runner = Runner::new(detect_python("python3"), &sidecar, &scripts_dir, manifest);
+            let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
             let mut session = Session::new(ws, runner);
             if authorize {
                 session.authorize_target(&url, true);
@@ -381,7 +381,7 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
         None => Workspace::create_temp(),
     }
     .unwrap_or_else(|e| { eprintln!("[!] 创建工作区失败: {e}"); std::process::exit(1); });
-    let runner = Runner::new(detect_python("python3"), sidecar, scripts_dir, manifest);
+    let runner = Runner::new(detect_python(), sidecar, scripts_dir, manifest);
     let mut session = Session::new(ws, runner);
     if authorize {
         session.authorize_target(&url, true);

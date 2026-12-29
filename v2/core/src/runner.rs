@@ -530,24 +530,46 @@ pub fn empty_overrides() -> Map<String, Value> {
     Map::new()
 }
 
-/// beta2：探测可用 Python（Windows 上常见 `python` 而非 `python3`）。
-pub fn detect_python(preferred: &str) -> String {
-    let probe = |cmd: &str| -> bool {
-        Command::new(cmd)
-            .arg("--version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    };
-    if probe(preferred) {
-        return preferred.to_string();
-    }
+/// beta2：探测可用的 Python 3 解释器（按 `python3 → python → py` 顺序）。
+/// 必须实际执行 `-c` 并检查输出版本标记：Windows 的 `python3` 可能命中
+/// Microsoft Store 的 App Execution Alias（返回成功但并未运行 Python），
+/// 只看 `--version` 或退出码会误判。
+pub fn detect_python() -> String {
+    const PROBE: &str = "import sys; print('ctfkit-py%d' % sys.version_info[0])";
     for cand in ["python3", "python", "py"] {
-        if probe(cand) {
+        let ok = Command::new(cand)
+            .arg("-c")
+            .arg(PROBE)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .output()
+            .map(|out| out.status.success() && String::from_utf8_lossy(&out.stdout).contains("ctfkit-py3"))
+            .unwrap_or(false);
+        if ok {
             return cand.to_string();
         }
     }
-    preferred.to_string()
+    "python3".to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_python;
+
+    #[test]
+    fn detect_python_probe_returns_python3() {
+        // 与 detect_python 相同的 `-c` 实测：避免 Windows App Execution Alias 假成功
+        let py = detect_python();
+        let out = std::process::Command::new(&py)
+            .args(["-c", "import sys; print('ctfkit-py%d' % sys.version_info[0])"])
+            .output()
+            .expect("probe python");
+        assert!(out.status.success(), "python={py} 无法执行");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("ctfkit-py3"),
+            "python={py} 不是 Python 3: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
 }

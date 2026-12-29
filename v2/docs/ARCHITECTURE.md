@@ -202,7 +202,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - manifest v2 契约新增 `json_file_arg: Option<String>`（如 `"json"`）与 `timeout_s: Option<u64>`。
 - `Runner::run_tool` 对声明了 `json_file_arg` 的工具：在 resolve 前把该 arg 覆盖成工作区 `.ctfkit/out/<action_id>.json`（并清理旧文件）；执行后若文件存在则读入解析：数组 → `{"rows":[...]}`（适配 41_web_inject 扫描的 `rows[{level,cat,name,param,payload,evidence}]`），对象原样；stdout 追加一行解析记录；后续 `produces` 按 JSON path 取值（`rows[0].param` / `payload` / `evidence` / `flag` / `final_url` …）。
 - 脚本路径：`entry` 以 `v2/` 开头时相对仓库根解析（`v2/tools/web/...`），否则相对 `scripts/`；等价命令显示 `python3 v2/tools/...` 或 `python3 scripts/...`。
-- `detect_python("python3")`：优先 `python3`，失败回退 `python` / `py`（Windows）。
+- `detect_python()`：按 `python3 → python → py` 实际执行 `-c` 输出 `ctfkit-py3` 探测（规避 Windows App Execution Alias）。
 
 ### 11.2 契约（340 工具 / 27 Web+SQLi 契约）
 - SQLi 13 契约（修正）：`bool_compare` 产出 `target.quote`（数字型可为空）；`bool_engine` 移除 `--true/--false` 强制 consume（让脚本自动校准），`max` 默认 120；`time_calibrate` 的 `sqli.time_sleep` 取 `workable[0].payload`（如 `sleep(1.0)`）；`time_engine` 增加 `max=120` 与 `timeout_s=900`。
@@ -233,3 +233,9 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 ### 11.6 VulnLab 新增靶位
 - `POST /vuln/upload`（multipart 任意文件上传，内存 `UPLOAD_STORE`）+ `GET /uploads/<name>`（`.php` 带 `?cmd=` 模拟 `system`，`cat /flag` 返回 `flag{s2_upload_webshell}`）。
 - `GET /vuln/noalnum?code=`：WAF 拦 `[A-Za-z0-9]`；无字母数字表达式用 `~'...'`（percent 编码非 ASCII 字节）绕过，模拟解码位运算取反；解码含 `phpinfo` 返回 PHP 版本页，含 `system/highlight_file/...` + `/flag` 返回 `flag{s2_noalnum_rce}`。
+
+
+## 12. Windows 真机兼容（beta2）
+- Tauri `Cargo.toml`：`ctfkit-core` 路径 `../../core`，桌面 `crate-type = ["staticlib","rlib"]`（避免 GNU PE cdylib ordinal >65535）。
+- `icons/icon.ico` 随仓库提供；`tauri.conf.json` 默认窗口 840×500、最小 760×460；Rust setup 用 `fit_window_to_work_area` 读取当前 monitor `work_area`（按 scale_factor 转逻辑像素）clamp 初始尺寸并居中。
+- 前端 `handleLayout`：`>=1400` 三栏；`>=760` 左 260（<1050 时 230）+ 中栏、右栏抽屉；`<760` 仅中栏、左右抽屉；抽屉 absolute 覆盖在 body 内容区，标题栏 `@media (max-width:980px)` 自动换行。

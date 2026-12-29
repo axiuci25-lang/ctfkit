@@ -4,7 +4,6 @@
 // - 非 Windows（beta2 原型/CI）：仅进程内存 + 环境变量，不落盘（等价“不写配置文件”）。
 
 use serde::Serialize;
-use std::sync::{Mutex, OnceLock};
 
 const SERVICE: &str = "ctfkit-2.0";
 

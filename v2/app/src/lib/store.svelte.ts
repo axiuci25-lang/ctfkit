@@ -112,15 +112,25 @@ class AppState {
   }
 
   handleLayout(width: number) {
-    if (width >= 1500) {
-      this.layout = 'three';
-    } else if (width >= 1100) {
-      this.layout = 'two';
-      this.rightOpen = false; // 1366×768 等自动折叠右栏为抽屉
+    if (width >= 1400) {
+      if (this.layout !== 'three') {
+        this.layout = 'three';
+        this.leftOpen = true;
+        this.rightOpen = true;
+      }
+    } else if (width >= 760) {
+      // 1366×768@125%/150% 等：左栏 240–260 + 中栏，右栏自动折叠为抽屉
+      if (this.layout !== 'two') {
+        this.layout = 'two';
+        this.leftOpen = true;
+        this.rightOpen = false;
+      }
     } else {
-      this.layout = 'compact';
-      this.leftOpen = false;
-      this.rightOpen = false;
+      if (this.layout !== 'compact') {
+        this.layout = 'compact';
+        this.leftOpen = false;
+        this.rightOpen = false;
+      }
     }
   }
 

@@ -18,18 +18,25 @@
    - VulnLab 新增 2 个靶位：`POST /vuln/upload` + `GET /uploads/<name>`；`GET /vuln/noalnum?code=`（`~` 位运算编码绕过 WAF）。新增 beta2 测试端点（不加入 1.x 关卡表，1.x 54 关与测试保持通过）。
 2. **manifest v2**：340 工具（331+9）、27 个 Web/SQLi 契约；`Contract` 新增 `json_file_arg` / `timeout_s`；SQLi 契约修正（`bool_compare` 产出 `target.quote`；`bool_engine`/`time_engine` `max=120`；`time_calibrate` `time_sleep` 取 `workable[0].payload`；`time_engine` timeout 900s）。
 3. **Rust core**：
-   - Runner：`json_file_arg` 自动传工作区 `.ctfkit/out/<action_id>.json` 并读回解析（数组→`{"rows":[...]}`；对象原样）；v2 工具路径解析；`detect_python` Windows 回退。
+   - Runner：`json_file_arg` 自动传工作区 `.ctfkit/out/<action_id>.json` 并读回解析（数组→`{"rows":[...]}`；对象原样）；v2 工具路径解析；`detect_python()` 实测 `-c` 输出探测 Python 3。
    - Solver：`oneclick_web` 10 条链；扫描→利用固定链；布尔/时间盲注全自动（数字型 quote 自动重试）；扫描未命中/利用未命中/盲注失败的 2–3 分支方案与 `choose_branch` 续跑；显式空 quote 保留为数字型；`export_exp` 分派 + 布尔/时间/请求重放导出。
    - CLI：新增 `web --chain CHAIN --url ... --opt k=v --choose option_id --export-exp --writeup --zip --out --json`。
 4. **前端**：漏洞链下拉预设（10 条）+ 同屏自定义 chain 输入框（非空优先）+ options 输入框；切换链自动换本地靶场 URL；`oneclick_web` 接入；事实黑板 `web.*` 分类与按链缺失提示；MockBackend 全链演示；版本 2.0.0-beta2。
 5. **Tauri 壳**：新增 `oneclick_web` 命令；`export_exp` 改为 `Session::export_exp`；`make_session` 使用 `detect_python`；版本/zip 名 beta2。
 6. **文档**：README、ARCHITECTURE（beta2 章节）、新增 `docs/BETA2_SCOPE.md`、本文件。
+7. **Windows 真机验证修复（已并入 beta2）**：
+   - `detect_python()` 改为无参，按 `python3 → python → py` 实际执行 `-c "import sys; print('ctfkit-py%d' % sys.version_info[0])"` 校验 `ctfkit-py3`（规避 Windows App Execution Alias 假成功）；`main.rs` probe/sqli/web、`src-tauri/lib.rs`、`tests/invariants.rs` 全部使用；新增 runner 单测。
+   - `src-tauri/Cargo.toml`：`ctfkit-core` 路径修为 `../../core`；`crate-type = ["staticlib", "rlib"]`（桌面去 cdylib，规避 GNU PE ordinal >65535）。
+   - 新增 `v2/app/src-tauri/icons/icon.ico`（复制自 1.x `src/main/resources/ctfkit.ico`）并写入 `bundle.icon`。
+   - 窗口自适应：默认 840×500 / min 760×460；Rust setup `fit_window_to_work_area` 按当前 monitor `work_area`（scale_factor 转逻辑像素）clamp 并居中。
+   - 前端三栏响应式：`>=1400` 三栏、`>=760` 左+中（右抽屉）、`<760` 中栏（左右抽屉）；标题栏小屏自动换行；抽屉覆盖在 body 内容区。
+   - `secrets.rs` 删除 Windows 下未使用的顶层 `Mutex/OnceLock` import。
 
 ### 验证记录（VM 实测）
 
 ```
 cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1
-  unit: 9 passed; integration invariants: 9 passed; 0 failed
+  unit: 10 passed; integration invariants: 9 passed; 0 failed
   （新增：manifest 340 工具/27 契约；json_file_arg 扫描 rows 解析；9 条链端到端 + exp.py 独立运行复现 + writeup/zip；Web 分支 2–3 方案与续跑）
 npx vitest run: 16 passed
 npm run check (svelte-check): 0 errors, 0 warnings
@@ -50,7 +57,7 @@ CLI 实测（本地 vuln_lab 127.0.0.1:8899）：
 
 ### 未完成 / 下一步（beta3 候选）
 
-- Windows 本机 Tauri 编译/运行问题修复（等待用户反馈）。
+- Windows 本机复验最新 beta2（fb1f81b + 本轮修复）：重点确认高分屏窗口 clamp 与响应式三栏。
 - 方向包 GitHub Releases 下载 + SHA-256 校验 + 本地缓存与离线全量包安装。
 - 报错注入/NoSQL/CRLF/HDR 等更多 Web 链（目前 `err_payload`/`err_extract` 作为盲注失败分支，未做成独立一把梭链）。
 - 原生保存对话框；Windows 运行时 `py -3` 精确参数；旧 1.x 数据导入。

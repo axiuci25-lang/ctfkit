@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{LogicalPosition, LogicalSize, Manager};
 
 pub struct AppState {
     session: Mutex<Option<Session>>,
@@ -65,7 +65,7 @@ impl AppState {
     fn make_session(&self) -> Result<Session, String> {
         let ws = Workspace::create_temp()?;
         let runner = Runner::new(
-            detect_python("python3"),
+            detect_python(),
             self.sidecar.clone(),
             self.scripts.clone(),
             self.manifest.clone(),
@@ -375,6 +375,40 @@ fn clear_ai_key(provider: String) -> Result<secrets::KeyStatus, String> {
     secrets::clear_key(&provider)
 }
 
+/// 按当前显示器的 work_area（扣除任务栏）clamp 初始窗口尺寸与位置：
+/// 1280×800@150% / 1366×768@125%~150% 等高分屏小逻辑分辨率下窗口不会超出屏幕，
+/// 右栏与「⚡ 一把梭」按钮不会被裁切；同时在 work_area 内居中。
+fn fit_window_to_work_area(window: &tauri::WebviewWindow) {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return };
+    let scale = monitor.scale_factor();
+    if !(scale.is_finite() && scale > 0.0) {
+        return;
+    }
+    let area = monitor.work_area();
+    // work_area 是物理像素，窗口尺寸/位置 API 用逻辑像素（DPI 无关）
+    let work_x = area.position.x as f64 / scale;
+    let work_y = area.position.y as f64 / scale;
+    let work_w = area.size.width as f64 / scale;
+    let work_h = area.size.height as f64 / scale;
+    let margin = 8.0_f64;
+    let avail_w = (work_w - margin * 2.0).max(320.0);
+    let avail_h = (work_h - margin * 2.0).max(240.0);
+    let cur = window.inner_size().ok();
+    let cur_w = cur.map(|s| s.width as f64 / scale).unwrap_or(840.0);
+    let cur_h = cur.map(|s| s.height as f64 / scale).unwrap_or(500.0);
+    let w = cur_w.clamp(320.0, avail_w);
+    let h = cur_h.clamp(240.0, avail_h);
+    let x = work_x + (work_w - w) / 2.0;
+    let y = work_y + (work_h - h) / 2.0;
+    let _ = window.set_size(LogicalSize::new(w, h));
+    let _ = window.set_position(LogicalPosition::new(x, y));
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -382,6 +416,9 @@ pub fn run() {
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             let backend = secrets::backend_name();
             app.manage(state);
+            if let Some(window) = app.get_webview_window("main") {
+                fit_window_to_work_area(&window);
+            }
             println!("[ctfkit] 2.0.0-beta2 启动；AI Key 存储后端: {backend}");
             Ok(())
         })
