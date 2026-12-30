@@ -24,12 +24,15 @@
   const tabs = [
     { id: 'appearance', label: '外观', icon: Palette },
     { id: 'budget', label: '算法预算', icon: Gauge },
-    { id: 'llm', label: 'LLM 反思', icon: Brain },
+    { id: 'llm', label: 'LLM / NPU', icon: Brain },
     { id: 'solver', label: '求解器 / 运行时', icon: Cpu },
     { id: 'workspace', label: '工作区', icon: Boxes }
   ] as const;
 
   const probe = $derived(app.solverProbeResult ?? app.runtimes?.solver ?? null);
+  const npu = $derived(app.runtimes?.npu ?? null);
+  const npuReady = $derived(Boolean(npu?.available));
+  const npuHardware = $derived(Boolean(npu?.hardware_found));
 
   function close() {
     app.settingsOpen = false;
@@ -38,7 +41,7 @@
 
 {#if app.settingsOpen}
   <div class="scrim" role="presentation" onclick={close}></div>
-  <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-label="设置">
+  <div class="dialog dialog-wide settings-dialog" role="dialog" aria-modal="true" aria-label="设置">
     <div class="dialog-head">
       <div class="dialog-title"><Settings2 size={17} /> 设置</div>
       <button class="icon-btn" aria-label="关闭设置" onclick={close}><X size={16} /></button>
@@ -58,26 +61,38 @@
           {#if app.settingsTab === 'appearance'}
             <div class="setting-card">
               <div class="setting-card-title">主题</div>
-              <div class="setting-desc">暗色默认（Codex 蓝黑终端工作台，局部蓝色强调），浅色为 DeepSeek Harness 中性白/浅灰 + 中性黑主按钮。</div>
               <div class="seg-options">
                 <button class="seg-card {app.theme === 'dark' ? 'active' : ''}" onclick={() => app.setTheme('dark')}>
                   <span class="seg-card-title"><Moon size={14} /> 暗色（默认）</span>
-                  <span class="seg-card-sub">Codex 蓝黑终端 · 局部蓝色强调</span>
+                  <span class="seg-card-sub">Codex 蓝黑 · 蓝色强调</span>
                 </button>
                 <button class="seg-card {app.theme === 'light' ? 'active' : ''}" onclick={() => app.setTheme('light')}>
                   <span class="seg-card-title"><Sun size={14} /> 浅色</span>
-                  <span class="seg-card-sub">Harness 中性白 · 发丝线卡片 · 黑主按钮</span>
+                  <span class="seg-card-sub">Harness 中性白 · 黑主按钮</span>
                 </button>
               </div>
             </div>
 
             <div class="setting-card">
-              <div class="setting-card-title">界面密度</div>
-              <div class="setting-desc">紧凑为默认；舒适档加大控件点击区与卡片留白。均对齐 8px 网格与 3/6/9/12/14/20 圆角规范。</div>
+              <div class="setting-card-title">信息密度</div>
+              <div class="seg-options">
+                <button class="seg-card {app.infoDensity === 'simple' ? 'active' : ''}" onclick={() => app.setInfoDensity('simple')}>
+                  <span class="seg-card-title"><Rows3 size={14} /> 简洁（默认）</span>
+                  <span class="seg-card-sub">只留关键事实、步骤进度与主操作</span>
+                </button>
+                <button class="seg-card {app.infoDensity === 'full' ? 'active' : ''}" onclick={() => app.setInfoDensity('full')}>
+                  <span class="seg-card-title"><Rows4 size={14} /> 完整</span>
+                  <span class="seg-card-sub">显示全部元信息、评分与说明</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-card-title">界面间距</div>
               <div class="seg-options">
                 <button class="seg-card {app.density === 'compact' ? 'active' : ''}" onclick={() => app.setDensity('compact')}>
                   <span class="seg-card-title"><Rows3 size={14} /> 紧凑（默认）</span>
-                  <span class="seg-card-sub">信息密度高 · 32px 行高</span>
+                  <span class="seg-card-sub">较小行高 · 32px</span>
                 </button>
                 <button class="seg-card {app.density === 'comfortable' ? 'active' : ''}" onclick={() => app.setDensity('comfortable')}>
                   <span class="seg-card-title"><Rows4 size={14} /> 舒适</span>
@@ -90,7 +105,7 @@
               <div class="switch-row">
                 <div>
                   <div class="setting-card-title">减少动效</div>
-                  <div class="setting-desc">关闭 spring 过渡、hover 光晕、抽屉滑入、评分条与步骤卡 stagger/展开动画。</div>
+                  <div class="setting-desc">关闭过渡、抽屉滑入与卡片 stagger 动画。</div>
                 </div>
                 <button
                   class="switch {app.reduceMotion ? 'on' : ''}"
@@ -100,12 +115,12 @@
                   onclick={() => app.toggleReduceMotion()}
                 ></button>
               </div>
-              <div class="row field-hint"><Sparkles size={12} /> 默认动效：150–300ms spring（cubic-bezier(0.34,1.56,0.64,1)）</div>
+              <div class="row field-hint"><Sparkles size={12} /> 默认 150–300ms；可在设置中随时关闭</div>
             </div>
           {:else if app.settingsTab === 'budget'}
             <div class="setting-card">
               <div class="setting-card-title">算法引擎预算</div>
-              <div class="setting-desc">默认最多 3 路并行假设、每轮最多 8 个候选、24 次请求、180 秒、代价 40。超预算会暂停并给出「继续 / 收窄 / 停止」三选一。</div>
+              <div class="setting-desc">默认 3 并行 / 8 候选 / 24 请求 / 180s / 代价 40；超预算暂停并给出继续 / 收窄 / 停止。</div>
               <div class="field-row">
                 <div class="field">
                   <label for="b-parallel">最大并行假设（1–8）</label>
@@ -118,7 +133,7 @@
               </div>
               <div class="field-row-3">
                 <div class="field">
-                  <label for="b-req">总请求数上限</label>
+                  <label for="b-req">总请求数</label>
                   <input id="b-req" class="input" type="number" min="1" bind:value={app.budgetRequests} onchange={() => app.normalizeBudget()} />
                 </div>
                 <div class="field">
@@ -130,65 +145,134 @@
                   <input id="b-cost" class="input" type="number" min="1" step="0.5" bind:value={app.budgetCost} onchange={() => app.normalizeBudget()} />
                 </div>
               </div>
-              <div class="row">
+              <div class="row wrap">
                 <button class="btn btn-primary btn-sm" onclick={() => app.applyBudget()}><CheckCircle2 size={12} /> 应用预算</button>
                 {#if app.plan}
-                  <span class="field-hint chip-mono">当前 Plan 已用 {app.plan.budget.requests_used}/{app.plan.budget.max_requests} req · {Math.round(app.plan.budget.elapsed_ms)}ms · 代价 {app.plan.budget.cost_used.toFixed(2)}</span>
+                  <span class="field-hint chip-mono">已用 {app.plan.budget.requests_used}/{app.plan.budget.max_requests} req · {Math.round(app.plan.budget.elapsed_ms)}ms</span>
                 {/if}
               </div>
             </div>
-            <div class="setting-card">
-              <div class="setting-card-title">评分与剪枝公式</div>
-              <div class="field-hint mono">{app.plan?.algorithm?.scoring_formula ?? 'utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级, 0, 1)'}</div>
-              <div class="field-hint">搜索策略：最佳优先搜索 + 失败回溯（Plan DAG，支持 fallback/branch 边与状态重规划）。</div>
-            </div>
+            {#if app.infoDensity === 'full'}
+              <div class="setting-card">
+                <div class="setting-card-title">评分与剪枝公式</div>
+                <div class="field-hint mono">{app.plan?.algorithm?.scoring_formula ?? 'utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级 + semantic_prior（≤±0.05）, 0, 1)'}</div>
+                <div class="field-hint">最佳优先搜索 + 失败回溯；模型先验仅影响排序，不改变证据阈值。</div>
+              </div>
+            {/if}
           {:else if app.settingsTab === 'llm'}
             <div class="setting-card">
               <div class="switch-row">
                 <div>
-                  <div class="setting-card-title">启用 LLM 反思规划（可选）</div>
-                  <div class="setting-desc">用户自备 OpenAI 兼容模型/API。默认关闭；未配置时算法引擎独立完整运行，配置后额外启用语义分支与观察反思，失败自动回退。</div>
+                  <div class="setting-card-title">启用模型增强（可选）</div>
+                  <div class="setting-desc">反思/候选生成 + 轻量语义打分先验；默认关闭，未配置时算法引擎独立完整运行，失败自动回退。</div>
                 </div>
                 <button
                   class="switch {app.llmEnabled ? 'on' : ''}"
                   role="switch"
                   aria-checked={app.llmEnabled}
-                  aria-label="启用 LLM 反思"
+                  aria-label="启用模型增强"
                   onclick={() => (app.llmEnabled = !app.llmEnabled)}
                 ></button>
               </div>
-              <div class="field-row">
-                <div class="field">
-                  <label for="llm-endpoint">Endpoint（OpenAI 兼容）</label>
-                  <input id="llm-endpoint" class="input" type="text" placeholder="http://127.0.0.1:11434/v1" bind:value={app.llmEndpoint} />
+
+              <div class="npu-status-row">
+                <div class="row wrap">
+                  <span class="chip chip-sm {npuReady ? 'chip-ok' : npuHardware ? 'chip-warn' : 'chip-muted'}">
+                    {#if npuReady}<CheckCircle2 size={11} /> NPU 可用{:else if npuHardware}检测到硬件 · 运行时未就绪{:else}未检测到 NPU{/if}
+                  </span>
+                  {#if npu?.name}<span class="field-hint mono truncate">{npu.name}</span>{/if}
+                  {#if npu?.openvino_version}<span class="chip chip-sm chip-mono">OpenVINO {npu.openvino_version}</span>{/if}
+                  {#if npu?.devices?.length}<span class="chip chip-sm chip-mono truncate" title={npu.devices.join(', ')}>devices: {npu.devices.join(' / ')}</span>{/if}
                 </div>
-                <div class="field">
-                  <label for="llm-model">Model</label>
-                  <input id="llm-model" class="input" type="text" placeholder="gpt-4o-mini / qwen2.5 / MiMo…" bind:value={app.llmModel} />
+                <button class="btn btn-xs" onclick={() => app.refreshRuntimes()}><RefreshCw size={11} /> 重新探测</button>
+              </div>
+              {#if npu?.install_hint}
+                <div class="field-hint">运行时安装：<span class="mono">{npu.install_hint}</span></div>
+              {/if}
+              {#if npu?.model_hint}
+                <div class="field-hint">{npu.model_hint}</div>
+              {/if}
+              {#if npu?.error}
+                <div class="prune-note"><XCircle size={12} /> <span>{npu.error}</span></div>
+              {/if}
+
+              <div class="field">
+                <label>推理后端</label>
+                <div class="seg-options">
+                  <button class="seg-card {app.llmBackend === 'remote' ? 'active' : ''}" onclick={() => (app.llmBackend = 'remote')}>
+                    <span class="seg-card-title">远程 OpenAI 兼容</span>
+                    <span class="seg-card-sub">用户自备 endpoint / API Key</span>
+                  </button>
+                  <button class="seg-card {app.llmBackend === 'openvino' ? 'active' : ''}" onclick={() => (app.llmBackend = 'openvino')}>
+                    <span class="seg-card-title">本机 OpenVINO（NPU 优先）</span>
+                    <span class="seg-card-sub">Intel AI Boost / GPU / CPU 回退</span>
+                  </button>
                 </div>
               </div>
-              <div class="field-row">
+
+              {#if app.llmBackend === 'openvino'}
                 <div class="field">
-                  <label for="llm-env">API Key 环境变量名</label>
-                  <input id="llm-env" class="input" type="text" placeholder="OPENAI_API_KEY" bind:value={app.llmApiKeyEnv} />
+                  <label>设备（自动优先 NPU → GPU → CPU）</label>
+                  <div class="tabs npu-device-tabs" role="tablist" aria-label="本机推理设备">
+                    {#each ['auto', 'NPU', 'GPU', 'CPU'] as d (d)}
+                      <button class="tab {app.llmDevice === d ? 'active' : ''}" onclick={() => (app.llmDevice = d as typeof app.llmDevice)}>{d === 'auto' ? 'Auto' : d}</button>
+                    {/each}
+                  </div>
                 </div>
                 <div class="field">
-                  <label for="llm-key">本次会话 API Key（可选）</label>
-                  <input id="llm-key" class="input" type="password" placeholder="本机服务可留空" bind:value={app.llmApiKey} autocomplete="off" />
+                  <label for="llm-model-path">本地 LLM 模型目录（OpenVINO IR，可留空）</label>
+                  <input id="llm-model-path" class="input" type="text" placeholder="D:\\models\\Qwen2.5-1.5B-Instruct-int4-ov" bind:value={app.llmModelPath} />
                 </div>
-              </div>
-              <div class="field" style="max-width: 200px;">
-                <label for="llm-temp">Temperature</label>
-                <input id="llm-temp" class="input" type="number" min="0" max="2" step="0.1" bind:value={app.llmTemperature} />
-              </div>
-              <div class="row">
-                <button class="btn btn-primary btn-sm" onclick={() => app.applyLlmConfig()}><Brain size={12} /> 保存 LLM 配置</button>
-                <button class="btn btn-sm btn-ghost" onclick={() => { app.llmEnabled = false; app.applyLlmConfig(); }}>关闭 LLM</button>
+                <div class="field">
+                  <label for="semantic-model-path">轻量语义模型（.onnx 文件或目录，可留空回退词面先验）</label>
+                  <input id="semantic-model-path" class="input" type="text" placeholder="D:\\models\\bge-small-zh-v1.5\\model.onnx" bind:value={app.semanticModelPath} />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="semantic-weight">语义先验权重上限（0–0.05）</label>
+                    <input id="semantic-weight" class="input" type="number" min="0" max="0.05" step="0.01" bind:value={app.semanticWeight} onchange={() => app.normalizeNpuConfig()} />
+                  </div>
+                  <div class="field">
+                    <label for="llm-timeout">单次模型超时（秒）</label>
+                    <input id="llm-timeout" class="input" type="number" min="3" max="300" bind:value={app.llmTimeout} onchange={() => app.normalizeNpuConfig()} />
+                  </div>
+                </div>
+                <div class="field-hint">模型/驱动缺失或超时会自动回退 CPU、词面先验或纯算法；模型只调整候选 utility ≤±0.05，不判 flag、不替代证据。</div>
+              {:else}
+                <div class="field-row">
+                  <div class="field">
+                    <label for="llm-endpoint">Endpoint（OpenAI 兼容）</label>
+                    <input id="llm-endpoint" class="input" type="text" placeholder="http://127.0.0.1:11434/v1" bind:value={app.llmEndpoint} />
+                  </div>
+                  <div class="field">
+                    <label for="llm-model">Model</label>
+                    <input id="llm-model" class="input" type="text" placeholder="gpt-4o-mini / qwen2.5 / MiMo…" bind:value={app.llmModel} />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="llm-env">API Key 环境变量名</label>
+                    <input id="llm-env" class="input" type="text" placeholder="OPENAI_API_KEY" bind:value={app.llmApiKeyEnv} />
+                  </div>
+                  <div class="field">
+                    <label for="llm-key">本次会话 API Key（可选）</label>
+                    <input id="llm-key" class="input" type="password" placeholder="本机服务可留空" bind:value={app.llmApiKey} autocomplete="off" />
+                  </div>
+                </div>
+                <div class="field" style="max-width: 180px;">
+                  <label for="llm-temp">Temperature</label>
+                  <input id="llm-temp" class="input" type="number" min="0" max="2" step="0.1" bind:value={app.llmTemperature} />
+                </div>
+              {/if}
+
+              <div class="row wrap">
+                <button class="btn btn-primary btn-sm" onclick={() => app.applyLlmConfig()}><Brain size={12} /> 保存并应用</button>
+                <button class="btn btn-sm btn-ghost" onclick={() => { app.llmEnabled = false; app.applyLlmConfig(); }}>关闭模型增强</button>
               </div>
             </div>
             {#if app.plan?.reflections?.length}
               <div class="setting-card">
-                <div class="setting-card-title">最近反思（{app.plan.reflections.length}）</div>
+                <div class="setting-card-title">最近模型事件（{app.plan.reflections.length}）</div>
                 {#each app.plan.reflections.slice(-3) as r (r.created_at)}
                   <div class="field-hint"><span class="chip chip-sm">{r.status}</span> {r.summary}</div>
                 {/each}
@@ -198,8 +282,29 @@
             <div class="setting-card">
               <div class="row-between">
                 <div>
+                  <div class="setting-card-title">本机 NPU / 加速运行时</div>
+                  <div class="setting-desc">本机 OpenVINO / ONNX Runtime OpenVINO EP 探测结果，供算法引擎的可选模型环节使用。</div>
+                </div>
+                <button class="btn btn-sm" onclick={() => app.refreshRuntimes()}><RefreshCw size={12} /> 重新探测</button>
+              </div>
+              <div class="row wrap">
+                <span class="chip {npuReady ? 'chip-ok' : npuHardware ? 'chip-warn' : 'chip-muted'}">{npuReady ? 'NPU 可用' : npuHardware ? 'NPU 缺运行时' : '未检测到 NPU'}</span>
+                {#if npu?.name}<span class="field-hint mono">{npu.name}</span>{/if}
+                <span class="chip chip-sm">OpenVINO {npu?.openvino_installed ? (npu.openvino_version ?? '已装') : '未装'}</span>
+                <span class="chip chip-sm">GenAI {npu?.genai_installed ? '已装' : '未装'}</span>
+                <span class="chip chip-sm">ONNX OpenVINO EP {npu?.onnxruntime_providers?.includes('OpenVINOExecutionProvider') ? '可用' : '未启用'}</span>
+              </div>
+              {#if npu?.install_hint}<div class="field-hint">安装提示：<span class="mono">{npu.install_hint}</span></div>{/if}
+              <div class="field-row">
+                <div class="row"><span class="chip {app.runtimes?.python?.found ? 'chip-ok' : 'chip-danger'}">Python</span><span class="mono field-hint">{app.runtimes?.python?.version ?? '未探测'}</span></div>
+                <div class="row"><span class="chip {app.runtimes?.node?.found ? 'chip-ok' : 'chip-muted'}">Node.js</span><span class="mono field-hint">{app.runtimes?.node?.version ?? '未探测'}</span></div>
+              </div>
+            </div>
+            <div class="setting-card">
+              <div class="row-between">
+                <div>
                   <div class="setting-card-title">求解器 / SMT / 符号执行接口</div>
-                  <div class="setting-desc">z3（SMT 约束求解）与 sympy（方程/符号执行）供 Crypto/Reverse/Pwn 复用；依赖由方向插件包声明，不随基础包强制安装。</div>
+                  <div class="setting-desc">z3 / sympy 供 Crypto/Reverse/Pwn 复用；由方向插件包按需声明，不强制安装。</div>
                 </div>
                 <button class="btn btn-sm" onclick={() => app.solverProbe()}><RefreshCw size={12} /> 重新探测</button>
               </div>
@@ -212,30 +317,17 @@
                         {#if info.found}<span class="chip chip-ok chip-sm"><CheckCircle2 size={11} /> 可用</span>{:else}<span class="chip chip-warn chip-sm"><XCircle size={11} /> 未安装</span>{/if}
                       </div>
                       <div class="field-hint mono">{info.version ?? '-'}</div>
-                      {#if !info.found && info.install_hint}<div class="field-hint">安装：<span class="mono">{info.install_hint}</span></div>{/if}
                     </div>
                   {/each}
                 </div>
               {:else}
                 <div class="field-hint">尚未探测。</div>
               {/if}
-              {#if probe?.install_hint}<div class="field-hint">一键安装提示：<span class="mono">{probe.install_hint}</span></div>{/if}
               {#if probe?.capabilities?.length}
                 <div class="hyp-signals">
                   {#each probe.capabilities as c (c)}<span class="chip chip-sm mono">{c}</span>{/each}
                 </div>
               {/if}
-              {#if probe?.declared_by?.length}
-                <div class="field-hint">声明依赖的方向包：{probe.declared_by.join(' / ')}</div>
-              {/if}
-            </div>
-            <div class="setting-card">
-              <div class="setting-card-title">基础运行时</div>
-              <div class="field-row">
-                <div class="row"><span class="chip {app.runtimes?.python?.found ? 'chip-ok' : 'chip-danger'}">Python</span><span class="mono field-hint">{app.runtimes?.python?.version ?? '未探测'}</span></div>
-                <div class="row"><span class="chip {app.runtimes?.node?.found ? 'chip-ok' : 'chip-muted'}">Node.js</span><span class="mono field-hint">{app.runtimes?.node?.version ?? '未探测'}</span></div>
-              </div>
-              <button class="btn btn-sm" onclick={() => app.refreshRuntimes()}><RefreshCw size={12} /> 刷新运行时探测</button>
             </div>
           {:else}
             <div class="setting-card">
@@ -252,7 +344,7 @@
               </div>
             </div>
             <div class="setting-card">
-              <div class="setting-card-title"><ShieldCheck size={13} /> 授权目标白名单（仅当前工作区有效）</div>
+              <div class="setting-card-title"><ShieldCheck size={13} /> 授权目标白名单（仅当前工作区）</div>
               {#if app.snapshot?.policy?.length}
                 {#each app.snapshot.policy as p (p.host)}
                   <div class="row-between" style="padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-solid);">
@@ -274,14 +366,13 @@
                 <button class="btn btn-sm" onclick={() => app.exportWriteup()}>导出 writeup.md</button>
                 <button class="btn btn-sm" onclick={() => app.saveZip()}>保存做题包 zip</button>
               </div>
-              <div class="field-hint">关闭应用或关闭临时工作区会清理工作区目录；导出文件请先保存到目标路径或保存 zip。</div>
             </div>
           {/if}
         </div>
       </div>
     </div>
     <div class="dialog-foot">
-      <span class="field-hint grow">{app.browserDemo ? '设置即时生效；外观与密度会保存在当前浏览器本地存储。' : '设置即时生效；外观与密度会保存在本机存储。'}</span>
+      <span class="field-hint grow">设置即时生效；外观、密度与 NPU 模型配置保存在本地，不上传。</span>
       <button class="btn btn-primary btn-sm" onclick={close}>完成</button>
     </div>
   </div>

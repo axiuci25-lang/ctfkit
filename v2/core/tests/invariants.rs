@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.0.0-beta3");
+    assert_eq!(m.app.version, "2.0.0-beta5");
     assert_eq!(m.tools.len(), 340, "331 个 1.x 工具 + beta2 新增 9 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -770,6 +770,7 @@ fn plan_llm_reflection_is_optional_and_semantic_branch_scored() {
             model: Some("mock-model".into()),
             api_key_env: None,
             temperature: 0.2,
+            ..Default::default()
         },
         None,
     ).unwrap();

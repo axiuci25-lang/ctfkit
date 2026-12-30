@@ -667,6 +667,61 @@ impl Runner {
         self.call_sidecar("run-script", req)
     }
 
+    /// beta5：调用本地 NPU 后端脚本（probe / llm / semantic-score）。
+    pub fn call_npu(&self, action: &str, req: &Value) -> Result<Value, String> {
+        let script = self
+            .scripts_dir
+            .parent()
+            .map(|r| r.join("v2/tools/npu/npu_backend.py"))
+            .unwrap_or_else(|| self.scripts_dir.join("../tools/npu/npu_backend.py"));
+        if !script.exists() {
+            return Err(format!("NPU 后端脚本不存在: {}", script.display()));
+        }
+        let mut child = Command::new(&self.python)
+            .arg(&script)
+            .arg(action)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("无法启动 NPU 后端: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(req.to_string().as_bytes());
+        }
+        let out = child.wait_with_output().map_err(|e| format!("NPU 后端等待失败: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "NPU 后端退出码 {:?}: {}",
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        serde_json::from_slice(&out.stdout)
+            .map_err(|e| format!("NPU 后端返回非 JSON: {e}; stdout={}", String::from_utf8_lossy(&out.stdout).chars().take(400).collect::<String>()))
+    }
+
+    /// 探测 NPU / OpenVINO / ONNX Runtime OpenVINO EP（不阻塞；失败返回 available=false）。
+    pub fn probe_npu(&self) -> Value {
+        match self.call_npu("probe", &json!({})) {
+            Ok(v) => v,
+            Err(e) => json!({
+                "ok": false,
+                "hardware_found": false,
+                "hardware_names": [],
+                "available": false,
+                "name": null,
+                "device": null,
+                "vendor": null,
+                "devices": [],
+                "openvino_installed": false,
+                "genai_installed": false,
+                "onnxruntime_installed": false,
+                "install_hint": "pip install openvino openvino-genai onnxruntime-openvino tokenizers numpy",
+                "error": e,
+            }),
+        }
+    }
+
     /// 探测运行时版本（Python / Node），缺失返回 None + 安装引导命令。
     pub fn probe_runtimes(&self) -> Value {
         let probe = |cmd: &str, args: &[&str]| -> Result<String, String> {
@@ -689,6 +744,7 @@ impl Runner {
                 Err(_) => json!({"found": false, "binary": "node", "install_hint": "可选（仅 JavaScript 用户脚本需要）：Windows: winget install OpenJS.NodeJS.LTS ｜ macOS: brew install node ｜ Linux: sudo apt install nodejs"}),
             },
             "solver": self.probe_solver(),
+            "npu": self.probe_npu(),
             "ai_assistant": {
                 "enabled_by_default": false,
                 "key_storage": "Windows Credential Manager（不写配置文件；可同时读取环境变量 OPENAI_API_KEY / DEEPSEEK_API_KEY）",

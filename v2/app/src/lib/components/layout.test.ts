@@ -41,6 +41,8 @@ beforeEach(async () => {
   document.body.innerHTML = '';
   document.documentElement.setAttribute('data-theme', 'dark');
   document.documentElement.setAttribute('data-density', 'compact');
+  app.infoDensity = 'simple';
+  document.documentElement.setAttribute('data-info-density', 'simple');
   app.snapshot = await mockBackend.call('workspace_new', {});
   app.paletteOpen = false;
   app.settingsOpen = false;
@@ -71,10 +73,25 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(trigger.getAttribute('aria-label')).toContain('全局输入');
     const rightBtns = [...shell.querySelectorAll('.topbar-right .icon-btn')];
     expect(rightBtns.length).toBeGreaterThanOrEqual(5);
-    for (const b of rightBtns) expect(b.textContent?.trim()).toBe('');
+    // beta5：纯图标按钮加清晰文字标签（窄屏 CSS 自动收起），不再让用户猜图标
+    expect(rightBtns.some((b) => b.textContent?.includes('设置'))).toBe(true);
     expect(shell.querySelector('.brand-name')?.textContent).toContain('CTFkit');
-    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.0.0-beta3');
+    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.0.0-beta5');
     expect(shell.querySelectorAll('.topbar-left .icon-btn').length).toBeGreaterThanOrEqual(3);
+    expect(shell.querySelector('.topbar-left .tb-label')?.textContent).toContain('事实');
+    // beta5：全局信息密度开关（简洁 / 完整），默认简洁并持久化
+    const densityBtn = shell.querySelector('.info-density-btn') as HTMLButtonElement;
+    expect(densityBtn).toBeTruthy();
+    expect(densityBtn.textContent).toContain('简洁');
+    densityBtn.click();
+    flushSync();
+    expect(app.infoDensity).toBe('full');
+    expect(densityBtn.textContent).toContain('完整');
+    expect(document.documentElement.getAttribute('data-info-density')).toBe('full');
+    densityBtn.click();
+    flushSync();
+    expect(app.infoDensity).toBe('simple');
+    expect(document.documentElement.getAttribute('data-info-density')).toBe('simple');
     // 点击全局入口打开命令面板
     (trigger as HTMLButtonElement).click();
     flushSync();
@@ -91,7 +108,7 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     // 空查询：展示全部命令（继续 Plan / 预算 / 导出 / 设置…）
     const idleItems = [...dialog.querySelectorAll('.palette-item-title')].map((e) => e.textContent ?? '');
     expect(idleItems.some((t) => t.includes('继续当前 Plan'))).toBe(true);
-    expect(idleItems.some((t) => t.includes('预算 / LLM 设置'))).toBe(true);
+    expect(idleItems.some((t) => t.includes('预算 / LLM·NPU 设置'))).toBe(true);
     expect(idleItems.some((t) => t.includes('打开设置'))).toBe(true);
     // 输入 URL：首项为「用此输入生成 Plan」，并显示识别结果
     input.value = 'http://127.0.0.1:8899/vuln/ssti?name=guest';
@@ -112,7 +129,27 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(plan).toBeTruthy();
     mountComp(PlanView);
 
-    // 通用输入（目标 / 附件 / 题型 + 下拉同屏自定义输入框）
+    // beta5 步骤进度优先：首屏最突出步骤进度，flag 在下方直接展示，不先铺满任务表单
+    const hero = document.querySelector('.result-hero')!;
+    expect(hero.textContent).toContain('已命中 flag');
+    expect(hero.textContent).toContain('步骤进度');
+    expect(hero.querySelector('.progress-count')?.textContent).toContain(`${plan.nodes.length}`);
+    expect(hero.querySelector('.progress-track')).toBeTruthy();
+    expect(hero.querySelector('.progress-current')?.textContent).toContain('全部步骤完成');
+    expect(document.querySelector('.flag-banner')?.textContent).toContain('flag{l4b_union_1s_e4sy}');
+    expect(document.querySelector('#plan-target')).toBeFalsy();
+    // 简洁模式：步骤卡不铺评分/依赖/耗时等元信息行；切完整后恢复展示
+    expect(document.querySelectorAll('.step-card .step-meta').length).toBe(0);
+    app.infoDensity = 'full';
+    flushSync();
+    expect(document.querySelectorAll('.step-card .step-meta').length).toBe(plan.nodes.length);
+    app.infoDensity = 'simple';
+    flushSync();
+    // 点「编辑任务」后展开通用输入（目标 / 附件 / 题型 + 下拉同屏自定义输入框）
+    const editBtn = [...document.querySelectorAll('.result-hero button')].find((b) => b.textContent?.includes('编辑任务')) as HTMLButtonElement;
+    expect(editBtn).toBeTruthy();
+    editBtn.click();
+    flushSync();
     expect(document.querySelector('#plan-target')).toBeTruthy();
     expect(document.querySelector('#plan-attachment')).toBeTruthy();
     const select = document.querySelector('#plan-type') as HTMLSelectElement;
@@ -160,7 +197,8 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(toolStep.querySelector('.code-block')).toBeTruthy();
     expect(toolStep.querySelector('.step-body')?.textContent).toContain('换策略重跑');
 
-    // Flag banner
+    // Flag banner 唯一：只保留结果 Hero 内的一个，不重复展示
+    expect(document.querySelectorAll('.flag-banner').length).toBe(1);
     expect(document.querySelector('.flag-banner')?.textContent).toContain('flag{l4b_union_1s_e4sy}');
 
     // DAG 抽屉
@@ -181,18 +219,40 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(document.querySelector('.dag-drawer')).toBeFalsy();
   });
 
-  it('事实黑板：分组 / 缺失提示 / chips 对齐 / 可添加事实', async () => {
+  it('事实黑板：简洁模式只留关键事实，其余折叠；完整模式显示全部并支持添加', async () => {
     await seedPlan();
     mountComp(FactBoard);
-    const groups = [...document.querySelectorAll('.fact-group')];
-    expect(groups.length).toBeGreaterThanOrEqual(2);
-    expect(document.querySelectorAll('.fact-item').length).toBe(Object.keys(app.facts).length);
-    expect(document.querySelectorAll('.fact-item .fact-key').length).toBe(Object.keys(app.facts).length);
-    expect(document.querySelector('.missing-box')).toBeTruthy();
+    const total = Object.keys(app.facts).length;
+    // 简洁（默认）：最多 5 条关键事实 + 其余折叠，flag / target / 证据优先
+    const keyItems = [...document.querySelectorAll('.fact-panel .fact-item')];
+    expect(keyItems.length).toBeLessThanOrEqual(5);
+    expect(keyItems.length).toBeLessThan(total);
+    const keyTexts = keyItems.map((e) => e.querySelector('.fact-key')?.textContent ?? '');
+    expect(keyTexts).toContain('flag');
+    expect(keyTexts).toContain('target.url');
+    expect(document.querySelector('.fact-more summary')?.textContent).toContain(`其余 ${total - keyItems.length} 条事实`);
+    expect(document.querySelector('.fact-more')?.hasAttribute('open')).toBe(false);
+    // 简洁模式隐藏底部缺失 details（保留顶部「缺 N」chip）；完整模式恢复
+    expect(document.querySelector('.fact-panel .missing-box')).toBeFalsy();
+    expect(document.querySelector('.fact-panel .panel-title .chip-warn')?.textContent).toContain('缺');
+    expect(document.querySelector('.fact-group')?.textContent).toContain('关键事实');
+    // 关键事实去重 web.kind（与 web.chain 同值时不占名额）
+    expect(keyTexts).not.toContain('web.kind');
+
+    // 切到完整：全部事实与分组展示
+    app.infoDensity = 'full';
+    flushSync();
+    expect(document.querySelectorAll('.fact-item').length).toBe(total);
+    expect(document.querySelector('.fact-panel .missing-box')).toBeTruthy();
+    expect(document.querySelectorAll('.fact-item .fact-key').length).toBe(total);
+    expect(document.querySelectorAll('.fact-group').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('.fact-more')).toBeFalsy();
     const addBtn = [...document.querySelectorAll('.fact-panel button')].find((b) => b.textContent?.includes('添加')) as HTMLButtonElement;
     addBtn.click();
     flushSync();
     expect(document.querySelector('input[placeholder*="事实键"]')).toBeTruthy();
+    app.infoDensity = 'simple';
+    flushSync();
   });
 
   it('产物面板与设置弹窗：Lucide 图标、统一 primitives、预算/LLM/求解器页签', async () => {
@@ -212,7 +272,9 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     app.settingsTab = 'appearance';
     mountComp(SettingsDialog);
     expect(document.querySelector('.settings-layout')).toBeTruthy();
-    expect(document.querySelectorAll('.settings-pane .seg-card').length).toBeGreaterThanOrEqual(4);
+    // 主题 / 信息密度 / 界面间距 三组共 6 个卡片
+    expect(document.querySelectorAll('.settings-pane .seg-card').length).toBeGreaterThanOrEqual(6);
+    expect(document.querySelector('.settings-pane')?.textContent).toContain('信息密度');
     const navBtns = [...document.querySelectorAll('.settings-nav .tab')] as HTMLButtonElement[];
     const budgetTab = navBtns.find((b) => b.textContent?.includes('算法预算'))!;
     budgetTab.click();
@@ -221,7 +283,7 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(numbers.length).toBeGreaterThanOrEqual(5);
     expect((numbers[0] as HTMLInputElement).value).toBe('3');
     expect((numbers[1] as HTMLInputElement).value).toBe('8');
-    const llmTab = navBtns.find((b) => b.textContent?.includes('LLM 反思'))!;
+    const llmTab = navBtns.find((b) => b.textContent?.includes('LLM / NPU'))!;
     llmTab.click();
     flushSync();
     expect(document.querySelector('.settings-pane [role="switch"]')).toBeTruthy();

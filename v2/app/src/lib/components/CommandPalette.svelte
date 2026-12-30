@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
-  import { filterCommands, parseGlobalInput, type CommandItem } from '$lib/logic';
+  import { filterCommands, parseGlobalInput, planStatusLabel, type CommandItem } from '$lib/logic';
   import {
     Search,
     Sparkles,
@@ -19,6 +19,7 @@
     ZapOff,
     Puzzle,
     Settings2,
+    Cpu,
     CornerDownLeft,
     Target,
     Paperclip,
@@ -30,9 +31,10 @@
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const commands = $derived<CommandItem[]>([
-    { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? app.plan.status : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
-    { id: 'plan-dag', title: '打开 Plan DAG 依赖图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.openDag(); else app.toast('warn', '还没有 Plan'); } },
-    { id: 'plan-budget', title: '预算 / LLM 设置', hint: '3 并行 · 8 候选', keywords: '预算 并发 并行 候选 请求 timeout llm 设置', run: () => { app.settingsTab = 'budget'; app.settingsOpen = true; } },
+    { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? planStatusLabel(app.plan.status) : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
+    { id: 'plan-dag', title: '打开 Plan DAG 图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.openDag(); else app.toast('warn', '还没有 Plan'); } },
+    { id: 'plan-budget', title: '预算 / LLM·NPU 设置', hint: `${app.budgetParallel} 并行 · 候选 ≤${app.budgetCandidates} · ${app.budgetRequests} 请求`, keywords: '预算 并发 并行 候选 请求 timeout llm 设置', run: () => { app.settingsTab = 'budget'; app.settingsOpen = true; } },
+    { id: 'model-npu', title: 'NPU / 本地模型设置', hint: app.runtimes?.npu?.available ? `NPU 可用：${app.runtimes.npu.name ?? 'NPU'}` : '探测本机 NPU / OpenVINO', keywords: 'npu openvino 模型 语义 打分 先验 反思 本地', run: () => { app.settingsTab = 'llm'; app.settingsOpen = true; } },
     { id: 'export-exp', title: '导出 exp.py 并打开编辑器', keywords: '导出 exp 脚本 python', run: () => app.exportExp() },
     { id: 'export-writeup', title: '导出 writeup.md', keywords: '导出 writeup 报告 markdown', run: () => app.exportWriteup() },
     { id: 'save-zip', title: '保存做题包 zip', keywords: '保存 做题包 zip 压缩 导出', run: () => app.saveZip() },
@@ -41,7 +43,8 @@
     { id: 'toggle-left', title: '折叠/展开 事实黑板', keywords: '左栏 事实 黑板 折叠 面板', run: () => (app.leftOpen = !app.leftOpen) },
     { id: 'toggle-right', title: '折叠/展开 产物与脚本', keywords: '右栏 产物 脚本 编辑器 折叠 面板', run: () => (app.rightOpen = !app.rightOpen) },
     { id: 'toggle-theme', title: '切换 暗色/浅色 主题', keywords: '主题 暗色 浅色 dark light theme', run: () => app.toggleTheme() },
-    { id: 'toggle-density', title: `切换密度（当前：${app.density === 'compact' ? '紧凑' : '舒适'}）`, keywords: '密度 紧凑 舒适 compact comfortable 外观', run: () => app.setDensity(app.density === 'compact' ? 'comfortable' : 'compact') },
+    { id: 'toggle-info-density', title: `切换信息密度（当前：${app.infoDensity === 'simple' ? '简洁' : '完整'}）`, keywords: '信息密度 简洁 完整 simple full 精简 详细 重点 外观', run: () => app.toggleInfoDensity() },
+    { id: 'toggle-density', title: `切换界面间距（当前：${app.density === 'compact' ? '紧凑' : '舒适'}）`, keywords: '间距 密度 紧凑 舒适 compact comfortable 外观', run: () => app.setDensity(app.density === 'compact' ? 'comfortable' : 'compact') },
     { id: 'toggle-motion', title: app.reduceMotion ? '开启动效' : '减少动效', keywords: '动效 动画 motion reduce 减少', run: () => app.toggleReduceMotion() },
     { id: 'settings', title: '打开设置', keywords: '设置 外观 主题 密度 预算 llm 求解器 工作区', run: () => (app.settingsOpen = true) },
     { id: 'plugins', title: '打开 插件包', keywords: '插件 方向包 扩展包 github releases', run: () => (app.pluginOpen = true) }
@@ -84,6 +87,7 @@
     'plan-resume': Play,
     'plan-dag': Network,
     'plan-budget': SlidersHorizontal,
+    'model-npu': Cpu,
     'export-exp': Code2,
     'export-writeup': Download,
     'save-zip': Archive,
@@ -92,6 +96,7 @@
     'toggle-left': PanelLeft,
     'toggle-right': PanelRight,
     'toggle-theme': SunMoon,
+    'toggle-info-density': Rows3,
     'toggle-density': Rows3,
     'toggle-motion': ZapOff,
     settings: Settings2,
@@ -194,8 +199,8 @@
     </div>
 
     <div class="palette-foot">
-      <span>↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 随时呼出</span>
-      <span>Codex / Harness 风格全局入口</span>
+      <span>↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 呼出</span>
+      <span>{filtered.length} 项</span>
     </div>
   </div>
 {/if}

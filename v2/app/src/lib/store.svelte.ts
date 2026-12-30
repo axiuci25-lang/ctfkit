@@ -28,8 +28,10 @@ type SettingsTab = 'appearance' | 'budget' | 'llm' | 'solver' | 'workspace';
 const LS = {
   theme: 'ctfkit.theme',
   density: 'ctfkit.density',
+  infoDensity: 'ctfkit.infoDensity',
   reduce: 'ctfkit.reduceMotion',
-  budget: 'ctfkit.budget'
+  budget: 'ctfkit.budget',
+  npu: 'ctfkit.npu'
 };
 
 function readLS(key: string): string | null {
@@ -60,6 +62,8 @@ class AppState {
   // 外观（Raycast 风：暗色默认 + 高质量浅色；紧凑默认；减少动效开关）
   theme = $state<'dark' | 'light'>('dark');
   density = $state<'compact' | 'comfortable'>('compact');
+  /** 信息密度：simple 只显示关键事实 / 步骤进度 / 主操作；full 显示全部元信息与说明 */
+  infoDensity = $state<'simple' | 'full'>('simple');
   reduceMotion = $state(false);
 
   // 通用 Plan 输入（全局入口 + 顶部工作区输入共用）
@@ -99,13 +103,37 @@ class AppState {
     );
   }
 
-  // LLM 反思（用户自备模型/API，默认可关；未配置时算法引擎独立运行）
+  // LLM 反思（用户自备模型/API 或本机 OpenVINO NPU，默认可关；未配置时算法引擎独立运行）
   llmEnabled = $state(false);
+  llmBackend = $state<'remote' | 'openvino'>('remote');
   llmEndpoint = $state('');
   llmModel = $state('');
   llmApiKeyEnv = $state('');
   llmApiKey = $state('');
   llmTemperature = $state(0.2);
+  // beta5：本机 NPU / OpenVINO 配置（持久化，不含 API Key）
+  llmDevice = $state<'auto' | 'NPU' | 'GPU' | 'CPU'>('auto');
+  llmModelPath = $state('');
+  semanticModelPath = $state('');
+  semanticWeight = $state(0.05);
+  llmTimeout = $state(30);
+
+  normalizeNpuConfig() {
+    this.semanticWeight = Math.min(0.05, Math.max(0, Number(this.semanticWeight) || 0.05));
+    this.semanticWeight = Math.round(this.semanticWeight * 1000) / 1000;
+    this.llmTimeout = Math.round(Math.min(300, Math.max(3, Number(this.llmTimeout) || 30)));
+    writeLS(
+      LS.npu,
+      JSON.stringify({
+        backend: this.llmBackend,
+        device: this.llmDevice,
+        modelPath: this.llmModelPath,
+        semanticModelPath: this.semanticModelPath,
+        semanticWeight: this.semanticWeight,
+        timeout: this.llmTimeout
+      })
+    );
+  }
 
   // 交互状态
   lastOutcome = $state<SqliOutcome | null>(null);
@@ -170,6 +198,8 @@ class AppState {
     if (t === 'light' || t === 'dark') this.theme = t;
     const d = readLS(LS.density);
     if (d === 'compact' || d === 'comfortable') this.density = d;
+    const info = readLS(LS.infoDensity);
+    if (info === 'simple' || info === 'full') this.infoDensity = info;
     this.reduceMotion = readLS(LS.reduce) === '1';
     try {
       const raw = readLS(LS.budget);
@@ -185,6 +215,21 @@ class AppState {
       /* ignore corrupt budget prefs */
     }
     this.normalizeBudget();
+    try {
+      const raw = readLS(LS.npu);
+      if (raw) {
+        const n = JSON.parse(raw) as Record<string, unknown>;
+        if (n.backend === 'openvino' || n.backend === 'remote') this.llmBackend = n.backend;
+        if (n.device === 'NPU' || n.device === 'GPU' || n.device === 'CPU' || n.device === 'auto') this.llmDevice = n.device;
+        if (typeof n.modelPath === 'string') this.llmModelPath = n.modelPath;
+        if (typeof n.semanticModelPath === 'string') this.semanticModelPath = n.semanticModelPath;
+        if (typeof n.semanticWeight === 'number') this.semanticWeight = n.semanticWeight;
+        if (typeof n.timeout === 'number') this.llmTimeout = n.timeout;
+      }
+    } catch {
+      /* ignore corrupt npu prefs */
+    }
+    this.normalizeNpuConfig();
     this.applyAppearance();
     try {
       const [snap, info, rt] = await Promise.all([
@@ -211,6 +256,7 @@ class AppState {
       const el = document.documentElement;
       el.setAttribute('data-theme', this.theme);
       el.setAttribute('data-density', this.density);
+      el.setAttribute('data-info-density', this.infoDensity);
       el.setAttribute('data-reduce-motion', this.reduceMotion ? '1' : '0');
     }
   }
@@ -231,6 +277,16 @@ class AppState {
     this.density = d;
     writeLS(LS.density, d);
     this.applyAppearance();
+  }
+
+  setInfoDensity(d: 'simple' | 'full') {
+    this.infoDensity = d;
+    writeLS(LS.infoDensity, d);
+    this.applyAppearance();
+  }
+
+  toggleInfoDensity() {
+    this.setInfoDensity(this.infoDensity === 'simple' ? 'full' : 'simple');
   }
 
   toggleReduceMotion() {
@@ -565,12 +621,19 @@ class AppState {
   }
 
   async applyLlmConfig() {
+    this.normalizeNpuConfig();
     const config: LlmConfig = {
       enabled: this.llmEnabled,
+      backend: this.llmBackend,
       endpoint: this.llmEndpoint.trim() || null,
       model: this.llmModel.trim() || null,
       api_key_env: this.llmApiKeyEnv.trim() || null,
-      temperature: this.llmTemperature
+      temperature: this.llmTemperature,
+      device: this.llmDevice,
+      model_path: this.llmModelPath.trim() || null,
+      semantic_model_path: this.semanticModelPath.trim() || null,
+      semantic_weight: this.semanticWeight,
+      timeout_s: this.llmTimeout
     };
     try {
       const s = await invokeCmd<WorkspaceSnapshot>('plan_llm_config', {
@@ -578,7 +641,10 @@ class AppState {
         api_key: this.llmApiKey.trim() || null
       });
       this.setSnapshot(s);
-      this.toast('ok', this.llmEnabled ? 'LLM 反思已配置（失败时自动回退算法引擎）' : '已关闭 LLM 反思，算法引擎独立运行');
+      const label = this.llmBackend === 'openvino'
+        ? `本机 NPU/OpenVINO 增强已配置（设备 ${this.llmDevice}，模型缺失时自动回退）`
+        : 'LLM 反思已配置（失败时自动回退算法引擎）';
+      this.toast('ok', this.llmEnabled ? label : '已关闭 LLM/模型增强，算法引擎独立运行');
     } catch (e) {
       this.toast('err', `保存 LLM 配置失败：${errorText(e)}`);
     }

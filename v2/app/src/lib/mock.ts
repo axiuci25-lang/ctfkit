@@ -24,24 +24,24 @@ import type {
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.0-beta3',
+  version: '2.0.0-beta5',
   tool_count: 340,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta5-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta5-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -78,7 +78,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.0.0-beta3'
+      version: '2.0.0-beta5'
     };
   }
 
@@ -334,7 +334,7 @@ export class MockBackend {
     const utility = Math.round(Math.max(0, Math.min(1, raw)) * 1000) / 1000;
     return {
       response_diff: diff, confidence: conf, cost, utility, priority, signals,
-      formula: 'utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级, 0, 1)'
+      formula: 'utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级 + semantic_prior（模型先验，≤±0.05）, 0, 1)'
     };
   }
 
@@ -448,10 +448,10 @@ export class MockBackend {
       active_hypothesis: `hyp-${topChain}`, flag: outcomeFlag,
       algorithm: {
         name: 'CTFkit Plan Engine', search: 'best-first search + 失败回溯（mock）', heuristic: '响应差异 + 置信度 + 代价 + 人工优先级',
-        scoring_formula: this.score(0, 0.5, 2).formula, scoring_version: 'beta2-score-v1',
+        scoring_formula: this.score(0, 0.5, 2).formula, scoring_version: 'beta5-score-v2',
         budget_policy: '超预算暂停：继续 / 收窄 / 停止'
       },
-      llm: { enabled: false, endpoint: null, model: null, api_key_env: null, temperature: 0.2 },
+      llm: { enabled: false, backend: 'remote', endpoint: null, model: null, api_key_env: null, temperature: 0.2, device: null, model_path: null, semantic_model_path: null, semantic_weight: 0.05, timeout_s: 30 },
       reflections: [], round: 1
     };
     return plan;
@@ -615,15 +615,27 @@ export class MockBackend {
     if (this.plan) {
       this.plan.llm = {
         enabled: Boolean(config.enabled),
+        backend: (config.backend as string | null) ?? 'remote',
         endpoint: (config.endpoint as string | null) ?? null,
         model: (config.model as string | null) ?? null,
         api_key_env: (config.api_key_env as string | null) ?? null,
-        temperature: Number(config.temperature ?? 0.2)
+        temperature: Number(config.temperature ?? 0.2),
+        device: (config.device as string | null) ?? 'auto',
+        model_path: (config.model_path as string | null) ?? null,
+        semantic_model_path: (config.semantic_model_path as string | null) ?? null,
+        semantic_weight: Number(config.semantic_weight ?? 0.05),
+        timeout_s: Number(config.timeout_s ?? 30)
       };
       if (this.plan.llm.enabled) {
+        const local = this.plan.llm.backend === 'openvino';
         this.plan.reflections.push({
           stage: 'config', status: 'skipped',
-          summary: 'mock 模式未发起真实 LLM 请求；算法引擎独立运行', suggestions: [], error: null, created_at: now()
+          summary: local
+            ? 'mock 浏览器环境不执行真实 NPU 模型；真实 Tauri 环境会调用 OpenVINO/ONNX，失败时自动回退纯算法'
+            : 'mock 模式未发起真实 LLM 请求；算法引擎独立运行',
+          suggestions: [], error: null, created_at: now(),
+          backend: local ? 'mock-openvino' : 'remote', device: local ? (this.plan.llm.device ?? 'auto') : null,
+          model: local ? (this.plan.llm.model_path ?? null) : (this.plan.llm.model ?? null), duration_ms: 0
         });
       }
     }
@@ -844,6 +856,15 @@ export class MockBackend {
             capabilities: ['z3.smt2', 'sympy.equations', 'symbolic.straightline'],
             declared_by: ['crypto', 'reverse', 'pwn', 'misc'],
             install_hint: 'pip install z3-solver sympy（mock）'
+          },
+          npu: {
+            ok: true, hardware_found: false, hardware_names: [], hardware_source: 'mock',
+            available: false, name: null, device: null, vendor: null, devices: [],
+            openvino_installed: false, openvino_version: null, genai_installed: false, genai_version: null,
+            onnxruntime_installed: false, onnxruntime_version: null, onnxruntime_providers: [], tokenizers_installed: false,
+            install_hint: '浏览器 mock 环境无真实 NPU；Tauri 桌面端会探测 Intel AI Boost / OpenVINO',
+            model_hint: 'LLM：OpenVINO IR 目录；语义模型：embedding ONNX + tokenizer.json',
+            error: null
           },
           ai_assistant: {
             enabled_by_default: false,

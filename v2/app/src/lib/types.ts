@@ -149,10 +149,34 @@ export interface SolverProbe {
   error?: string;
 }
 
+export interface NpuProbe {
+  ok?: boolean;
+  hardware_found?: boolean;
+  hardware_names?: string[];
+  hardware_source?: string;
+  available?: boolean;
+  name?: string | null;
+  device?: string | null;
+  vendor?: string | null;
+  devices?: string[];
+  openvino_installed?: boolean;
+  openvino_version?: string | null;
+  genai_installed?: boolean;
+  genai_version?: string | null;
+  onnxruntime_installed?: boolean;
+  onnxruntime_version?: string | null;
+  onnxruntime_providers?: string[];
+  tokenizers_installed?: boolean;
+  install_hint?: string | null;
+  model_hint?: string;
+  error?: string | null;
+}
+
 export interface RuntimeInfo {
   python: { found: boolean; version?: string; binary: string; install_hint?: string | null };
   node: { found: boolean; version?: string; binary: string; install_hint?: string | null };
   solver?: SolverProbe;
+  npu?: NpuProbe;
   ai_assistant?: {
     enabled_by_default: boolean;
     key_storage: string;
@@ -191,6 +215,10 @@ export interface ScoreDetail {
   cost: number;
   utility: number;
   priority: number;
+  semantic_prior?: number;
+  semantic_backend?: string | null;
+  semantic_model?: string | null;
+  semantic_ms?: number;
   signals: string[];
   formula: string;
 }
@@ -251,10 +279,16 @@ export type PlanStatus = 'draft' | 'running' | 'needs_decision' | 'needs_auth' |
 
 export interface LlmConfig {
   enabled: boolean;
+  backend?: 'remote' | 'openvino' | string | null;
   endpoint?: string | null;
   model?: string | null;
   api_key_env?: string | null;
   temperature?: number;
+  device?: string | null;
+  model_path?: string | null;
+  semantic_model_path?: string | null;
+  semantic_weight?: number | null;
+  timeout_s?: number | null;
 }
 
 export interface LlmSuggestion {
@@ -264,6 +298,7 @@ export interface LlmSuggestion {
   rationale: string;
   confidence: number;
   overrides: Record<string, unknown>;
+  semantic_prior?: number;
 }
 
 export interface LlmReflection {
@@ -273,6 +308,10 @@ export interface LlmReflection {
   suggestions: LlmSuggestion[];
   error?: string | null;
   created_at: string;
+  backend?: string | null;
+  device?: string | null;
+  model?: string | null;
+  duration_ms?: number;
 }
 
 export interface DetectedInfo {

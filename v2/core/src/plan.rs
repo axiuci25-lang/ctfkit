@@ -93,6 +93,11 @@ pub struct ScoreDetail {
     pub utility: f64,
     /// 人工优先级（-5..5，每个整数 +0.05 效用）
     pub priority: i32,
+    /// beta5：模型语义先验分（已按权重折算进 utility，范围 ±0.05；缺模型/超时归零）
+    pub semantic_prior: f64,
+    pub semantic_backend: Option<String>,
+    pub semantic_model: Option<String>,
+    pub semantic_ms: u64,
     pub signals: Vec<String>,
     pub formula: String,
 }
@@ -213,10 +218,34 @@ impl Default for PlanStatus {
 pub struct LlmConfig {
     /// 默认关闭；未配置时算法引擎独立完整运行
     pub enabled: bool,
+    /// remote（默认，OpenAI 兼容）| openvino（本机 OpenVINO GenAI，可跑 Intel NPU）
+    pub backend: Option<String>,
     pub endpoint: Option<String>,
     pub model: Option<String>,
     pub api_key_env: Option<String>,
     pub temperature: f64,
+    /// 本机 OpenVINO GenAI 设备：auto | NPU | GPU | CPU
+    pub device: Option<String>,
+    /// 本地 LLM 模型目录（OpenVINO IR，比如 Qwen2.5-1.5B-Instruct INT4）
+    pub model_path: Option<String>,
+    /// 轻量语义打分模型（sentence-embedding ONNX + tokenizer.json；缺省时词面回退）
+    pub semantic_model_path: Option<String>,
+    /// 语义先验权重上限 0..0.05（默认 0.05，只影响排序，不改变确定性证据阈值）
+    pub semantic_weight: Option<f64>,
+    /// 单次模型调用超时提示（秒）
+    pub timeout_s: Option<u64>,
+}
+
+impl LlmConfig {
+    pub fn local_openvino(&self) -> bool {
+        matches!(self.backend.as_deref(), Some("openvino") | Some("local") | Some("npu"))
+    }
+    pub fn semantic_weight(&self) -> f64 {
+        self.semantic_weight.unwrap_or(0.05).clamp(0.0, 0.05)
+    }
+    pub fn timeout_s(&self) -> u64 {
+        self.timeout_s.unwrap_or(30).clamp(3, 300)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -228,6 +257,8 @@ pub struct LlmSuggestion {
     pub rationale: String,
     pub confidence: f64,
     pub overrides: BTreeMap<String, Value>,
+    /// beta5：语义模型给该建议的先验修正（±0.05）
+    pub semantic_prior: f64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -239,6 +270,41 @@ pub struct LlmReflection {
     pub suggestions: Vec<LlmSuggestion>,
     pub error: Option<String>,
     pub created_at: String,
+    /// beta5：模型执行元信息（backend=npu|gpu|cpu|openvino|lexical-fallback|remote）
+    pub backend: Option<String>,
+    pub device: Option<String>,
+    pub model: Option<String>,
+    pub duration_ms: u64,
+}
+
+pub fn now_str() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
+/// 构造模型事件记录（LLM 反思 / 语义先验共用）。
+pub fn mk_reflection(
+    stage: &str,
+    status: &str,
+    summary: impl Into<String>,
+    suggestions: Vec<LlmSuggestion>,
+    error: Option<String>,
+    backend: Option<String>,
+    device: Option<String>,
+    model: Option<String>,
+    duration_ms: u64,
+) -> LlmReflection {
+    LlmReflection {
+        stage: stage.to_string(),
+        status: status.to_string(),
+        summary: summary.into(),
+        suggestions,
+        error,
+        created_at: now_str(),
+        backend,
+        device,
+        model,
+        duration_ms,
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -290,9 +356,9 @@ pub struct Plan {
 // ---------------------------------------------------------------------------
 
 pub const SCORE_FORMULA: &str =
-    "utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级, 0, 1)";
+    "utility = clamp(0.45×响应差异 + 0.40×置信度 + 0.15×(1 - cost/(cost+5)) + 0.05×人工优先级 + semantic_prior（模型先验，≤±0.05）, 0, 1)";
 
-/// 综合效用评分：响应差异、置信度、代价与人工优先级。
+/// 综合效用评分：响应差异、置信度、代价与人工优先级（确定性主项，不含模型先验）。
 pub fn score_utility(response_diff: f64, confidence: f64, cost: f64, priority: i32) -> f64 {
     let diff = response_diff.clamp(0.0, 1.0);
     let conf = confidence.clamp(0.0, 1.0);
@@ -302,6 +368,44 @@ pub fn score_utility(response_diff: f64, confidence: f64, cost: f64, priority: i
     (raw.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
 }
 
+/// beta5：把模型语义先验叠加到确定性 utility 上；先验硬性钳制在 ±0.05，绝不改变阈值判定。
+pub fn apply_semantic_prior(detail: &mut ScoreDetail, prior: f64, backend: &str, model: &str, ms: u64) {
+    let p = if prior.is_finite() { prior.clamp(-0.05, 0.05) } else { 0.0 };
+    let base = score_utility(detail.response_diff, detail.confidence, detail.cost, detail.priority);
+    detail.semantic_prior = (p * 1000.0).round() / 1000.0;
+    detail.semantic_backend = Some(backend.to_string());
+    detail.semantic_model = Some(model.to_string());
+    detail.semantic_ms = ms;
+    detail.utility = (((base + p).clamp(0.0, 1.0)) * 1000.0).round() / 1000.0;
+    detail.formula = SCORE_FORMULA.to_string();
+}
+
+/// 把旧 ScoreDetail 上的模型先验迁移到新算出的评分上（探测仍有真实证据主项）。
+pub fn preserve_semantic_prior(mut detail: ScoreDetail, old: &ScoreDetail, signals: Option<&mut Vec<String>>) -> ScoreDetail {
+    if old.semantic_prior.abs() > 1e-9 {
+        let backend = old.semantic_backend.clone().unwrap_or_else(|| "unknown".into());
+        let model = old.semantic_model.clone().unwrap_or_else(|| "unknown".into());
+        apply_semantic_prior(&mut detail, old.semantic_prior, &backend, &model, old.semantic_ms);
+    }
+    if old.semantic_prior.abs() > 1e-9 {
+        let tag = format!(
+            "模型语义先验 {:+.3}（{} / {}）",
+            old.semantic_prior,
+            old.semantic_backend.clone().unwrap_or_else(|| "-".into()),
+            old.semantic_model.clone().unwrap_or_else(|| "-".into())
+        );
+        if !detail.signals.iter().any(|s| s.starts_with("模型语义先验")) {
+            detail.signals.push(tag.clone());
+        }
+        if let Some(sig) = signals {
+            if !sig.iter().any(|s| s.starts_with("模型语义先验")) {
+                sig.push(tag);
+            }
+        }
+    }
+    detail
+}
+
 pub fn make_score(response_diff: f64, confidence: f64, cost: f64, priority: i32, signals: Vec<String>) -> ScoreDetail {
     ScoreDetail {
         response_diff,
@@ -309,6 +413,10 @@ pub fn make_score(response_diff: f64, confidence: f64, cost: f64, priority: i32,
         cost,
         utility: score_utility(response_diff, confidence, cost, priority),
         priority,
+        semantic_prior: 0.0,
+        semantic_backend: None,
+        semantic_model: None,
+        semantic_ms: 0,
         signals,
         formula: SCORE_FORMULA.to_string(),
     }
@@ -415,10 +523,34 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
     if s.is_empty() || s == "auto" || s == "自动" || s == "web" {
         return None;
     }
-    let map: &[(&str, &str)] = &[
-        ("sqli", "sqli"), ("sql", "sqli"), ("sql注入", "sqli"), ("union", "sqli"),
-        ("sqli_bool", "sqli_bool"), ("bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"),
-        ("sqli_time", "sqli_time"), ("time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"),
+    // 1) 链 id / 精确别名优先：必须先于 contains 匹配，否则 `sqli_bool` / `sqli_time`
+    //    会被更短的 `sqli` 抢先命中（beta3 QA R2-CORE-01 的根因之一）。
+    for meta in CHAIN_METAS.iter() {
+        if s == meta.id {
+            return Some(meta.id.to_string());
+        }
+    }
+    let exact: &[(&str, &str)] = &[
+        ("sql", "sqli"), ("sql注入", "sqli"), ("union", "sqli"),
+        ("bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"),
+        ("time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"),
+        ("模板注入", "ssti"), ("模板", "ssti"),
+        ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
+        ("路径穿越", "lfi"), ("穿越", "lfi"), ("file", "lfi"),
+        ("xml", "xxe"),
+        ("上传", "upload"), ("文件上传", "upload"),
+        ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
+    ];
+    for (k, v) in exact {
+        if s == *k {
+            return Some((*v).to_string());
+        }
+    }
+    // 2) 模糊包含：更具体的链名/关键词排前，避免 `sqli` 吞掉 `sqli_bool` / `sqli_time`。
+    let contains: &[(&str, &str)] = &[
+        ("sqli_bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"), ("bool", "sqli_bool"),
+        ("sqli_time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"), ("time", "sqli_time"),
+        ("sqli", "sqli"), ("sql注入", "sqli"), ("union", "sqli"), ("sql", "sqli"),
         ("ssti", "ssti"), ("模板注入", "ssti"), ("模板", "ssti"),
         ("cmd", "cmd"), ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
         ("lfi", "lfi"), ("路径穿越", "lfi"), ("穿越", "lfi"), ("file", "lfi"),
@@ -426,8 +558,8 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("upload", "upload"), ("上传", "upload"), ("文件上传", "upload"),
         ("noalnum", "noalnum"), ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
     ];
-    for (k, v) in map {
-        if s == *k || s.contains(*k) {
+    for (k, v) in contains {
+        if s.contains(*k) {
             return Some((*v).to_string());
         }
     }
@@ -714,10 +846,10 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
             search: "best-first search + A* 风格启发式（utility 优先 frontier；失败自动回溯候选，AND-OR 分支由 DecisionPoint 表达）".into(),
             heuristic: "evidence(response diff) + confidence + cost + manual priority".into(),
             scoring_formula: SCORE_FORMULA.into(),
-            scoring_version: "beta2-score-v1".into(),
+            scoring_version: "beta5-score-v2".into(),
             budget_policy: "超预算暂停：继续（+20 req/+120s）/ 收窄（仅保留最高分假设 +8 req/+60s）/ 停止".into(),
         },
-        llm: LlmConfig { enabled: false, endpoint: None, model: None, api_key_env: None, temperature: 0.2 },
+        llm: LlmConfig::default(),
         reflections: vec![],
         round: 0,
     }
@@ -867,6 +999,17 @@ pub fn validate_dag(nodes: &[PlanNode], edges: &[PlanEdge]) -> Result<(), String
 // Session 集成：预算 / 并发探测 / 评分剪枝 / 回溯 / LLM / Solver
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug, Default)]
+struct SemanticScoreResp {
+    backend: String,
+    device: String,
+    model: String,
+    latency_ms: u64,
+    fallback: bool,
+    fallback_reason: Option<String>,
+    scores: BTreeMap<String, f64>,
+}
+
 #[derive(Clone, Debug)]
 struct ProbeOutcome {
     hypothesis_id: String,
@@ -977,7 +1120,13 @@ impl Session {
         let mut plan = build_plan(input.clone(), budget);
         if let Some(prev) = self.ws.plan.as_ref() {
             plan.llm = prev.llm.clone();
-            plan.reflections = prev.reflections.clone();
+            // 新 Plan 重新计算语义先验，不沿用上一轮的 semantic_prior 记录（保留 LLM 反思历史）。
+            plan.reflections = prev
+                .reflections
+                .iter()
+                .filter(|r| r.stage != "semantic_prior")
+                .cloned()
+                .collect();
         }
         if let Some(pending) = self.llm_pending.clone() {
             plan.llm = pending;
@@ -1042,6 +1191,10 @@ impl Session {
                 message: "目标尚未授权：确认后会把该 host 加入当前工作区白名单并继续当前 Plan".into(),
             };
         }
+        // beta5：首次进入执行前先做一次轻量语义先验打分（仅影响排序；失败自动忽略）。
+        if !self.ws.plan.as_ref().map(|p| p.reflections.iter().any(|r| r.stage == "semantic_prior")).unwrap_or(false) {
+            self.plan_apply_semantic_priors();
+        }
         self.plan_execute_frontier()
     }
 
@@ -1073,6 +1226,9 @@ impl Session {
         if let Some(plan) = self.ws.plan.clone() {
             if plan.active_hypothesis.is_some() {
                 return self.plan_execute_selected();
+            }
+            if !plan.reflections.iter().any(|r| r.stage == "semantic_prior") {
+                self.plan_apply_semantic_priors();
             }
         }
         self.plan_execute_frontier()
@@ -1239,10 +1395,14 @@ impl Session {
                 let chain = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.chain.clone()).unwrap_or_default();
                 match &o.rec {
                     Some(rec) => {
-                        let (diff, conf, signals, evidence) = self.plan_probe_evidence(&chain, rec);
+                        let old_detail = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.score_detail.clone()).unwrap_or_default();
+                        let (diff, conf, mut signals, evidence) = self.plan_probe_evidence(&chain, rec);
                         let priority = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.priority).unwrap_or(0);
                         let cost = chain_meta(&chain).map(|m| m.cost).unwrap_or(2.0);
-                        let detail = make_score(diff, conf, cost, priority, signals.clone());
+                        let mut detail = make_score(diff, conf, cost, priority, signals.clone());
+                        if old_detail.semantic_prior.abs() > 1e-9 {
+                            detail = preserve_semantic_prior(detail, &old_detail, Some(&mut signals));
+                        }
                         let supported = diff >= 0.60 || rec.flag.is_some() || scan_hit(rec);
                         if let Some(plan) = self.ws.plan.as_mut() {
                             plan.budget.requests_used += 1;
@@ -1269,6 +1429,54 @@ impl Session {
                                 h.status = if supported { HypothesisStatus::Supported } else { HypothesisStatus::Rejected };
                                 if !supported {
                                     h.prune_reason = Some(format!("探测未通过阈值（response_diff={:.2}, confidence={:.2}, utility={:.2}）", diff, conf, h.score));
+                                }
+                            }
+                        }
+                        // R2-CORE-01：Plan 通用 probe 复用 solver 的数字型 quote 清空重试。
+                        // 某些题面（例如显式 sqli_bool 但 URL base 非纯数字 / 已被误设 quote）首次
+                        // bool_compare 用单引号会落空；在通用 probe 里自动以 quote="" 再探一次。
+                        if !supported && chain == "sqli_bool" && rec.flag.is_none() {
+                            let quote_now = self.ws.facts.get("target.quote").unwrap_or("").to_string();
+                            if !quote_now.is_empty() && self.ws.facts.get("sqli.bool_true").is_none() {
+                                let retry_ov = Map::from_iter([("quote".to_string(), Value::String(String::new()))]);
+                                if let Ok(rr) = self.runner.run_tool(&mut self.ws, "bool_compare", &retry_ov) {
+                                    if let Some(plan) = self.ws.plan.as_mut() {
+                                        plan.budget.requests_used += 1;
+                                        plan.budget.elapsed_ms += rr.duration_ms;
+                                        plan.budget.cost_used += 1.0 + (rr.duration_ms as f64 / 1000.0) * 0.05;
+                                    }
+                                    let prior_old = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.score_detail.clone()).unwrap_or_default();
+                                    let (diff2, conf2, mut signals2, mut evidence2) = self.plan_probe_evidence("sqli_bool", &rr);
+                                    let supported2 = diff2 >= 0.60 || rr.flag.is_some() || scan_hit(&rr);
+                                    if supported2 {
+                                        self.ws.facts.set("target.quote", "", "plan-retry");
+                                        signals2.push("数字型 quote 清空重试命中判据".into());
+                                        evidence2.push("bool_compare 以 quote=\"\" 重试后得到真假判据".into());
+                                        let mut detail2 = make_score(diff2, conf2, cost, priority, signals2);
+                                        detail2 = preserve_semantic_prior(detail2, &prior_old, None);
+                                        if let Some(plan) = self.ws.plan.as_mut() {
+                                            if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == o.node_id) {
+                                                n.action_id = Some(rr.id.clone());
+                                                n.status = if rr.status == "ok" { NodeStatus::Ok } else { NodeStatus::Failed };
+                                                n.score = Some(detail2.clone());
+                                                n.confidence = conf2;
+                                                n.evidence = evidence2.clone();
+                                                n.note = Some("数字型 quote 清空重试".into());
+                                                n.attempts += 1;
+                                            }
+                                            if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == o.hypothesis_id) {
+                                                h.probe_done = true;
+                                                h.response_diff = diff2;
+                                                h.confidence = conf2;
+                                                h.score = detail2.utility;
+                                                h.score_detail = detail2;
+                                                h.evidence = evidence2;
+                                                h.overrides.insert("quote".to_string(), Value::String(String::new()));
+                                                h.status = HypothesisStatus::Supported;
+                                                h.prune_reason = None;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2059,7 +2267,11 @@ impl Session {
             return Err(format!("未知假设：{hypothesis_id}"));
         };
         h.priority = (h.priority + delta).clamp(-5, 5);
-        let detail = make_score(h.response_diff, h.confidence, h.cost, h.priority, h.evidence.clone());
+        let old_detail = h.score_detail.clone();
+        let mut detail = make_score(h.response_diff, h.confidence, h.cost, h.priority, h.evidence.clone());
+        if old_detail.semantic_prior.abs() > 1e-9 {
+            detail = preserve_semantic_prior(detail, &old_detail, None);
+        }
         h.score = detail.utility;
         h.score_detail = detail;
         plan.hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
@@ -2137,7 +2349,10 @@ impl Session {
         };
         let chain = hyp.chain.clone();
         let (diff, conf, signals, evidence) = self.plan_probe_evidence(&chain, &rec);
-        let detail = make_score(diff, conf, hyp.cost, hyp.priority, signals);
+        let mut detail = make_score(diff, conf, hyp.cost, hyp.priority, signals);
+        if hyp.score_detail.semantic_prior.abs() > 1e-9 {
+            detail = preserve_semantic_prior(detail, &hyp.score_detail, None);
+        }
         let supported = diff >= 0.60 || rec.flag.is_some() || scan_hit(&rec);
         if let Some(p) = self.ws.plan.as_mut() {
             if let Some(n) = p.nodes.iter_mut().find(|n| n.id == node_id) {
@@ -2337,10 +2552,16 @@ impl Session {
                 self.llm_api_key = Some(key.trim().to_string());
             }
         }
-        if let Some(plan) = self.ws.plan.as_mut() {
-            plan.llm = cfg;
-            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-            let _ = self.ws.save_state();
+        if self.ws.plan.is_some() {
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.llm = cfg.clone();
+                plan.updated_at = now_str();
+                let _ = self.ws.save_state();
+            }
+            if cfg.enabled {
+                // 配置后立即对当前候选应用一次模型先验（重复应用不会叠加，因为每次从确定性主项重算）。
+                self.plan_apply_semantic_priors();
+            }
             Ok(())
         } else {
             // 尚无 Plan 时先暂存在 Session；下次 plan_start 创建 Plan 后应用
@@ -2358,20 +2579,180 @@ impl Session {
             .unwrap_or_default()
     }
 
+    fn semantic_score_items(
+        &self,
+        cfg: &LlmConfig,
+        query: &str,
+        items: &[(String, String)],
+    ) -> Result<SemanticScoreResp, String> {
+        let req_items: Vec<Value> = items
+            .iter()
+            .map(|(id, text)| json!({"id": id, "text": text}))
+            .collect();
+        let req = json!({
+            "query": query,
+            "items": req_items,
+            "semantic_model_path": cfg.semantic_model_path.clone().unwrap_or_default(),
+            "device": cfg.device.clone().unwrap_or_else(|| "auto".into()),
+            "timeout_s": cfg.timeout_s(),
+        });
+        let resp = self.runner.call_npu("semantic-score", &req)?;
+        let ok = resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        if !ok {
+            return Err(resp
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("语义打分返回失败")
+                .to_string());
+        }
+        let mut scores = BTreeMap::new();
+        if let Some(arr) = resp.get("items").and_then(|v| v.as_array()) {
+            for it in arr {
+                if let (Some(id), Some(sc)) = (
+                    it.get("id").and_then(|v| v.as_str()),
+                    it.get("score").and_then(|v| v.as_f64()),
+                ) {
+                    scores.insert(id.to_string(), sc.clamp(0.0, 1.0));
+                }
+            }
+        }
+        Ok(SemanticScoreResp {
+            backend: resp.get("backend").and_then(|v| v.as_str()).unwrap_or("unknown").to_string(),
+            device: resp.get("device").and_then(|v| v.as_str()).unwrap_or("cpu").to_string(),
+            model: resp.get("model").and_then(|v| v.as_str()).unwrap_or("-").to_string(),
+            latency_ms: resp.get("latency_ms").and_then(|v| v.as_u64()).unwrap_or(0),
+            fallback: resp.get("fallback").and_then(|v| v.as_bool()).unwrap_or(false),
+            fallback_reason: resp.get("fallback_reason").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            scores,
+        })
+    }
+
+    /// beta5：对当前候选假设做轻量语义打分，把结果作为 ±0.05 先验叠加到 utility（只影响排序）。
+    /// 条件：LLM 增强启用，且选择了本机 OpenVINO 后端或显式配置了语义模型路径；否则直接跳过。
+    fn plan_apply_semantic_priors(&mut self) {
+        let cfg = self.plan_effective_llm();
+        if !cfg.enabled {
+            return;
+        }
+        let weight = cfg.semantic_weight();
+        let has_semantic = cfg.local_openvino()
+            || cfg.semantic_model_path.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+        if weight <= 0.0 || !has_semantic {
+            return;
+        }
+        let Some(plan) = self.ws.plan.clone() else { return };
+        let items: Vec<(String, String)> = plan
+            .hypotheses
+            .iter()
+            .filter(|h| h.status == HypothesisStatus::Candidate)
+            .map(|h| {
+                let ov = serde_json::to_string(&h.overrides).unwrap_or_default();
+                (
+                    h.id.clone(),
+                    format!("{} {} {} {} {}", h.chain, h.title, h.description, h.evidence.join(" "), ov),
+                )
+            })
+            .collect();
+        if items.is_empty() {
+            return;
+        }
+        let query = format!(
+            "{} {} {} {}",
+            plan.input.target,
+            plan.input.problem_type,
+            plan.input.description,
+            plan.detected.chain.clone().unwrap_or_default()
+        );
+        match self.semantic_score_items(&cfg, &query, &items) {
+            Ok(r) => {
+                let mut affected = 0usize;
+                let mut max_prior = 0.0f64;
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    for h in plan.hypotheses.iter_mut() {
+                        if h.status != HypothesisStatus::Candidate {
+                            continue;
+                        }
+                        let Some(score) = r.scores.get(&h.id).copied() else { continue };
+                        let prior = (((score - 0.5) * 2.0 * weight).clamp(-0.05, 0.05) * 1000.0).round() / 1000.0;
+                        apply_semantic_prior(&mut h.score_detail, prior, &format!("{} / {}", r.backend, r.device), &r.model, r.latency_ms);
+                        h.score_detail.signals.retain(|s| !s.starts_with("模型语义先验"));
+                        if prior.abs() >= 0.0005 {
+                            h.score_detail.signals.push(format!(
+                                "模型语义先验 {:+.3}（{} · {} · {}）",
+                                prior, r.backend, r.device, r.model
+                            ));
+                            affected += 1;
+                            if prior.abs() > max_prior {
+                                max_prior = prior.abs();
+                            }
+                        }
+                        h.score = h.score_detail.utility;
+                    }
+                    let status = if r.fallback { "fallback" } else { "ok" };
+                    let suffix = r
+                        .fallback_reason
+                        .as_ref()
+                        .map(|x| format!("；{}", x))
+                        .unwrap_or_default();
+                    plan.reflections.push(mk_reflection(
+                        "semantic_prior",
+                        status,
+                        format!(
+                            "轻量语义打分：backend={} · device={} · model={} · 影响 {} 个候选（最大先验 {:.3}）{}",
+                            r.backend, r.device, r.model, affected, max_prior, suffix
+                        ),
+                        vec![],
+                        None,
+                        Some(r.backend.clone()),
+                        Some(r.device.clone()),
+                        Some(r.model.clone()),
+                        r.latency_ms,
+                    ));
+                    plan.hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+                    plan.updated_at = now_str();
+                    let _ = self.ws.save_state();
+                }
+            }
+            Err(e) => {
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.reflections.push(mk_reflection(
+                        "semantic_prior",
+                        "error",
+                        "轻量语义打分失败，模型先验归零并回退纯算法",
+                        vec![],
+                        Some(e),
+                        Some("none".into()),
+                        None,
+                        None,
+                        0,
+                    ));
+                    plan.updated_at = now_str();
+                    let _ = self.ws.save_state();
+                }
+            }
+        }
+    }
+
     fn plan_maybe_reflect(&mut self, stage: &str) {
         let cfg = self.plan_effective_llm();
         if !cfg.enabled {
             return;
         }
+        let is_local = cfg.local_openvino();
         let endpoint = cfg.endpoint.clone().unwrap_or_default();
-        if endpoint.trim().is_empty() {
+        if !is_local && endpoint.trim().is_empty() {
             if let Some(plan) = self.ws.plan.as_mut() {
-                plan.reflections.push(LlmReflection {
-                    stage: stage.into(), status: "skipped".into(),
-                    summary: "LLM 反思已启用但未配置 endpoint，已跳过；算法引擎独立运行".into(),
-                    suggestions: vec![], error: None,
-                    created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-                });
+                plan.reflections.push(mk_reflection(
+                    stage,
+                    "skipped",
+                    "LLM 反思已启用但未配置 endpoint，已跳过；算法引擎独立运行",
+                    vec![],
+                    None,
+                    Some("remote".into()),
+                    None,
+                    cfg.model.clone(),
+                    0,
+                ));
             }
             return;
         }
@@ -2386,42 +2767,73 @@ impl Session {
             plan.input.target, plan.input.problem_type, plan.input.description,
             serde_json::to_string(&observations).unwrap_or_default()
         );
-        let req = json!({
-            "endpoint": endpoint,
-            "model": cfg.model.clone().unwrap_or_else(|| "gpt-4o-mini".into()),
-            "api_key": self.llm_api_key.clone(),
-            "api_key_env": cfg.api_key_env.clone(),
-            "temperature": if cfg.temperature > 0.0 { cfg.temperature } else { 0.2 },
-            "messages": [
-                {"role": "system", "content": sys},
-                {"role": "user", "content": user}
-            ],
-            "timeout_s": 20
-        });
-        let resp = match self.runner.call_sidecar_value("llm", &req) {
+        let messages = json!([
+            {"role": "system", "content": sys},
+            {"role": "user", "content": user}
+        ]);
+        let started = std::time::Instant::now();
+        let call_res: Result<Value, String> = if is_local {
+            let req = json!({
+                "model_path": cfg.model_path.clone().unwrap_or_default(),
+                "device": cfg.device.clone().unwrap_or_else(|| "auto".into()),
+                "messages": messages,
+                "temperature": if cfg.temperature > 0.0 { cfg.temperature } else { 0.2 },
+                "max_new_tokens": 256,
+                "timeout_s": cfg.timeout_s(),
+            });
+            self.runner.call_npu("llm", &req)
+        } else {
+            let req = json!({
+                "endpoint": endpoint,
+                "model": cfg.model.clone().unwrap_or_else(|| "gpt-4o-mini".into()),
+                "api_key": self.llm_api_key.clone(),
+                "api_key_env": cfg.api_key_env.clone(),
+                "temperature": if cfg.temperature > 0.0 { cfg.temperature } else { 0.2 },
+                "messages": messages,
+                "timeout_s": 20
+            });
+            self.runner.call_sidecar_value("llm", &req).map_err(|e| e.to_string())
+        };
+        let resp = match call_res {
             Ok(v) => v,
             Err(e) => {
                 if let Some(plan) = self.ws.plan.as_mut() {
-                    plan.reflections.push(LlmReflection {
-                        stage: stage.into(), status: "error".into(),
-                        summary: "LLM 接口调用失败，已回退算法引擎".into(),
-                        suggestions: vec![], error: Some(e.to_string()),
-                        created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-                    });
+                    plan.reflections.push(mk_reflection(
+                        stage,
+                        "error",
+                        if is_local { "本机 NPU/OpenVINO LLM 调用失败，已回退算法引擎" } else { "LLM 接口调用失败，已回退算法引擎" },
+                        vec![],
+                        Some(e),
+                        Some(if is_local { "openvino".into() } else { "remote".into() }),
+                        cfg.device.clone(),
+                        cfg.model.clone().or_else(|| cfg.model_path.as_deref().map(|p| {
+                            std::path::Path::new(p).file_name().and_then(|x| x.to_str()).unwrap_or(p).to_string()
+                        })),
+                        started.elapsed().as_millis() as u64,
+                    ));
                 }
                 return;
             }
         };
         let ok = resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        let backend_meta = resp.get("backend").and_then(|v| v.as_str()).map(|s| s.to_string())
+            .or_else(|| Some(if is_local { "openvino".into() } else { "remote".into() }));
+        let device_meta = resp.get("device").and_then(|v| v.as_str()).map(|s| s.to_string()).or(cfg.device.clone());
+        let model_meta = resp.get("model").and_then(|v| v.as_str()).map(|s| s.to_string()).or(cfg.model.clone());
+        let duration_meta = resp.get("latency_ms").and_then(|v| v.as_u64()).unwrap_or(started.elapsed().as_millis() as u64);
         if !ok {
             if let Some(plan) = self.ws.plan.as_mut() {
-                plan.reflections.push(LlmReflection {
-                    stage: stage.into(), status: "error".into(),
-                    summary: "LLM 返回失败/未配置 API Key，已回退算法引擎".into(),
-                    suggestions: vec![],
-                    error: resp.get("error").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                    created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-                });
+                plan.reflections.push(mk_reflection(
+                    stage,
+                    "error",
+                    if is_local { "本机 NPU/OpenVINO LLM 返回失败，已回退算法引擎" } else { "LLM 返回失败/未配置 API Key，已回退算法引擎" },
+                    vec![],
+                    resp.get("error").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    backend_meta,
+                    device_meta,
+                    model_meta,
+                    duration_meta,
+                ));
             }
             return;
         }
@@ -2445,33 +2857,106 @@ impl Session {
                     rationale: s.get("rationale").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     confidence: conf,
                     overrides,
+                    semantic_prior: 0.0,
                 });
             }
         }
+        // beta5：语义打分模型对 LLM 候选/参数建议做小幅先验修正（仅排序置信度，仍须真实探测）
+        let mut sem_note = String::new();
+        let mut sem_meta: Option<SemanticScoreResp> = None;
+        let semantic_ready = cfg.local_openvino()
+            || cfg.semantic_model_path.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+        if semantic_ready && !suggestions.is_empty() && cfg.semantic_weight() > 0.0 {
+            let items: Vec<(String, String)> = suggestions
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let ov = serde_json::to_string(&s.overrides).unwrap_or_default();
+                    (format!("sug-{i}"), format!("{} {} {} {} {}", s.chain, s.title, s.rationale, s.tool.clone().unwrap_or_default(), ov))
+                })
+                .collect();
+            let query = format!(
+                "{} {} {} {}",
+                plan.input.target, plan.input.problem_type, plan.input.description,
+                plan.detected.chain.clone().unwrap_or_default()
+            );
+            if let Ok(r) = self.semantic_score_items(&cfg, &query, &items) {
+                let weight = cfg.semantic_weight();
+                let mut changed = 0usize;
+                for (i, s) in suggestions.iter_mut().enumerate() {
+                    if let Some(sc) = r.scores.get(&format!("sug-{i}")).copied() {
+                        let prior = (((sc - 0.5) * 2.0 * weight).clamp(-0.05, 0.05) * 1000.0).round() / 1000.0;
+                        s.semantic_prior = prior;
+                        s.confidence = ((s.confidence + prior).clamp(0.02, 0.99) * 1000.0).round() / 1000.0;
+                        if prior.abs() >= 0.0005 { changed += 1; }
+                    }
+                }
+                sem_note = format!("；语义先验修正 {} 条建议（{} / {} / {}）", changed, r.backend, r.device, r.model);
+                sem_meta = Some(r);
+            }
+        }
         if let Some(plan) = self.ws.plan.as_mut() {
+            let sem_backend = sem_meta.as_ref().map(|r| format!("{} / {}", r.backend, r.device));
+            let sem_model = sem_meta.as_ref().map(|r| r.model.clone());
+            let sem_ms = sem_meta.as_ref().map(|r| r.latency_ms).unwrap_or(0);
             for s in &suggestions {
                 let id = format!("hyp-llm-{}", plan.hypotheses.len() + 1);
                 if plan.hypotheses.iter().any(|h| h.chain == s.chain && h.status == HypothesisStatus::Selected) {
                     continue;
                 }
                 if let Some(meta) = chain_meta(&s.chain) {
-                    let detail = make_score(0.0, s.confidence, meta.cost, 0, vec![format!("LLM 建议：{}", s.rationale)]);
+                    let mut signals = vec![format!("LLM 建议：{}", s.rationale)];
+                    if s.semantic_prior.abs() >= 0.0005 {
+                        signals.push(format!(
+                            "模型语义先验 {:+.3}（{} · {}）",
+                            s.semantic_prior,
+                            sem_backend.clone().unwrap_or_else(|| "unknown".into()),
+                            sem_model.clone().unwrap_or_else(|| "-".into())
+                        ));
+                    }
+                    let mut detail = make_score(0.0, s.confidence, meta.cost, 0, signals);
+                    if s.semantic_prior.abs() >= 0.0005 {
+                        apply_semantic_prior(
+                            &mut detail,
+                            s.semantic_prior,
+                            &sem_backend.clone().unwrap_or_else(|| "unknown".into()),
+                            &sem_model.clone().unwrap_or_else(|| "-".into()),
+                            sem_ms,
+                        );
+                        if !detail.signals.iter().any(|x| x.starts_with("模型语义先验")) {
+                            detail.signals.push(format!("模型语义先验 {:+.3}", s.semantic_prior));
+                        }
+                    }
                     plan.hypotheses.push(Hypothesis {
                         id: id.clone(), chain: s.chain.clone(), title: s.title.clone(),
                         description: format!("LLM Agent 语义分支：{}", s.rationale),
                         status: HypothesisStatus::Candidate, score: detail.utility, confidence: s.confidence,
                         cost: meta.cost, response_diff: 0.0, priority: 0, score_detail: detail,
                         probe_tool: Some(meta.probe_tool.to_string()), probe_done: false,
-                        overrides: s.overrides.clone(), evidence: vec![format!("LLM：{}", s.rationale)],
-                        prune_reason: None, source: "llm".into(), parallel_group: None,
+                        overrides: s.overrides.clone(),
+                        evidence: {
+                            let mut ev = vec![format!("LLM：{}", s.rationale)];
+                            if s.semantic_prior.abs() >= 0.0005 {
+                                ev.push(format!("模型语义先验 {:+.3}", s.semantic_prior));
+                            }
+                            ev
+                        },
+                        prune_reason: None, source: if is_local { "llm-npu".into() } else { "llm".into() }, parallel_group: None,
                     });
                 }
             }
-            plan.reflections.push(LlmReflection {
-                stage: stage.into(), status: "ok".into(), summary, suggestions: suggestions.clone(),
-                error: None, created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-            });
-            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            plan.reflections.push(mk_reflection(
+                stage,
+                "ok",
+                format!("{}{}", summary, sem_note),
+                suggestions.clone(),
+                None,
+                backend_meta,
+                device_meta,
+                model_meta,
+                duration_meta,
+            ));
+            plan.updated_at = now_str();
             let _ = self.ws.save_state();
         }
     }
@@ -2550,6 +3035,25 @@ mod tests {
         let boosted = score_utility(0.5, 0.5, 2.0, 3);
         assert!((boosted - mid - 0.15).abs() < 0.001, "人工优先级 +3 应 +0.15 效用: {boosted} vs {mid}");
         assert_eq!(score_utility(1.0, 1.0, 0.0, 5), 1.0);
+    }
+
+    #[test]
+    fn normalize_chain_hint_prefers_specific_chains() {
+        assert_eq!(normalize_chain_hint("sqli_bool").as_deref(), Some("sqli_bool"));
+        assert_eq!(normalize_chain_hint("sqli_time").as_deref(), Some("sqli_time"));
+        assert_eq!(normalize_chain_hint("SQLi · 布尔盲注"), Some("sqli_bool".to_string()));
+        assert_eq!(normalize_chain_hint("布尔盲注").as_deref(), Some("sqli_bool"));
+        assert_eq!(normalize_chain_hint("sql注入").as_deref(), Some("sqli"));
+        assert_eq!(normalize_chain_hint("sqli").as_deref(), Some("sqli"));
+        assert_eq!(normalize_chain_hint("auto"), None);
+    }
+
+    #[test]
+    fn explicit_sqli_bool_numeric_url_gets_empty_quote() {
+        let input = test_input("http://127.0.0.1:8899/vuln/bool?id=1", "sqli_bool", "");
+        let p = build_plan(input.clone(), PlanBudget::default());
+        assert_eq!(p.detected.chain.as_deref(), Some("sqli_bool"));
+        assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_bool" && h.confidence > 0.9));
     }
 
     #[test]

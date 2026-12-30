@@ -68,7 +68,7 @@
       {/each}
     </div>
 
-    <div class="row" style="gap: 4px;">
+    <div class="row zip-row" style="gap: 4px;">
       <input class="input input-sm grow" type="text" placeholder="做题包 zip 保存路径（可空=默认）" bind:value={app.zipDest} />
       <button class="btn btn-xs" onclick={() => app.saveZip()}><Archive size={11} /> zip</button>
     </div>
@@ -76,10 +76,14 @@
     <hr class="hairline" />
 
     <div class="editor-wrap">
-      <div class="row-between">
-        <span class="mono truncate" style="font-size: 11.5px; color: var(--muted);">{app.activeArtifact ?? '未选择文件'}</span>
-        {#if app.editorDirty}<span class="chip chip-warn chip-sm">未保存</span>{/if}
-      </div>
+      {#if app.infoDensity === 'full' || app.editorDirty}
+        <div class="row-between editor-path-row">
+          {#if app.infoDensity === 'full'}
+            <span class="mono truncate editor-path-label" style="font-size: 11.5px; color: var(--muted);">{app.activeArtifact ?? '未选择文件'}</span>
+          {/if}
+          {#if app.editorDirty}<span class="chip chip-warn chip-sm">未保存</span>{/if}
+        </div>
+      {/if}
       {#if app.pendingOpenPath}
         <div class="editor-confirm" role="alertdialog" aria-label="未保存修改确认" data-testid="editor-confirm">
           <span>「{app.activeArtifact}」有未保存修改，确定放弃并打开「{app.pendingOpenPath}」？</span>

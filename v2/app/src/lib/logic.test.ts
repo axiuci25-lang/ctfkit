@@ -24,6 +24,7 @@ import {
   staggerDelay,
   expectedFactsForPlan,
   groupFactsByCategory,
+  selectKeyFacts,
   buildDagLayout,
   computeNodeDepths
 } from './logic';
@@ -47,6 +48,22 @@ describe('flag 提取与事实工具', () => {
     expect(factCategory('custom.key')).toBe('other');
     const miss = missingFacts({ 'target.url': 'http://x', flag: 'flag{a}' }, ['target.url', 'flag', 'sqli.columns']);
     expect(miss).toEqual(['sqli.columns']);
+  });
+
+  it('简洁模式关键事实：去重同值 web.kind，web.payload 提前', () => {
+    const facts = {
+      flag: 'flag{x}',
+      'web.chain': 'sqli',
+      'web.kind': 'sqli',
+      'target.url': 'http://127.0.0.1:8899/vuln/get?id=1',
+      'target.param': 'id',
+      'web.payload': "' union select 1--",
+      'sqli.columns': '3'
+    };
+    expect(selectKeyFacts(facts, 5)).toEqual(['flag', 'web.chain', 'target.url', 'target.param', 'web.payload']);
+    const diff = { ...facts, 'web.kind': 'xss', 'web.payload': '' };
+    expect(selectKeyFacts(diff, 6)).toContain('web.kind');
+    expect(selectKeyFacts({}, 5)).toEqual([]);
   });
 
   it('三栏自适应断点：1080p/2K 三栏，1366 双栏折叠', () => {

@@ -351,6 +351,69 @@ export function groupFactsByCategory(facts: Record<string, string>): FactGroup[]
   return defs.map((d) => ({ ...d, keys: buckets[d.id] })).filter((g) => g.keys.length > 0);
 }
 
+/**
+ * 简洁模式的事实黑板只保留关键事实（最多 limit 条）：
+ * flag → 当前链/目标 → 注入参数 → 链产出证据；其余事实折叠到「其余 N 条」。
+ */
+export function selectKeyFacts(
+  facts: Record<string, string>,
+  limit = 5,
+  detailKeys?: Record<string, { source?: string }>
+): string[] {
+  if (!facts || !Object.keys(facts).length) return [];
+  const max = Math.max(1, Math.min(8, Math.round(limit)));
+  const priority = [
+    'flag',
+    'web.flag',
+    'web.chain',
+    'target.url',
+    'target.param',
+    'web.payload',
+    'web.param',
+    'web.kind',
+    'sqli.bool_value',
+    'sqli.time_value',
+    'sqli.echo_col',
+    'sqli.tables',
+    'sqli.columns',
+    'web.scan_payload',
+    'web.final_url',
+    'web.uploaded_url',
+    'web.evidence',
+    'web.scan_evidence',
+    'sqli.value',
+    'sqli.flag_table',
+    'sqli.flag_column'
+  ];
+  const picked: string[] = [];
+  const hasFlag = Boolean(facts.flag || facts['web.flag']);
+  const skipKeys = new Set<string>();
+  if (hasFlag) {
+    skipKeys.add('web.flag');
+    skipKeys.add('flags');
+  }
+  // web.kind 与 web.chain 同值时视为重复信息，不占关键事实名额
+  if (facts['web.chain'] && facts['web.kind'] === facts['web.chain']) skipKeys.add('web.kind');
+  const push = (key: string) => {
+    if (picked.length >= max || picked.includes(key)) return;
+    if (!(key in facts)) return;
+    if (skipKeys.has(key)) return;
+    picked.push(key);
+  };
+  for (const key of priority) push(key);
+  // 优先级列表不足时，用用户录入的事实补齐，再按 key 排序补齐（跳过重复/噪声字段）
+  if (picked.length < max && detailKeys) {
+    const userKeys = Object.keys(detailKeys).sort().filter((k) => detailKeys[k]?.source === 'user');
+    for (const key of userKeys) push(key);
+  }
+  const noise = new Set(['flags', 'web.flag', 'target.base', 'target.quote', 'target.comment']);
+  for (const key of Object.keys(facts).sort()) {
+    if (noise.has(key) || skipKeys.has(key)) continue;
+    push(key);
+  }
+  return picked;
+}
+
 // ---------------- Plan DAG 布局（纯函数，用于 DAG 抽屉与单测） ----------------
 
 export interface DagNodePos {

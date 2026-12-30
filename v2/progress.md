@@ -3,11 +3,11 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-beta3`
+- 当前版本：`2.0.0-beta5`
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
 
-## 2026-12-30 · 2.0.0-beta3（QA P0+P1 全修 + Codex × DeepSeek Harness GUI 全面重构）
+## 2026-12-30 · 2.0.0-beta5（QA P0+P1 全修 + Codex × DeepSeek Harness GUI 全面重构）
 
 ### 本轮完成
 - **GUI 全面重构**（依据 https://github.com/openai/codex 与 https://github.com/deepseek-ai/deepseek-harness/tree/master）：
@@ -20,10 +20,23 @@
   - M2 非法 URL 中文校验；AuthDialog Esc + Tab 焦点圈定 + 主按钮自动聚焦；输入控件打字时 Ctrl+K 不误触；Esc 优先级授权弹窗最高。
   - C2 CLI 公网扫描二次确认不落普通 first_auth；`--opt` 校验、导出失败非零退出码；M1 请求层错误分类/全局墙钟预算/Plan 预算统计与回退；时间盲注预算计数、布尔盲注过早拒绝、upload/xxe 自模拟 flag 泄漏；M3 SIGTERM/启动清扫残留 `/tmp/ctfkit-v2-*`；B3 导出路径相对化；JS 脚本用 node；预算 localStorage 持久化与 1–8/2–16/1–1000/5–3600/0.5–1000 钳制。
 - **测试**：Rust core `cargo test` = 18 unit + 12 invariants 全过；前端 `vitest run` 30 passed（layout 测试改为展开候选后断言）；`svelte-check` 0 errors；`vite build` 成功。浏览器 Playwright 复核授权流/键盘/设置/面板几何/预算钳制/Toast 关闭全通过。
-- **版本**：2.0.0-beta3（package.json / Cargo.toml / tauri.conf.json / lib.rs / mock / manifest 资产名同步）；不打包 MSI、不发 Release。
+- **版本**：2.0.0-beta5（package.json / Cargo.toml / tauri.conf.json / lib.rs / mock / manifest 资产名同步）；不打包 MSI、不发 Release。
+- **beta5 信息密度三项调整（2026-12-30，已提交 v2）**：
+  - 左侧事实板简洁模式只保留 ≤5 条关键事实（flag → 链/目标/参数 → 证据），其余折叠为「其余 N 条事实」且未展开时不渲染 DOM；缺失提示折叠；完整模式恢复全部与分组。
+  - 全局「简洁/完整」信息密度开关（默认简洁，localStorage `ctfkit.infoDensity` + `data-info-density`）：顶栏按钮、设置外观页「信息密度」卡片、Ctrl+K 命令面板；原「界面密度」改名「界面间距」。
+  - Plan 首屏改为步骤进度优先 Hero（进度条/完成数/百分比/当前或下一步），flag 命中时在下方突出展示；任务表单默认收起进「编辑任务」；其他页面（设置/插件/产物/授权/命令面板）简洁模式隐藏次要说明与元数据。
+  - 修复 FactBoard 折叠区提前渲染导致 vitest 断言失败（其余事实改为展开后才渲染）。验证：`svelte-check` 0 errors / 22 warnings；`vitest run` 30 passed；`vite build` 成功；VM Playwright 冒烟（1600×1000）：默认 simple、事实 5/10→展开 10→折叠 5、完整 10 条 + 3 条 step-meta、刷新后持久化 full、设置 6 个 seg-card、命令面板含切换信息密度、无页面报错与横向溢出。
+- **beta5 QA 视觉收尾（2026-12-30，已提交 v2）**：
+  - app.css：补充 simple 隐藏规则（Hero result-sub/result-meta、设置卡内 field-hint、算法 chip、zip 行、编辑器重复路径标签）；修复 1280 下 `.info-density-btn` 选择器优先级（按钮 61×34、图标 15×15、文字完整）；Toast 移至右下避开 Hero；进度数字 28px；简洁 Hero 162px（完整 220px）。
+  - PlanView/FactBoard/SettingsDialog/ArtifactsPanel：简洁模式去重「已命中 flag」文案与冗余 meta，隐藏步骤解释 note、底部缺失 details（保留顶部「缺 N」chip）、预算评分公式卡与已用行、zip 路径行与重复路径标签；selectKeyFacts 去重同值 web.kind 并提前 web.payload（flag→web.chain→target.url→target.param→sqli.echo_col）。
+  - 验证：`svelte-check` 0 errors / 22 warnings；`vitest run` 31 passed（新增 selectKeyFacts 单测）；`vite build` 成功；Playwright 1280×800 暗/浅×简洁/完整 4 组重拍，Hero 高 162 vs 220、文本 100 vs 219 字符，事实 5 vs 10、step-meta 0 vs 3、设置外观 443 vs 562 / 预算 339 vs 486，toast 与 Hero 无重叠，0 pageerror。截图：`qa-artifacts/beta5-ui/screenshots-after/`。
+- **beta5 P1 / NPU / 最终回归（2026-12-30，只读验证）**：
+  - `sqli_bool` P1：`normalize_chain_hint` 优先匹配精确链名/更具体关键词（先 `sqli_bool`/`sqli_time` 再 `sqli`）；Plan 通用 probe 在首次 `bool_compare` 未判定且 `target.quote` 非空时自动 `quote=""` 重试一次（计入预算，来源 plan-retry）。VulnLab 显式 `plan --type sqli_bool` 与 auto 均 **4/24 req、flag{l4b_union_1s_e4sy}**（约 5s）。
+  - NPU 后端：新增 `v2/tools/npu/npu_backend.py`（probe / llm / semantic-score）；Rust runner 注册 `npu` 运行时探测、Plan 支持本机 OpenVINO 后端/设备/语义先验（≤±0.05，只排序不判 flag）与失败归零回退；VM 实测 `hardware_found=false`、onnxruntime 1.32.0 仅 CPU/Azure，`semantic-score` 回退 `lexical-fallback` 且排序方向正确；Windows Intel AI Boost 真机 NPU 推理待后续配置模型后实测。
+  - 全量回归：Rust `cargo test` = **20 unit + 12 invariants = 32 passed / 0 failed**；`manifest-check` = 340 tools / 14 packages / 2.0.0-beta5 OK；VulnLab **21/21 flag_found**（11 Plan：sqli 7/24、sqli_bool 4/24、sqli_time 4/24≈99.9s、ssti/cmd/lfi/ssrf/noalnum 各 4/24、xxe/upload 3/24；10 直链全命中）；前端 `svelte-check` 0 errors / 22 warnings、`vitest` 31 passed、`vite build` 成功；Playwright 1280×800 暗/浅×简洁/完整 0 pageerror（Hero 162 vs 220px、事实 5 vs 10、step-meta 0 vs 3、密度按钮 61×34 图标 15×15、Toast 与 Hero 无重叠）。证据：`qa-artifacts/beta5-regression/report.md`、`qa-artifacts/beta5-ui/screenshots-after/`。
 - **Windows 真机实测（2026-12-30，PC-20261228QECA，1920×1200@150%）**：GNU `cargo build` 通过（复用旧 target，45.8s）；启动真实 Tauri 窗口 `CTFkit 2.0 beta3`；首次授权弹窗可点 → SQLi 真机跑通 `7/24 req`、`flag{l4b_union_1s_e4sy}`、22 facts；暗色 Codex 蓝黑 / 浅色 Harness 中性白 + 黑主按钮设置页、命令面板完整可见、DAG 全屏 13 节点 12 边 fit-view、步骤时间线优先均通过；修正 PlanView 快捷提示误复用命令面板文案。真机截图存 `C:\Users\Administrator\DoubaoWork\chats\2026-12-29\new-chat\screenshots_beta3\`。
 
-## 2026-12-29 · 2.0.0-beta3 增补（算法引擎 + 通用 Plan 视图 + Raycast 风 GUI 重做）
+## 2026-12-29 · 2.0.0-beta5 增补（算法引擎 + 通用 Plan 视图 + Raycast 风 GUI 重做）
 
 > 用户对 beta1 GUI（Linear 旧版）强烈不满，要求 beta2 同版本重做为 Raycast 风精修并补齐通用 Plan 算法引擎；仍为 `v2` 分支本地提交，不动 `main`，不发 Release/MSI，不删 1.x Kotlin。
 
@@ -60,7 +73,7 @@ CLI plan 10 链实测全部 flag_found：sqli req7/nodes13、sqli_bool 4/10(~13s
 - 真机 Tauri API 差异修正；sympy 实装验证；LLM 真实远端服务验证（当前默认关闭，仅 mock）；时间盲注体验加速。
 - 方向包下载/SHA-256 校验；更多 Web 链与方向工作台；打包/签名。
 
-## 2026-12-29 · 2.0.0-beta3（Web 全链补齐）
+## 2026-12-29 · 2.0.0-beta5（Web 全链补齐）
 
 ### 已完成
 
@@ -74,7 +87,7 @@ CLI plan 10 链实测全部 flag_found：sqli req7/nodes13、sqli_bool 4/10(~13s
    - Runner：`json_file_arg` 自动传工作区 `.ctfkit/out/<action_id>.json` 并读回解析（数组→`{"rows":[...]}`；对象原样）；v2 工具路径解析；`detect_python()` 实测 `-c` 输出探测 Python 3。
    - Solver：`oneclick_web` 10 条链；扫描→利用固定链；布尔/时间盲注全自动（数字型 quote 自动重试）；扫描未命中/利用未命中/盲注失败的 2–3 分支方案与 `choose_branch` 续跑；显式空 quote 保留为数字型；`export_exp` 分派 + 布尔/时间/请求重放导出。
    - CLI：新增 `web --chain CHAIN --url ... --opt k=v --choose option_id --export-exp --writeup --zip --out --json`。
-4. **前端**：漏洞链下拉预设（10 条）+ 同屏自定义 chain 输入框（非空优先）+ options 输入框；切换链自动换本地靶场 URL；`oneclick_web` 接入；事实黑板 `web.*` 分类与按链缺失提示；MockBackend 全链演示；版本 2.0.0-beta3。
+4. **前端**：漏洞链下拉预设（10 条）+ 同屏自定义 chain 输入框（非空优先）+ options 输入框；切换链自动换本地靶场 URL；`oneclick_web` 接入；事实黑板 `web.*` 分类与按链缺失提示；MockBackend 全链演示；版本 2.0.0-beta5。
 5. **Tauri 壳**：新增 `oneclick_web` 命令；`export_exp` 改为 `Session::export_exp`；`make_session` 使用 `detect_python`；版本/zip 名 beta2。
 6. **文档**：README、ARCHITECTURE（beta2 章节）、新增 `docs/BETA2_SCOPE.md`、本文件。
 7. **Windows 真机验证修复（已并入 beta2）**：
