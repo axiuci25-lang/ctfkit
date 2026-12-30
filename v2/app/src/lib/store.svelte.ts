@@ -11,6 +11,7 @@ import type {
   LabSubmitResult,
   LlmConfig,
   ManifestInfo,
+  PackageStatus,
   Plan,
   PlanBudget,
   PlanInput,
@@ -23,7 +24,7 @@ import type {
   WebChain,
   WorkspaceSnapshot
 } from './types';
-import { parseGlobalInput, validateHttpUrl, errorText, safeHostname, type LayoutMode } from './logic';
+import { parseGlobalInput, validateHttpUrl, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
 import { DEMO_LAB_CHALLENGES } from './labRefs';
 
 export interface Toast {
@@ -194,6 +195,11 @@ class AppState {
   manualError = $state<string | null>(null);
   pendingManual = $state<{ toolId: string; overrides: Record<string, unknown> } | null>(null);
 
+  // 插件包（方向包 / 离线全量包）：状态来自 Rust core 的本地缓存目录
+  packageStatuses = $state<PackageStatus[]>([]);
+  packageBusyId = $state<string | null>(null);
+  packageError = $state<string | null>(null);
+
   // 本地靶场（VulnLab）
   labStatus = $state<LabStatus>({
     running: false,
@@ -241,6 +247,10 @@ class AppState {
     return this.snapshot?.flags ?? [];
   }
 
+  packageStatusOf(id: string): PackageStatus | null {
+    return this.packageStatuses.find((p) => p.id === id) ?? null;
+  }
+
   get plan(): Plan | null {
     return this.snapshot?.plan ?? null;
   }
@@ -255,6 +265,91 @@ class AppState {
 
   dismissToast(id: number) {
     this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  async refreshPackages(showError = false) {
+    try {
+      const list = await invokeCmd<PackageStatus[]>('package_status', {});
+      this.packageStatuses = Array.isArray(list) ? list : [];
+      this.packageError = null;
+    } catch (e) {
+      this.packageError = errorText(e);
+      if (showError) this.toast('err', `读取插件包状态失败：${this.packageError}`);
+    }
+  }
+
+  private async afterPackageChange(st: PackageStatus, verb: string) {
+    await this.refreshPackages();
+    const meta = [
+      st.version ? `v${st.version}` : '',
+      st.source === 'builtin' ? '内置' : st.source === 'offline' ? '离线导入' : '下载安装',
+      st.file_count != null ? `${st.file_count} 文件` : '',
+      st.bytes != null ? formatBytes(st.bytes) : '',
+      st.verified ? 'SHA-256 已校验' : ''
+    ].filter(Boolean);
+    this.toast('ok', `${verb}「${st.name}」${meta.length ? `（${meta.join(' · ')}）` : ''}`);
+  }
+
+  async installPackage(id: string, opts?: { url?: string; sha256?: string }): Promise<boolean> {
+    if (this.packageBusyId) return false;
+    this.packageBusyId = id;
+    try {
+      const st = await invokeCmd<PackageStatus>('package_install', {
+        id,
+        url: opts?.url?.trim() || null,
+        sha256: opts?.sha256?.trim() || null
+      });
+      await this.afterPackageChange(st, '已安装');
+      return true;
+    } catch (e) {
+      this.toast('err', `安装失败：${errorText(e)}`);
+      return false;
+    } finally {
+      this.packageBusyId = null;
+    }
+  }
+
+  async importPackage(id: string, path: string, sha256?: string): Promise<boolean> {
+    if (this.packageBusyId) return false;
+    this.packageBusyId = id;
+    try {
+      const st = await invokeCmd<PackageStatus>('package_import', {
+        id,
+        path: path.trim(),
+        sha256: sha256?.trim() || null
+      });
+      await this.afterPackageChange(st, '已导入');
+      return true;
+    } catch (e) {
+      this.toast('err', `离线导入失败：${errorText(e)}`);
+      return false;
+    } finally {
+      this.packageBusyId = null;
+    }
+  }
+
+  async removePackage(id: string): Promise<boolean> {
+    if (this.packageBusyId) return false;
+    this.packageBusyId = id;
+    try {
+      const st = await invokeCmd<PackageStatus>('package_remove', { id });
+      await this.refreshPackages();
+      this.toast('info', `已卸载「${st.name}」并清理本地缓存`);
+      return true;
+    } catch (e) {
+      this.toast('err', `卸载失败：${errorText(e)}`);
+      return false;
+    } finally {
+      this.packageBusyId = null;
+    }
+  }
+
+  async openPackageDir() {
+    try {
+      await invokeCmd<void>('open_package_dir', {});
+    } catch (e) {
+      this.toast('err', `打开缓存目录失败：${errorText(e)}`);
+    }
   }
 
   async init() {
@@ -320,6 +415,7 @@ class AppState {
         this.toast('err', `未检测到 Python 运行时：${rt.python.install_hint ?? '请安装 Python 3.10+'}`);
       }
       this.ready = true;
+      await this.refreshPackages(false);
       this.handleLayout(typeof window !== 'undefined' ? window.innerWidth : 1440);
     } catch (e) {
       this.toast('err', `初始化失败：${errorText(e)}`);

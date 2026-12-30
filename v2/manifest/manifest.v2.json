@@ -2,7 +2,7 @@
  "schema": 2,
  "app": {
   "name": "CTFkit",
-  "version": "2.0.0-canary2",
+  "version": "2.0.0-canary3",
   "binary": "ctfkit"
  },
  "directions": [
@@ -119,7 +119,7 @@
    "tier": "core",
    "directions": [],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-core.zip",
+   "asset": "ctfkit-2.0.0-canary3-core.zip",
    "size_hint": "随安装包内置",
    "python_deps": [],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
@@ -134,7 +134,7 @@
     "web"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-web.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-web.zip",
    "size_hint": "~8MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -148,7 +148,7 @@
     "pwn"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-pwn.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-pwn.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "z3-solver",
@@ -166,7 +166,7 @@
     "crypto"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-crypto.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-crypto.zip",
    "size_hint": "~5MB",
    "python_deps": [
     "z3-solver",
@@ -184,7 +184,7 @@
     "reverse"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-reverse.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-reverse.zip",
    "size_hint": "~7MB",
    "python_deps": [
     "z3-solver",
@@ -202,7 +202,7 @@
     "misc"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-misc.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-misc.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "sympy"
@@ -219,7 +219,7 @@
     "traffic"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-traffic.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-traffic.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -233,7 +233,7 @@
     "ai-security"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-canary2-pack-ai-security.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-ai-security.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -248,7 +248,7 @@
     "lab"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-pack-academy.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-academy.zip",
    "size_hint": "~12MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -262,7 +262,7 @@
     "cloud"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-pack-cloud.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-cloud.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -276,7 +276,7 @@
     "chain"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-pack-chain.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-chain.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -290,7 +290,7 @@
     "mobile"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-pack-mobile.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-mobile.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -304,7 +304,7 @@
     "ops"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-pack-ops.zip",
+   "asset": "ctfkit-2.0.0-canary3-pack-ops.zip",
    "size_hint": "~3MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null
@@ -318,7 +318,7 @@
     "*"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-canary2-offline-full.zip",
+   "asset": "ctfkit-2.0.0-canary3-offline-full.zip",
    "size_hint": "~90MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
    "sha256": null

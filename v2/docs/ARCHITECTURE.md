@@ -14,10 +14,11 @@
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
-│                      Rust core（v2/core，crate ctfkit-core 2.0.0-canary2）        │
+│                      Rust core（v2/core，crate ctfkit-core 2.0.0-canary3）        │
 │  workspace.rs  临时工作区(默认, 关闭即清理) / 持久工作区 / writeup.md / zip       │
 │  facts.rs      事实黑板 FactStore（BTreeMap<key, Fact{value,source,updated_at}>）│
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │
+│  packages.rs   插件包缓存：curl 下载 / SHA-256 / 安全解压 zip / 状态 / 离线导入 / 卸载 │
 │  manifest.rs   manifest v2：ToolDef + Contract(consumes/produces/next/branches)   │
 │  runner.rs     Runner v2：白名单校验 → sidecar 执行 → 解析 --json → 写事实 →       │
 │                flag 正则提取 → 产物登记 → 动作记录持久化；Plan 预算钩子             │
@@ -111,7 +112,16 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `hash_hint` | hash←`sqli.hash` | `sqli.hash_type` | — |
 | `flag_hunt` | url/param/quote/comment/max-cols←`sqli.columns` | `sqli.flag_hunt_tables/values` | — |
 
-**插件包（`packages[]`，14 个）**：`core`（内置）+ `default`（web/pwn/crypto/reverse/misc/traffic/ai-security 七大方向，默认启用）+ `ondemand`（academy/cloud/chain/mobile/ops + `full-offline` 离线全量扩展包）；每个包带 `asset`、`url_template`（GitHub Releases 附件）、`sha256`（发布时回填，beta1 为 null）、`size_hint`。
+**插件包（`packages[]`，14 个）**：`core`（内置）+ `default`（web/pwn/crypto/reverse/misc/traffic/ai-security 七大方向，默认启用）+ `ondemand`（academy/cloud/chain/mobile/ops + `full-offline` 离线全量扩展包）；每个包带 `asset`、`url_template`（GitHub Releases 附件，支持 `{version}` / `{asset}` 占位）、`sha256`（发布时回填，开发节点可为 null）、`size_hint`。
+
+**插件包管理（`core/src/packages.rs`）**：
+- 缓存目录 `<app_local_data_dir>/packages/`（可用环境变量 `CTFKIT_PACKAGE_DIR` 覆盖）：`<id>/` 解压内容 + `<id>.meta.json` 记录 `version/asset/sha256/verified/source/file_count/bytes/installed_at`。
+- `status_all()` 返回内置（core/default）、按需已安装 / 未安装 / 可更新 / 损坏状态，并给出缓存路径与校验信息。
+- `install_from_url()`：默认按 `url_template` 渲染 GitHub Releases 下载地址，也支持显式镜像 URL；通过系统 `curl`（参数数组、不经过 shell）下载到临时文件；校验 64 位 SHA-256（显式覆盖 > manifest 回填；都没有则拒绝安装），通过后安全解压到 staging 再原子替换旧目录。
+- `install_from_file()`：离线 zip 导入，走同一 SHA-256 校验 / 安全解压 / 落盘流程；`remove_package()` 只允许卸载 ondemand 包并清理目录与记录。
+- 安全：仅允许 http/https 且拒绝空白/引号/反斜杠/控制字符；zip 拒绝绝对路径、`..`、盘符冒号、符号链接，限制 20000 文件 / 1GiB 解压体积 / 512MiB 下载体积；校验失败或解压异常不破坏已安装旧版本。
+- 前端 `PluginPanel.svelte`：展示按需包状态（版本/来源/文件数/大小/SHA-256 前缀）、下载安装 / 更新 / 重新下载 / 卸载按钮，以及「离线包 / 镜像安装」卡片（目标包下拉 + 本地 zip 路径 + 自定义 URL + 手动 SHA-256）；`manifest.sha256` 未回填时下载按钮禁用并提示可用离线/镜像安装。
+- 当前 all 340 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。
 
 ## 5. Runner v2（`runner.rs`）
 
@@ -163,7 +173,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 
 ## 8. Tauri IPC（`v2/app/src-tauri/src/lib.rs`）
 
-状态：`AppState { session: Mutex<Option<Session>>, repo, manifest, sidecar, scripts }`；启动时解析仓库根目录（`CTFKIT_REPO` 或从可执行文件/当前目录向上查找 `scripts/manifest.json` + `v2/manifest/manifest.v2.json`）。`RunEvent::Exit` 时取走 Session 并 `ws.close()` 清理临时工作区。
+状态：`AppState { session: Mutex<Option<Session>>, lab: Mutex<Option<LabProcess>>, repo, manifest, sidecar, scripts, pkg_dir }`；启动时解析仓库根目录（`CTFKIT_REPO` 或从可执行文件/当前目录向上查找 `scripts/manifest.json` + `v2/manifest/manifest.v2.json`），`pkg_dir` 取 `CTFKIT_PACKAGE_DIR` 或 `app_local_data_dir()/packages`。`RunEvent::Exit` 时停止内置靶场、取走 Session 并 `ws.close()` 清理临时工作区。
 
 | 命令 | 说明 |
 |---|---|
@@ -183,7 +193,9 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `run_script(name, code, lang)` | 保存并运行用户脚本（python/javascript） |
 | `read_file(path)` / `write_file(path, content)` | 工作区内读写（防目录穿越） |
 | `export_exp` / `export_writeup` / `save_zip(dest)` | 导出脚本（按当前链分派 UNION/布尔盲注/时间盲注/Web 请求重放）/ writeup / 做题包 zip |
-| `manifest_info` / `probe_runtimes` | 版本、工具数、插件包元数据 / 运行时探测 |
+| `manifest_info` / `manifest_tools` / `probe_runtimes` | 版本、工具数、插件包元数据 / 全部工具定义 / 运行时探测 |
+| `package_status` / `package_install(id,url?,sha256?)` / `package_import(id,path,sha256?)` / `package_remove(id)` / `open_package_dir` | 插件包状态 / GitHub 或镜像下载（async + spawn_blocking）/ 离线 zip 导入 / 卸载 / 打开本地缓存目录 |
+| `lab_status` / `lab_start(port?)` / `lab_stop` / `open_external(url)` | 本地 VulnLab 起停与状态 / 打开 http(s) 外部链接 |
 | `set_ai_key` / `get_ai_key` / `clear_ai_key` | AI Key：Windows 存 Credential Manager（keyring 3 `windows-native`），不写配置文件；读取兼容环境变量；非 Windows beta1 仅进程内存 |
 
 > 所有自定义命令使用 `#[tauri::command(rename_all = "snake_case")]`，与前端传入的 snake_case 参数键一致。

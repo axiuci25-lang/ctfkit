@@ -9,10 +9,12 @@ import type {
   Hypothesis,
   LabStatus,
   ManifestInfo,
+  PackageStatus,
   Plan,
   PlanBudget,
   PlanInput,
   PlanNode,
+  PluginPackage,
   RunRecord,
   RuntimeInfo,
   ScoreDetail,
@@ -26,26 +28,32 @@ import type {
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.0-canary2',
+  version: '2.0.0-canary3',
   tool_count: 340,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-canary3-offline-full.zip', size_hint: '~90MB' }
   ]
 };
+
+const DEMO_PACKAGE_URL = 'https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}';
+for (const p of DEMO_PACKAGES.packages) {
+  p.url_template = DEMO_PACKAGE_URL;
+  if (p.tier === 'ondemand' && !p.sha256) p.sha256 = 'a'.repeat(64);
+}
 
 const DEMO_FLAG = 'flag{l4b_union_1s_e4sy}';
 
@@ -193,6 +201,33 @@ export class MockBackend {
     pid: null,
     hint: '本地靶场未启动（浏览器 Mock）'
   };
+  installedPackages: Record<string, { version: string; sha256: string; source: string; installed_at: number; file_count: number; bytes: number }> = {};
+
+  packageStatusFor(p: PluginPackage): PackageStatus {
+    const builtin = p.tier === 'core' || p.tier === 'default';
+    const meta = this.installedPackages[p.id];
+    return {
+      id: p.id,
+      name: p.name,
+      desc: p.desc,
+      tier: p.tier,
+      asset: p.asset,
+      size_hint: p.size_hint ?? null,
+      builtin,
+      installed: builtin || !!meta,
+      path: meta ? `mock/packages/${p.id}` : null,
+      version: meta?.version ?? (builtin ? DEMO_PACKAGES.version : null),
+      sha256_expected: p.sha256 ?? null,
+      sha256_actual: meta?.sha256 ?? null,
+      verified: builtin || !!meta,
+      source: builtin ? 'builtin' : meta?.source ?? null,
+      installed_at: meta?.installed_at ?? null,
+      file_count: meta?.file_count ?? null,
+      bytes: meta?.bytes ?? null,
+      update_available: !!meta && meta.version !== DEMO_PACKAGES.version,
+      error: null
+    };
+  }
 
   run_tool(toolId: string, overrides: Record<string, unknown>): { record: RunRecord; workspace: WorkspaceSnapshot } {
     const tool = DEMO_TOOLS.find((t) => t.id === toolId);
@@ -248,7 +283,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.0.0-canary2'
+      version: '2.0.0-canary3'
     };
   }
 
@@ -1015,6 +1050,43 @@ export class MockBackend {
         return DEMO_PACKAGES as T;
       case 'manifest_tools':
         return DEMO_TOOLS as T;
+      case 'package_status':
+        return DEMO_PACKAGES.packages.map((p) => this.packageStatusFor(p)) as T;
+      case 'package_install':
+      case 'package_import': {
+        const id = String(args.id ?? '');
+        const pkg = DEMO_PACKAGES.packages.find((p) => p.id === id);
+        if (!pkg) throw new Error(`未知插件包：${id}`);
+        if (pkg.tier !== 'ondemand') throw new Error(`${id} 随安装包内置，无需下载或卸载`);
+        if (cmd === 'package_import' && !String(args.path ?? '').trim()) {
+          throw new Error('请输入离线 zip 路径');
+        }
+        if (cmd === 'package_install' && !args.url && !pkg.url_template) {
+          throw new Error('未声明 url_template，无法下载');
+        }
+        const rawSha = String(args.sha256 ?? pkg.sha256 ?? '').trim();
+        if (!rawSha) throw new Error(`${id} 缺少 SHA-256 校验值`);
+        if (!/^[0-9a-fA-F]{64}$/.test(rawSha)) throw new Error('SHA-256 必须是 64 位十六进制字符串');
+        this.installedPackages[id] = {
+          version: DEMO_PACKAGES.version,
+          sha256: rawSha.toLowerCase(),
+          source: cmd === 'package_install' ? 'download' : 'offline',
+          installed_at: Math.floor(Date.now() / 1000),
+          file_count: 12,
+          bytes: 4 * 1024 * 1024
+        };
+        return this.packageStatusFor(pkg) as T;
+      }
+      case 'package_remove': {
+        const id = String(args.id ?? '');
+        const pkg = DEMO_PACKAGES.packages.find((p) => p.id === id);
+        if (!pkg) throw new Error(`未知插件包：${id}`);
+        if (pkg.tier !== 'ondemand') throw new Error(`${id} 随安装包内置，无需下载或卸载`);
+        delete this.installedPackages[id];
+        return this.packageStatusFor(pkg) as T;
+      }
+      case 'open_package_dir':
+        return undefined as T;
       case 'run_tool': {
         const res = this.run_tool(String(args.tool_id ?? ''), (args.overrides as Record<string, unknown>) ?? {});
         return res as T;

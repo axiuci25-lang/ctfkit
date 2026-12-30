@@ -1,11 +1,29 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-canary2：手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）
+# CTFkit 2.0 — `v2` 分支（2.0.0-canary3：插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
-> 本次更新为 **2.0.0-canary2 节点**：在 canary1（NPU 子进程超时治理 + LLM/NPU 配置持久化 + 工作区自动重放）基础上，新增「手动做题（旧版 340 工具库）」与「本地靶场（VulnLab）」两个清晰入口，重做 VulnLab Web 首页并加入 7 个官方 CTF 真题 / 公开题库入口；版本号统一到 `2.0.0-canary2` 并重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
+> 本次更新为 **2.0.0-canary3 节点**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载；版本号统一到 `2.0.0-canary3` 并重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
 
-## canary2 本次变更（手动做题 / 靶场入口 + 靶场页优化 + CTF 真题精选）
+## canary3 本次变更（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
+
+- **Rust core 插件包模块（`v2/core/src/packages.rs`，新增 7 个单元测试）**：
+  - `PackageStatus / InstalledMeta`：内置（core/default）/ 按需已安装 / 未安装 / 可更新 / 损坏状态，含版本、来源（builtin/download/offline）、路径、文件数、字节数、SHA-256、校验标记与安装时间。
+  - 纯 Rust SHA-256（流式 `Sha256`，无新增依赖），校验 manifest 回填值或调用方显式提供的 64 位十六进制校验值；两者都没有时**拒绝安装**，校验失败绝不落盘。
+  - `install_from_url`：按 `url_template`（`{version}`/`{asset}`）渲染 GitHub Releases 地址，也支持镜像 URL；通过系统 `curl` 参数数组下载（不经过 shell，Windows 隐藏控制台），限制 512MiB。
+  - `install_from_file`：离线 zip 导入走同一校验与落盘流程；`remove_package` 只允许卸载 ondemand 包并清理目录与安装记录。
+  - 安全解压 `extract_zip_safe`：拒绝绝对路径、`..`、盘符冒号、符号链接、空压缩包；限制 20000 文件 / 1GiB 解压体积；先解压到 staging，再替换旧目录（失败回滚），安装记录原子写入 `<id>.meta.json`。
+  - 本地缓存目录：`CTFKIT_PACKAGE_DIR` 或 `app_local_data_dir()/packages`，布局 `<id>/` + `<id>.meta.json`。
+- **Tauri 命令层（`v2/app/src-tauri/src/lib.rs`）**：`AppState` 增加 `pkg_dir`；新增 `package_status / package_install / package_import / package_remove / open_package_dir` 并注册；下载/导入在 `spawn_blocking` 中执行避免阻塞 UI；`manifest.rs` 的 `PluginPackage` 保留 `url_template` 字段供后端解析。
+- **前端插件面板（`PluginPanel.svelte` + store/mock/types）**：
+  - 按需包卡片显示已安装 / 未安装 / 可更新状态、版本、来源、文件数、大小与 SHA-256 前缀；支持「下载安装 / 更新 / 重新下载 / 卸载」。
+  - 新增「离线包 / 镜像安装」卡片：目标按需包下拉、本地 zip 路径、自定义下载 URL、手动 SHA-256 输入与导入/安装按钮，可打开本地缓存目录。
+  - manifest 未回填 `sha256` 时禁用一键下载并明确提示可用离线/镜像安装手动提供校验值；MockBackend 与 `views.test.ts` 新增 2 个 UI 流程测试（下载→卸载→离线导入→自定义 URL 安装；缺 SHA 禁用提示）。
+- **验证（VM）**：Rust core `cargo test` → **29 unit + 12 invariants = 41 passed / 0 failed**（新增 packages 7 项：SHA 向量/流式、URL 与校验值规范化、状态、离线安装卸载、SHA 缺失/不匹配拒绝、zip-slip/空包拒绝、本地 HTTP 下载安装）；前端 `npx vitest run` → **40 passed（4 files：views 6 / layout 6 / settings 3 / logic 25）**；`npx svelte-check --tsconfig ./tsconfig.json` → **0 errors / 24 warnings**；`npx vite build` 成功；`manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。Python VulnLab 回归 25 passed / 0 failed。
+- **Windows 构建校验**：本次执行时 Windows 真机（PC-20261228QECA）处于离线状态，未能做真机截图/交互复验；已在 VM 安装 `x86_64-pc-windows-gnu` 目标并用 `cargo check --target x86_64-pc-windows-gnu --manifest-path v2/app/src-tauri/Cargo.toml` 通过（覆盖 `package_*` 命令与 `AppState.pkg_dir` 类型/借用检查；资源编译用本地 stub windres 绕过，仅用于检查）。Windows 真机上线后需补：插件面板下载/离线导入/卸载交互与缓存目录落盘复验。
+- **版本与发布**：版本统一到 `2.0.0-canary3`（前端 `package.json`/`package-lock.json`/`TopBar`/`mock`/`layout.test.ts`，Tauri `Cargo.toml`/`Cargo.lock`/`tauri.conf.json`/`lib.rs`，Rust core `Cargo.toml`/`Cargo.lock`/`lib.rs`/`invariants.rs`，`v2/docs/ARCHITECTURE.md`，`build_manifest_v2.py`），`manifest.v2.json` 重新生成（340 tools / 27 contracts / 14 packages / `2.0.0-canary3`）；改动提交并推送 `v2` 分支，未动 main，未打包 MSI、未发 Release。
+
+## canary2 变更（历史节点 · 手动做题 / 靶场入口 + 靶场页优化 + CTF 真题精选）
 
 - **三视图入口**：顶栏导航新增 `Plan / 手动做题 / 靶场` 三个 view tab（保留 Plan 为默认）；`Ctrl+K` 命令面板新增「切换到 Plan 工作台」「打开 手动做题（工具库）」「打开 靶场（VulnLab）」「启动/停止本地靶场」。手动做题与靶场使用全宽工作区（不渲染 Plan 的事实黑板/产物侧栏，顶栏也只在 Plan 显示对应按钮），840×500 小窗口下不再被侧栏挤窄；靶场顶部进度卡与下一关推荐在 840 宽并排展示。
 - **手动做题（`ToolboxView.svelte`，原 1.x 工具库体验）**：启动时通过 `manifest_tools` 拉取 340 个工具；左侧搜索 + 方向筛选，右侧工具描述 / 何时用-需要-产出 / 参数表单；所有 select 参数同时提供可见自定义输入框，自定义非空优先于下拉预设（空字符串可显式传 `""`）；支持 check / number / textarea / file 与高级参数折叠；等价命令行预览与 Rust `resolve_argv` 一致（覆盖值 > 契约 facts > 契约 default > manifest default）；运行前对 URL 做格式校验与白名单 `check_target`，未授权先弹 AuthDialog，确认后直接执行；结果卡展示状态/耗时/exit/实际命令/stdout/stderr/flag/写回事实；支持重置参数。
@@ -90,8 +108,8 @@ v2/
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
 │   └── manifest.v2.json       # schema=2，340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包
-├── core/                      # Rust core（ctfkit-core 2.0.0-beta5，库 + CLI）
-│   ├── src/{lib,facts,flags,policy,manifest,runner,workspace,solver,plan,main}.rs
+├── core/                      # Rust core（ctfkit-core 2.0.0-canary3，库 + CLI）
+│   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,main}.rs
 │   └── tests/invariants.rs    # 12 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链）
 ├── sidecar/
 │   └── ctfkit_sidecar.py      # Python sidecar（exec / run-script / probe / llm）
@@ -224,17 +242,17 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-canary2**（功能节点：手动做题 / 靶场入口 + VulnLab 首页优化 + 7 条 CTF 真题官方入口 + Tauri 靶场进程管理；含上一轮工作区 LLM 配置自动重放修复；基于 canary1 的稳定性预检与 beta5 的算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
-- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → rc1 → 2.0.0 → 2.1.0-beta1`。
+- 当前版本：**2.0.0-canary3**（功能节点：按需方向包 / 离线全量包 GitHub Releases 下载 + SHA-256 校验 + 本地缓存 + 离线 zip 导入 + 卸载；基于 canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
+- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**本次已提交并推送到 `v2` 分支，未动 main、未发 Release / MSI**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
 
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone 已同步 canary2 并完成真机复验；上一轮新建/初始化工作区 LLM 配置自动重放修复已随 canary2 提交（`init` / `newWorkspace` / `closeWorkspace` 后自动重放 `plan_llm_config`）。
+- Windows 本地 clone 已同步 canary2 并完成真机复验；canary3 执行时 Windows 真机离线，未做真机复验；已通过 Windows GNU target `cargo check`（Tauri 命令层类型检查）。待设备上线后补插件包 UI 下载/离线导入/卸载真机复验。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包 GitHub Releases 下载 / SHA-256 校验 / 本地缓存未接入（仍仅元数据与约定）。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 canary3 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 340 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
 - 原生保存对话框未接；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续 beta 范围。

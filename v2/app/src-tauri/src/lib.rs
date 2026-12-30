@@ -49,6 +49,8 @@ pub struct AppState {
     manifest: ManifestV2,
     sidecar: PathBuf,
     scripts: PathBuf,
+    /// 插件包本地缓存目录（可按需包解压位置 + <id>.meta.json）
+    pkg_dir: PathBuf,
 }
 
 fn find_repo_from(start: &std::path::Path) -> Option<PathBuf> {
@@ -65,7 +67,7 @@ fn find_repo_from(start: &std::path::Path) -> Option<PathBuf> {
 }
 
 impl AppState {
-    fn init(_app: &tauri::AppHandle) -> Result<Self, String> {
+    fn init(app: &tauri::AppHandle) -> Result<Self, String> {
         // M3：启动时清扫上次异常退出（崩溃/强杀）残留的临时工作区
         let swept = ctfkit_core::workspace::Workspace::cleanup_stale_temp();
         if swept > 0 {
@@ -87,6 +89,18 @@ impl AppState {
         let manifest = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json"))?;
         let sidecar = repo.join("v2/sidecar/ctfkit_sidecar.py");
         let scripts = repo.join("scripts");
+        let pkg_dir = if let Ok(dir) = std::env::var("CTFKIT_PACKAGE_DIR") {
+            if dir.trim().is_empty() {
+                repo.join("v2/.packages")
+            } else {
+                PathBuf::from(dir)
+            }
+        } else {
+            app.path()
+                .app_local_data_dir()
+                .map(|p| p.join("packages"))
+                .unwrap_or_else(|_| repo.join("v2/.packages"))
+        };
         Ok(Self {
             session: Mutex::new(None),
             lab: Mutex::new(None),
@@ -94,6 +108,7 @@ impl AppState {
             manifest,
             sidecar,
             scripts,
+            pkg_dir,
         })
     }
 
@@ -423,7 +438,7 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     state.with_session(|s| {
         let path = if dest.trim().is_empty() {
             std::env::temp_dir().join(format!(
-                "ctfkit-2.0.0-canary2-pack-{}.zip",
+                "ctfkit-2.0.0-canary3-pack-{}.zip",
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ))
         } else {
@@ -577,6 +592,98 @@ fn manifest_tools(state: tauri::State<'_, AppState>) -> Result<Vec<ctfkit_core::
 #[tauri::command(rename_all = "snake_case")]
 fn probe_runtimes(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     state.with_session(|s| Ok(s.runner.probe_runtimes()))
+}
+
+// ---------------- 插件包（方向包下载 / SHA-256 校验 / 本地缓存 / 离线导入） ----------------
+
+#[tauri::command(rename_all = "snake_case")]
+fn package_status(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<ctfkit_core::packages::PackageStatus>, String> {
+    ctfkit_core::packages::status_all(&state.manifest, &state.pkg_dir)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn package_install(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    url: Option<String>,
+    sha256: Option<String>,
+) -> Result<ctfkit_core::packages::PackageStatus, String> {
+    let manifest = state.manifest.clone();
+    let pkg_dir = state.pkg_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        ctfkit_core::packages::install_from_url(
+            &manifest,
+            &pkg_dir,
+            &id,
+            url.as_deref(),
+            sha256.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("插件包安装任务异常：{e}"))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+async fn package_import(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    path: String,
+    sha256: Option<String>,
+) -> Result<ctfkit_core::packages::PackageStatus, String> {
+    let manifest = state.manifest.clone();
+    let pkg_dir = state.pkg_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        ctfkit_core::packages::install_from_file(
+            &manifest,
+            &pkg_dir,
+            &id,
+            std::path::Path::new(&path),
+            sha256.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("离线包导入任务异常：{e}"))?
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn package_remove(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<ctfkit_core::packages::PackageStatus, String> {
+    ctfkit_core::packages::remove_package(&state.manifest, &state.pkg_dir, &id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn open_package_dir(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let _ = std::fs::create_dir_all(&state.pkg_dir);
+    let dir = &state.pkg_dir;
+    let mut cmd = match std::env::consts::OS {
+        "windows" => {
+            let mut c = Command::new("explorer");
+            c.arg(dir);
+            c
+        }
+        "macos" => {
+            let mut c = Command::new("open");
+            c.arg(dir);
+            c
+        }
+        _ => {
+            let mut c = Command::new("xdg-open");
+            c.arg(dir);
+            c
+        }
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开插件包缓存目录失败：{e}"))
 }
 
 // ---------------- 本地靶场（VulnLab 起停 / 状态 / 外部链接） ----------------
@@ -766,7 +873,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 fit_window_to_work_area(&window);
             }
-            println!("[ctfkit] 2.0.0-canary2 启动；AI Key 存储后端: {backend}");
+            println!("[ctfkit] 2.0.0-canary3 启动；AI Key 存储后端: {backend}");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -800,6 +907,11 @@ pub fn run() {
             save_zip,
             manifest_info,
             manifest_tools,
+            package_status,
+            package_install,
+            package_import,
+            package_remove,
+            open_package_dir,
             probe_runtimes,
             lab_status,
             lab_start,

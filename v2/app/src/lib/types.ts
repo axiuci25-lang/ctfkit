@@ -124,11 +124,34 @@ export interface PluginPackage {
   python_deps?: string[];
 }
 
+export interface PackageStatus {
+  id: string;
+  name: string;
+  desc: string;
+  tier: string;
+  asset: string;
+  size_hint?: string | null;
+  builtin: boolean;
+  installed: boolean;
+  path?: string | null;
+  version?: string | null;
+  sha256_expected?: string | null;
+  sha256_actual?: string | null;
+  verified: boolean;
+  source?: string | null;
+  installed_at?: number | null;
+  file_count?: number | null;
+  bytes?: number | null;
+  update_available: boolean;
+  error?: string | null;
+}
+
 export interface ManifestInfo {
   version: string;
   tool_count: number;
   directions: string[];
   packages: PluginPackage[];
+  repo?: string;
 }
 
 export interface SolverBackendInfo {

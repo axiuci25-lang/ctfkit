@@ -6,6 +6,7 @@ import TopBar from './TopBar.svelte';
 import CommandPalette from './CommandPalette.svelte';
 import ToolboxView from './ToolboxView.svelte';
 import LabView from './LabView.svelte';
+import PluginPanel from './PluginPanel.svelte';
 import Page from '../../routes/+page.svelte';
 import { app } from '$lib/store.svelte';
 import { mockBackend } from '$lib/mock';
@@ -28,6 +29,12 @@ async function tick(ms = 30) {
 function setInput(el: HTMLInputElement, value: string) {
   el.value = value;
   el.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+}
+
+function setSelect(el: HTMLSelectElement, value: string) {
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
   flushSync();
 }
 
@@ -68,6 +75,10 @@ beforeEach(async () => {
   app.labLastSubmit = null;
   app.labLoading = false;
   app.labSubmitting = false;
+  app.packageStatuses = [];
+  app.packageBusyId = null;
+  app.packageError = null;
+  mockBackend.installedPackages = {};
   app.toasts = [];
 });
 
@@ -344,5 +355,88 @@ describe('靶场（VulnLab）视图', () => {
     await tick(30);
     expect(app.labStatus.running).toBe(false);
     expect(app.labChallenges.length).toBe(0);
+  });
+});
+
+
+describe('插件包管理（下载 / 离线导入 / 卸载）', () => {
+  it('插件面板展示内置与按需包，下载安装、离线导入、自定义 URL 安装与卸载均可工作', async () => {
+    await app.init();
+    app.pluginOpen = true;
+    mountComp(PluginPanel);
+    await tick(50);
+
+    expect(document.querySelector('.dialog-title')?.textContent).toContain('插件包与方向包');
+    const cards = [...document.querySelectorAll('.plugin-card')];
+    expect(cards.length).toBe(app.manifest!.packages.length);
+    const academy = document.querySelector('[data-package="academy"]') as HTMLElement;
+    expect(academy.textContent).toContain('未安装');
+    expect(document.querySelector('.dialog-body')?.textContent).toContain('离线包 / 镜像安装');
+    // 模拟 manifest 已回填 SHA-256：下载按钮可点
+    const dlBtn = [...academy.querySelectorAll('button')].find((b) => b.textContent?.includes('下载安装')) as HTMLButtonElement;
+    expect(dlBtn).toBeTruthy();
+    expect(dlBtn.disabled).toBe(false);
+    dlBtn.click();
+    await tick(60);
+    expect(app.packageStatusOf('academy')?.installed).toBe(true);
+    expect(app.packageStatusOf('academy')?.source).toBe('download');
+    await tick(10);
+    expect((document.querySelector('[data-package="academy"]') as HTMLElement).textContent).toContain('已安装');
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes('已安装'))).toBe(true);
+
+    // 卸载
+    const uninstallBtn = [...(document.querySelector('[data-package="academy"]') as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes('卸载')) as HTMLButtonElement;
+    uninstallBtn.click();
+    await tick(60);
+    expect(app.packageStatusOf('academy')?.installed).toBe(false);
+    await tick(10);
+    expect((document.querySelector('[data-package="academy"]') as HTMLElement).textContent).toContain('未安装');
+
+    // 离线导入 cloud 包（填路径 + SHA-256）
+    const select = document.querySelector('#pkg-install-id') as HTMLSelectElement;
+    setSelect(select, 'cloud');
+    const pathInput = document.querySelector('#pkg-offline-path') as HTMLInputElement;
+    const shaInput = document.querySelector('#pkg-offline-sha') as HTMLInputElement;
+    setInput(pathInput, 'C:\\downloads\\ctfkit-pack-cloud.zip');
+    setInput(shaInput, 'b'.repeat(64));
+    const importBtn = [...document.querySelectorAll('.package-install-card button')].find((b) => b.textContent?.includes('导入离线包')) as HTMLButtonElement;
+    importBtn.click();
+    await tick(60);
+    expect(app.packageStatusOf('cloud')?.installed).toBe(true);
+    expect(app.packageStatusOf('cloud')?.source).toBe('offline');
+    expect(app.packageStatusOf('cloud')?.sha256_actual).toBe('b'.repeat(64));
+    await tick(10);
+    const cloudText = (document.querySelector('[data-package="cloud"]') as HTMLElement).textContent ?? '';
+    expect(cloudText).toContain('已安装');
+    expect(cloudText).toContain('离线导入');
+    expect(cloudText).toContain('bbbbbbbbbb');
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes('已导入'))).toBe(true);
+
+    // 自定义 URL 安装 mobile 包
+    setSelect(document.querySelector('#pkg-install-id') as HTMLSelectElement, 'mobile');
+    setInput(document.querySelector('#pkg-custom-url') as HTMLInputElement, 'http://127.0.0.1:9/ctfkit-pack-mobile.zip');
+    setInput(document.querySelector('#pkg-custom-sha') as HTMLInputElement, 'c'.repeat(64));
+    const urlBtn = [...document.querySelectorAll('.package-install-card button')].find((b) => b.textContent?.includes('从 URL 安装')) as HTMLButtonElement;
+    urlBtn.click();
+    await tick(60);
+    expect(app.packageStatusOf('mobile')?.installed).toBe(true);
+    expect(app.packageStatusOf('mobile')?.source).toBe('download');
+    expect(app.packageStatusOf('mobile')?.sha256_actual).toBe('c'.repeat(64));
+  });
+
+  it('manifest 未回填 SHA-256 时禁用下载并提示可用离线/镜像安装', async () => {
+    await app.init();
+    const original = app.manifest;
+    app.manifest = {
+      ...original!,
+      packages: original!.packages.map((p) => (p.tier === 'ondemand' ? { ...p, sha256: null } : p))
+    };
+    app.pluginOpen = true;
+    mountComp(PluginPanel);
+    await tick(50);
+    const academy = document.querySelector('[data-package="academy"]') as HTMLElement;
+    const dlBtn = [...academy.querySelectorAll('button')].find((b) => b.textContent?.includes('下载安装')) as HTMLButtonElement;
+    expect(dlBtn.disabled).toBe(true);
+    expect(academy.textContent).toContain('manifest 尚未回填 SHA-256');
   });
 });

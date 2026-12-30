@@ -3,9 +3,31 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-canary2`
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → rc1 → 2.0.0 → 2.1.0-beta1`
+- 当前版本：`2.0.0-canary3`
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
+
+## 2026-12-31 · 2.0.0-canary3（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
+
+### 本轮完成
+- **核心模块 `v2/core/src/packages.rs`**：
+  - 纯 Rust 流式 SHA-256（`Sha256` / `sha256_hex` / `file_sha256`，无新增依赖）；校验值支持 `sha256:` 前缀与大小写归一化，必须 64 位十六进制；manifest 与显式 override 都没有校验值时拒绝安装。
+  - `PackageStatus` / `InstalledMeta` / `status_all`：返回内置（core/default）、已安装、未安装、可更新、损坏状态及版本、来源、路径、文件数、字节数、SHA-256、校验标记、安装时间；读取 `<id>.meta.json`，目录缺失/残留/记录损坏给出明确 error。
+  - `install_from_url`：按 `url_template` 渲染 GitHub Releases 地址（`{version}`/`{asset}`），支持镜像 URL；`http_download` 通过系统 curl 参数数组下载（不经过 shell，`--connect-timeout 20 --max-time 600`，Windows 隐藏控制台，限制 512MiB）。
+  - `install_from_file`：离线 zip 导入走同一 SHA-256 校验 / 安全解压 / 原子替换 / 元数据流程；`remove_package` 仅允许卸载 ondemand 包并清理目录与记录。
+  - 安全解压 `extract_zip_safe`：拒绝绝对路径、`..`、盘符冒号、符号链接、空包；限制 20000 文件 / 1GiB 解压体积；staging 解压 → 旧目录备份 → 替换 → 清理备份，失败回滚保留旧版本。
+  - 新增 7 个单元测试：SHA-256 向量与流式等价、URL/校验值规范化、内置/按需状态、离线安装与卸载、SHA 缺失/不匹配拒绝、zip-slip/空包拒绝、本地 TCP HTTP 下载安装与临时文件清理。
+- **Tauri 命令层（`src-tauri/src/lib.rs`）**：`AppState.pkg_dir` 取 `CTFKIT_PACKAGE_DIR` 或 `app_local_data_dir()/packages`（回退 `repo/v2/.packages`）；新增并注册 `package_status / package_install / package_import / package_remove / open_package_dir`；`package_install` 与 `package_import` 使用 `spawn_blocking` 避免阻塞 UI 线程；`manifest.rs` 的 `PluginPackage` 新增 `url_template` 字段保留下载模板。
+- **前端**：`types.ts` 新增 `PackageStatus`；`store.svelte.ts` 新增 `packageStatuses`、`packageBusyId`、`packageError`、`refreshPackages/installPackage/importPackage/removePackage/openPackageDir/packageStatusOf`，`init()` 拉取状态；`mock.ts` 增加 `package_status/install/import/remove/open_package_dir` 并让演示包带下载模板与校验值；`PluginPanel.svelte` 改为完整插件包管理界面——按需包状态 chip（已安装/可更新/未安装）、版本/来源/文件数/大小/SHA-256 前缀、下载安装/更新/重新下载/卸载按钮；新增「离线包 / 镜像安装」卡片（按需包下拉、本地 zip 路径、自定义 URL、手动 SHA-256、导入/安装按钮、打开缓存目录）；manifest 未回填 SHA-256 时禁用下载并提示离线/镜像安装。
+- **文档与版本**：版本统一到 `2.0.0-canary3`（前端、Tauri、core、锁文件、ARCHITECTURE、manifest 构建脚本），重新生成 `manifest.v2.json`；README/progress/ARCHITECTURE 同步插件包 IPC、缓存布局与安全约束。
+
+### 验证
+- **Rust core（VM）**：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **29 unit + 12 invariants = 41 passed / 0 failed**。
+- **前端（VM）**：`npx vitest run` → **40 passed（4 files：views 6 / layout 6 / settings 3 / logic 25）**；`npx svelte-check --tsconfig ./tsconfig.json` → **0 errors / 24 warnings**；`npx vite build` 成功。
+- **Manifest**：`ctfkit-core --repo ../.. manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。
+- **Python 回归**：VulnLab 5 个测试文件 25 passed / 0 failed。
+- **Windows 构建检查**：Windows 真机 `PC-20261228QECA` 本次执行时离线（`DEVICE_OFFLINE`，重试仍离线），未做真机交互/截图复验。VM 安装 `x86_64-pc-windows-gnu` 目标后执行 `cargo check --target x86_64-pc-windows-gnu --manifest-path v2/app/src-tauri/Cargo.toml` 通过（`Finished dev profile`，exit 0）；资源编译用本地临时 stub windres 绕过（仅用于类型检查，未进入仓库）。Windows 真机上线后需补：插件面板下载/离线导入/卸载交互、缓存目录落盘与 `open_package_dir` 复验。
+- **版本与发布**：提交并推送 `v2` 分支；未动 main、未打包 MSI、未发 Release。
 
 ## 2026-12-30 · 2.0.0-canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）
 
