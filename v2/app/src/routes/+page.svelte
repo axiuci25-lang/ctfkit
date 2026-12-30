@@ -4,6 +4,8 @@
   import TopBar from '$lib/components/TopBar.svelte';
   import FactBoard from '$lib/components/FactBoard.svelte';
   import PlanView from '$lib/components/PlanView.svelte';
+  import ToolboxView from '$lib/components/ToolboxView.svelte';
+  import LabView from '$lib/components/LabView.svelte';
   import ArtifactsPanel from '$lib/components/ArtifactsPanel.svelte';
   import AuthDialog from '$lib/components/AuthDialog.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -56,17 +58,19 @@
     };
   });
 
+  const isPlan = $derived(app.view === 'plan');
   const isThree = $derived(app.layout === 'three');
   const isTwo = $derived(app.layout === 'two');
   const isCompact = $derived(app.layout === 'compact');
 
-  // 三栏：左/中/右均进网格；双栏：左 + 中，右为抽屉；单栏：仅中，左/右均为抽屉
-  const gridLeft = $derived(isThree || isTwo ? app.leftOpen : false);
-  const gridRight = $derived(isThree && app.rightOpen);
-  const leftDrawer = $derived(isCompact && app.leftOpen);
-  const rightDrawer = $derived((isTwo || isCompact) && app.rightOpen);
+  // 三栏：左/中/右均进网格；双栏：左 + 中，右为抽屉；单栏：仅中，左/右均为抽屉。
+  // 手动做题 / 靶场是无侧栏的全宽工作区（避免 840×500 下事实板挤占工具详情与关卡详情）。
+  const gridLeft = $derived(isPlan && (isThree || isTwo) && app.leftOpen);
+  const gridRight = $derived(isPlan && isThree && app.rightOpen);
+  const leftDrawer = $derived(isPlan && isCompact && app.leftOpen);
+  const rightDrawer = $derived(isPlan && (isTwo || isCompact) && app.rightOpen);
   const bodyClass = $derived(
-    `workspace-body layout-${app.layout} ${app.leftOpen ? '' : 'left-collapsed'} ${app.rightOpen ? '' : 'right-collapsed'}`
+    `workspace-body ${isPlan ? `layout-${app.layout}` : 'layout-full'} ${isPlan && !app.leftOpen ? 'left-collapsed' : ''} ${isPlan && !app.rightOpen ? 'right-collapsed' : ''}`
   );
 </script>
 
@@ -80,7 +84,13 @@
       </div>
     {/if}
     <main class="col center">
-      <PlanView />
+      {#if app.view === 'tools'}
+        <ToolboxView />
+      {:else if app.view === 'lab'}
+        <LabView />
+      {:else}
+        <PlanView />
+      {/if}
     </main>
     {#if gridRight}
       <div class="col right">

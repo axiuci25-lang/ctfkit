@@ -593,33 +593,220 @@ def render_guide(gid):
                 '<p><a href="/guide">← 返回学习模式目录</a> ｜ <a href="/">← 回新手村地图</a> ｜ <a href="/challenges">关卡表 JSON</a></p>')
 
 
+REAL_CTF_PICKS = [
+    ("CyLab Security Academy · picoCTF 题库", "CMU 出品，500+ 历年 picoCTF 与原创题，覆盖 Web / Crypto / Reverse / Pwn / Forensics", "https://www.cylabacademy.org/learners.html", "全方向"),
+    ("OverTheWire · Bandit", "零基础 Linux / Shell 闯关，SSH 直接连，适合刚接触命令行", "https://overthewire.org/wargames/bandit/", "基础"),
+    ("PortSwigger Web Security Academy", "Burp Suite 官方免费 Web 安全实验室，SQLi / XSS / SSRF / 上传全主题", "https://portswigger.net/web-security", "Web"),
+    ("CTFHub · 技能树", "分模块刷题路线，Web / 信息泄露 / 文件上传 / SQL 注入等循序渐进", "https://www.ctfhub.com/", "Web"),
+    ("攻防世界 · XCTF", "新手区 + 历年赛事真题，题型覆盖全方向", "https://adworld.xctf.org.cn/?lang=zh", "综合"),
+    ("NSSCTF 题库", "比赛复现、校赛真题与 Writeup 社区", "https://www.nssctf.cn/", "综合"),
+    ("BUUCTF", "历年 CTF 真题聚合平台（原 BUUOJ）", "https://buuoj.cn/", "综合"),
+]
+
+
 def render_index():
     groups = []
     for c in CHALLENGES:
         if c[2] not in groups:
             groups.append(c[2])
-    out = ["""<!doctype html><meta charset=utf-8>
-<title>VulnLab · CTF 新手村靶场</title><style>
-body{background:#090A0B;color:#e7e8ea;font:14px/1.75 ui-monospace,Consolas,monospace;padding:40px;max-width:980px;margin:auto}
-h1{color:#8B5CF6;font-size:22px}h2{color:#38bdf8;font-size:17px;margin-top:26px}
-a{color:#38bdf8}code{background:#16171B;padding:1px 6px;border-radius:4px}
-li{margin:8px 0}.tag{display:inline-block;background:#16171B;border:1px solid #2a2c33;border-radius:6px;padding:0 6px;font-size:12px;color:#9aa4b2}
-.stage{border-color:#8B5CF6;color:#c4b5fd}.story{color:#cbd5e1}.hint{color:#9aa4b2;font-size:12px}
-.region{color:#fbbf24;font-size:13px;margin:6px 0 2px}blockquote{border-left:3px solid #8B5CF6;margin:10px 0;padding:4px 12px;color:#cbd5e1}</style>
-<h1>VulnLab · CTF 新手村靶场</h1>
-<blockquote>欢迎来到新手村！新手村共 <b>%d</b> 个关卡，村长把秘密塞进了村口那台老服务器，还雇了一群爱吐槽的 NPC 看门：酒馆老板把菜单拼进了 SQL，公告牌只会复读，网管 ping 人连引号都不加……<br>每个关卡都埋了统一格式的 flag（flag 大括号格式，页面提示里不会直接给答案）。旧 14 关全部是「两阶段」：阶段 1 拿明面 flag，阶段 2 找 Boss 彩蛋。只在本机跑，别对外开放；<a href="/challenges">/challenges</a> 有机器可读关卡表。</blockquote>""" % len(CHALLENGES)]
+    total = len(CHALLENGES)
+    cat_opts = "".join('<option value="%s">%s</option>' % (html.escape(c), html.escape(c)) for c in groups)
+    cards = []
+    for cid, title, ccat, diff, path, story, hint in CHALLENGES:
+        href = path if path.startswith("/") else "/vuln/get"
+        stage_badge = ' <span class="tag stage">两阶段</span>' if cid in STAGE2 else ""
+        diff_cls = {"入门": "easy", "简单": "simple", "进阶": "hard"}.get(diff, "simple")
+        cards.append(
+            '<article class="ch-card" data-id="%s" data-cat="%s" data-diff="%s" data-status="todo">'
+            '<div class="card-top"><span class="tag diff-%s">%s</span>%s'
+            '<span class="done-badge">已完成</span></div>'
+            '<h3><a href="%s">%s</a></h3>'
+            '<code class="path">%s</code>'
+            '<p class="story">%s</p>'
+            '<p class="hint">提示：%s</p>'
+            '</article>'
+            % (html.escape(cid), html.escape(ccat), diff_cls, diff_cls, html.escape(diff), stage_badge,
+               html.escape(href), html.escape(title), html.escape(path), html.escape(story), html.escape(hint))
+        )
+    sections = []
+    card_idx = 0
     for cat in groups:
-        out.append("<h2>%s</h2><p class=\"region\">%s</p><ul>" % (html.escape(cat), html.escape(REGION_STORY.get(cat, ""))))
-        for cid, title, ccat, diff, path, story, hint in CHALLENGES:
-            if ccat != cat:
-                continue
-            stage_badge = ' <span class="tag stage">两阶段</span>' if cid in STAGE2 else ""
-            out.append('<li><span class="tag">%s</span>%s <a href="%s">%s</a> <code>%s</code><br><span class="story">%s</span><br><span class="hint">提示：%s</span></li>'
-                       % (html.escape(diff), stage_badge, html.escape(path if path.startswith("/") else "/vuln/get"),
-                          html.escape(title), html.escape(path), html.escape(story), html.escape(hint)))
-        out.append("</ul>")
-    out.append('<p class="hint">建议顺序：入门（信息泄露/编码/Reverse/Misc/Crypto/Pwn）→ 简单（逻辑与权限）→ 进阶（SQL 注入/XXE，两阶段彩蛋；新篇 Reverse/Misc/Crypto/Pwn 各 5 关共 20 关）。<br>📖 卡住了想对答案/看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a>；命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。</p>')
-    return "".join(out)
+        n = sum(1 for c in CHALLENGES if c[2] == cat)
+        inner = "".join(cards[card_idx:card_idx + n])
+        card_idx += n
+        sections.append(
+            '<section class="cat-section" data-cat="%s">'
+            '<div class="sec-head"><h2>%s</h2><span class="sec-count">%d 关</span></div>'
+            '<p class="region">%s</p><div class="card-grid">%s</div></section>'
+            % (html.escape(cat), html.escape(cat), n, html.escape(REGION_STORY.get(cat, "")), inner)
+        )
+    picks = "".join(
+        '<a class="pick-card" href="%s" target="_blank" rel="noopener noreferrer">'
+        '<span class="tag pick-tag">%s</span><strong>%s</strong><span class="pick-desc">%s</span>'
+        '<span class="pick-go">打开官方题库 ↗</span></a>'
+        % (url, html.escape(tag), html.escape(name), html.escape(desc))
+        for name, desc, url, tag in REAL_CTF_PICKS
+    )
+    body = """<!doctype html>
+<html lang="zh-CN">
+<meta charset=utf-8>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VulnLab · CTF 新手村靶场</title>
+<style>
+:root{--bg:#070b14;--panel:#0f1626;--panel2:#141d30;--border:#243149;--text:#e7ecf5;--muted:#93a1b8;--accent:#7c9cff;--accent2:#a78bfa;--ok:#34d399;--warn:#fbbf24;--danger:#f87171;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1100px 500px at 50% -180px,rgba(124,156,255,.22),transparent 65%),var(--bg);color:var(--text);font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,"Noto Sans SC",sans-serif}
+a{color:#9db8ff;text-decoration:none}a:hover{text-decoration:underline}
+code{font-family:var(--mono);background:#0b1220;border:1px solid var(--border);padding:1px 6px;border-radius:6px;color:#c8d7ff;font-size:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 56px}
+.hero{background:linear-gradient(180deg,rgba(20,29,48,.92),rgba(15,22,38,.92));border:1px solid var(--border);border-radius:18px;padding:22px 24px 20px;margin-bottom:16px;box-shadow:0 18px 60px rgba(0,0,0,.28)}
+.hero-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.brand-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent)}
+.brand-name{font-family:var(--mono);font-weight:700;letter-spacing:.08em;color:#c7d6ff;font-size:12px;text-transform:uppercase}
+.pill{font-size:11px;color:var(--muted);border:1px solid var(--border);background:rgba(7,11,20,.35);border-radius:999px;padding:1px 8px}
+h1{margin:0 0 6px;font-size:25px;letter-spacing:-.02em;color:#f3f6ff}
+.lead{margin:0 0 10px;color:#c6d1e6}
+.lead b{color:#fff}
+blockquote{margin:10px 0 16px;padding:10px 14px;border-left:3px solid var(--accent2);background:rgba(167,139,250,.08);border-radius:0 10px 10px 0;color:#cbd5e1;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.stat{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:9px 12px;display:flex;flex-direction:column}
+.stat-num{font:700 19px/1.2 var(--mono);color:#fff}
+.stat-label{font-size:11px;color:var(--muted);margin-top:2px}
+.progress{height:8px;background:#0b1220;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--ok));transition:width .35s ease}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-bottom:18px;position:sticky;top:10px;z-index:5;backdrop-filter:blur(10px)}
+.toolbar input,.toolbar select{background:#0b1220;color:var(--text);border:1px solid var(--border);border-radius:9px;padding:7px 10px;font:inherit;outline:none}
+.toolbar input{flex:1 1 220px;min-width:160px}
+.toolbar input:focus,.toolbar select:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(124,156,255,.15)}
+.toolbar .visible-count{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono)}
+.cat-section{margin:22px 0 26px}
+.sec-head{display:flex;align-items:baseline;gap:10px}
+.sec-head h2{margin:0;font-size:18px;color:#e9efff}
+.sec-count{font:12px var(--mono);color:var(--muted)}
+.region{color:var(--warn);font-size:13px;margin:2px 0 10px}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:10px}
+.ch-card{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:12px 13px 11px;display:flex;flex-direction:column;min-height:168px;transition:border-color .15s,transform .15s,background .15s}
+.ch-card:hover{border-color:#3b5680;background:#111a2c;transform:translateY(-1px)}
+.ch-card[data-status="done"]{border-color:rgba(52,211,153,.5);background:linear-gradient(180deg,rgba(52,211,153,.07),var(--panel))}
+.card-top{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.tag{display:inline-block;background:#0b1220;border:1px solid var(--border);border-radius:6px;padding:1px 7px;font-size:11px;color:#a9b8cf;font-family:var(--mono)}
+.tag.diff-easy{color:#86efac;border-color:rgba(52,211,153,.3)}
+.tag.diff-simple{color:#93c5fd;border-color:rgba(96,165,250,.3)}
+.tag.diff-hard{color:#fcd34d;border-color:rgba(251,191,36,.3)}
+.tag.stage{border-color:#8B5CF6;color:#c4b5fd}
+.done-badge{display:none;margin-left:auto;font-size:11px;color:var(--ok);font-weight:600}
+.ch-card[data-status="done"] .done-badge{display:inline}
+.ch-card h3{margin:0 0 5px;font-size:15px;line-height:1.4}
+.ch-card h3 a{color:#eaf1ff}
+.ch-card .path{align-self:flex-start;margin-bottom:7px}
+.story{color:#cbd5e1;font-size:12.5px;margin:0 0 6px;flex:1}
+.hint{color:var(--muted);font-size:11.5px;margin:0}
+.real{margin-top:34px;padding-top:20px;border-top:1px solid var(--border)}
+.real h2{margin:0 0 4px;font-size:19px}
+.muted{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+.real-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.pick-card{display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:12px 13px;color:var(--text)}
+.pick-card:hover{border-color:var(--accent);text-decoration:none}
+.pick-tag{align-self:flex-start;color:#c7d6ff}.pick-card strong{font-size:14px}
+.pick-desc{color:var(--muted);font-size:12px;line-height:1.55;flex:1}
+.pick-go{color:#9db8ff;font-size:12px;font-weight:600}
+footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;line-height:1.9}
+.hidden{display:none !important}
+@media(max-width:640px){.wrap{padding:16px 12px 40px}.hero{padding:16px}.stats{grid-template-columns:1fr 1fr}h1{font-size:21px}.toolbar{position:static}}
+</style>
+<body>
+<div class="wrap">
+<header class="hero">
+  <div class="hero-top"><span class="brand-dot"></span><span class="brand-name">VulnLab</span><span class="pill">本地靶场 v1.1</span></div>
+  <h1>VulnLab · CTF 新手村靶场</h1>
+  <p class="lead">共 <b>__TOTAL__</b> 个关卡 · 54 份题解 · 6 大方向 · 只在本机跑</p>
+  <blockquote>欢迎来到新手村！村长把秘密塞进了村口那台老服务器，还雇了一群爱吐槽的 NPC 看门：酒馆老板把菜单拼进了 SQL，公告牌只会复读，网管 ping 人连引号都不加……<br>每个关卡都埋了统一格式的 flag（flag 大括号格式，页面提示里不会直接给答案）。旧 14 关全部是「两阶段」：阶段 1 拿明面 flag，阶段 2 找 Boss 彩蛋。别对外开放；机器可读关卡表见 <a href="/challenges">/challenges</a>。</blockquote>
+  <div class="stats">
+    <div class="stat"><span class="stat-num" id="done-count">0</span><span class="stat-label">已完成 / __TOTAL__ 关</span></div>
+    <div class="stat"><span class="stat-num" id="done-pct">0%</span><span class="stat-label">学习进度</span></div>
+    <div class="stat"><span class="stat-num">__TOTAL__</span><span class="stat-label">本地关卡</span></div>
+  </div>
+  <div class="progress"><span id="done-fill"></span></div>
+</header>
+<section class="toolbar" aria-label="关卡筛选">
+  <input id="q" type="search" placeholder="搜索关卡标题 / 路径 / 故事 / 提示…" aria-label="搜索关卡">
+  <select id="cat" aria-label="分类"><option value="all">全部分类</option>__CAT_OPTS__</select>
+  <select id="diff" aria-label="难度"><option value="all">全部难度</option><option value="easy">入门</option><option value="simple">简单</option><option value="hard">进阶</option></select>
+  <select id="status" aria-label="状态"><option value="all">全部状态</option><option value="todo">未完成</option><option value="done">已完成</option></select>
+  <span class="visible-count" id="visible-count">显示 __TOTAL__ / __TOTAL__ 关</span>
+</section>
+<main id="challenge-list">
+__SECTIONS__
+</main>
+<section class="real">
+  <h2>🎯 CTF 真题精选</h2>
+  <p class="muted">本地练完手，再去官方题库做历年真题与公开赛题；这里只提供官方入口，不搬运题面/附件，请在各平台注册并遵守规则。</p>
+  <div class="real-grid">__PICKS__</div>
+</section>
+<footer>
+  建议顺序：入门（信息泄露 / 编码 / Reverse / Misc / Crypto / Pwn）→ 简单（逻辑与权限）→ 进阶（SQL 注入 / XXE 两阶段彩蛋）。
+  <br>📖 卡住了想看分步思路？<a href="/guide">进入学习模式（题解，含剧透）</a> ｜ <a href="/progress">进度板</a> ｜ <a href="/mistakes">错题本</a> ｜ <a href="/challenges">关卡表 JSON</a>
+  <br>命令行可运行 <code>python scripts/web/lab/vuln_lab.py --guide</code>。
+</footer>
+</div>
+<script src="/lab.js" defer></script>
+</body>
+</html>"""
+    return (body.replace("__TOTAL__", str(total))
+                .replace("__CAT_OPTS__", cat_opts)
+                .replace("__SECTIONS__", "".join(sections))
+                .replace("__PICKS__", picks))
+
+
+LAB_JS = """(function () {
+  function $(id) { return document.getElementById(id); }
+  function applyFilters() {
+    var q = ($('q').value || '').trim().toLowerCase();
+    var cat = $('cat').value;
+    var diff = $('diff').value;
+    var status = $('status').value;
+    var cards = document.querySelectorAll('.ch-card');
+    var visible = 0;
+    cards.forEach(function (card) {
+      var match = true;
+      if (cat !== 'all' && card.dataset.cat !== cat) match = false;
+      if (diff !== 'all' && card.dataset.diff !== diff) match = false;
+      if (status !== 'all' && card.dataset.status !== status) match = false;
+      if (q && card.textContent.toLowerCase().indexOf(q) === -1) match = false;
+      card.classList.toggle('hidden', !match);
+      if (match) visible++;
+    });
+    document.querySelectorAll('.cat-section').forEach(function (sec) {
+      var any = sec.querySelector('.ch-card:not(.hidden)');
+      sec.classList.toggle('hidden', !any);
+    });
+    $('visible-count').textContent = '显示 ' + visible + ' / ' + cards.length + ' 关';
+  }
+  async function loadProgress() {
+    try {
+      var res = await fetch('/api/progress');
+      var data = await res.json();
+      var done = new Set(data.done || []);
+      document.querySelectorAll('.ch-card').forEach(function (card) {
+        card.dataset.status = done.has(card.dataset.id) ? 'done' : 'todo';
+      });
+      var count = done.size, total = data.total || document.querySelectorAll('.ch-card').length;
+      var pct = total ? Math.round(count * 1000 / total) / 10 : 0;
+      $('done-count').textContent = count;
+      $('done-pct').textContent = pct + '%';
+      $('done-fill').style.width = pct + '%';
+      applyFilters();
+    } catch (e) { /* 进度接口不可用时保持静态列表 */ }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    ['q', 'cat', 'diff', 'status'].forEach(function (id) {
+      $(id).addEventListener('input', applyFilters);
+      $(id).addEventListener('change', applyFilters);
+    });
+    loadProgress();
+  });
+})();
+"""
 
 # 入门关卡的编码文本（运行时计算好，页面直接嵌入；源码中不出现编码关 flag 明文）
 B64_FLAG = 'ZmxhZ3tiYXNlNjRfaXNfZWFzeX0='
@@ -649,6 +836,9 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("X-Lab", "vuln")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Connection", "close")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
@@ -664,6 +854,7 @@ class H(BaseHTTPRequestHandler):
         b = b"continue"
         self.send_response(302)
         self.send_header("Location", location)
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Connection", "close")
         self._headers_buffer.append(b"\r\n")
@@ -730,6 +921,16 @@ class H(BaseHTTPRequestHandler):
             return v.replace(m.group(0), "49")
         return v
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Content-Length", "0")
+        self.send_header("Connection", "close")
+        self._headers_buffer.append(b"\r\n")
+        self.flush_headers()
+
     # ---------- GET ----------
     def do_GET(self):
         p = urllib.parse.urlparse(self.path).path
@@ -738,6 +939,8 @@ class H(BaseHTTPRequestHandler):
 
         if p == "/":
             return self._send(200, render_index())
+        if p == "/lab.js":
+            return self._send(200, LAB_JS, "application/javascript; charset=utf-8")
 
         # 联合查询回显
         if p == "/vuln/get":
@@ -1207,6 +1410,7 @@ class H(BaseHTTPRequestHandler):
                 extra_msg = "（未选关卡，已记入未归因错题：累计 %d 次）" % un
                 rec = {"attributed": False, "unattributed_wrong": un}
             return self._send(200, json.dumps({"ok": False, "status": "wrong",
+                "challenge_id": cid_in,
                 "mistake": rec,
                 "message": "❌ 不是这个村的 flag：检查空格/大小写，或者还有阶段 2 彩蛋没拿？" + extra_msg},
                 ensure_ascii=False), "application/json; charset=utf-8")

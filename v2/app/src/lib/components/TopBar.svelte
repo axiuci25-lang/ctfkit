@@ -12,7 +12,10 @@
     Trash2,
     Command,
     ShieldCheck,
-    Rows3
+    Rows3,
+    Sparkles,
+    Wrench,
+    Flag
   } from 'lucide-svelte';
 </script>
 
@@ -21,21 +24,43 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-canary1'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-canary2'}</span>
     </div>
-    <span class="topbar-sep"></span>
-    <button
-      class="icon-btn tb-btn {app.leftOpen ? 'active' : ''}"
-      data-tip="事实黑板"
-      aria-label="折叠或展开事实黑板"
-      onclick={() => (app.leftOpen = !app.leftOpen)}
-    ><PanelLeft size={15} /><span class="tb-label">事实</span></button>
-    <button
-      class="icon-btn tb-btn {app.rightOpen ? 'active' : ''}"
-      data-tip="产物与脚本"
-      aria-label="折叠或展开产物与脚本"
-      onclick={() => (app.rightOpen = !app.rightOpen)}
-    ><PanelRight size={15} /><span class="tb-label">产物</span></button>
+    <nav class="view-nav" aria-label="工作台视图">
+      <button
+        class="view-tab {app.view === 'plan' ? 'active' : ''}"
+        data-tip="Plan 工作台（自动解题 / 步骤与评分）"
+        aria-current={app.view === 'plan' ? 'page' : undefined}
+        onclick={() => app.setView('plan')}
+      ><Sparkles size={14} /><span>Plan</span></button>
+      <button
+        class="view-tab {app.view === 'tools' ? 'active' : ''}"
+        data-tip="手动做题：旧版工具库，手动填参逐个运行 340 个工具"
+        aria-current={app.view === 'tools' ? 'page' : undefined}
+        onclick={() => app.setView('tools')}
+      ><Wrench size={14} /><span>手动做题</span></button>
+      <button
+        class="view-tab {app.view === 'lab' ? 'active' : ''}"
+        data-tip="本地靶场 VulnLab：54 关 + 进度 + 真题精选"
+        aria-current={app.view === 'lab' ? 'page' : undefined}
+        onclick={() => app.setView('lab')}
+      ><Flag size={14} /><span>靶场</span></button>
+    </nav>
+    {#if app.view === 'plan'}
+      <span class="topbar-sep"></span>
+      <button
+        class="icon-btn tb-btn {app.leftOpen ? 'active' : ''}"
+        data-tip="事实黑板"
+        aria-label="折叠或展开事实黑板"
+        onclick={() => (app.leftOpen = !app.leftOpen)}
+      ><PanelLeft size={15} /><span class="tb-label">事实</span></button>
+      <button
+        class="icon-btn tb-btn {app.rightOpen ? 'active' : ''}"
+        data-tip="产物与脚本"
+        aria-label="折叠或展开产物与脚本"
+        onclick={() => (app.rightOpen = !app.rightOpen)}
+      ><PanelRight size={15} /><span class="tb-label">产物</span></button>
+    {/if}
     <button
       class="icon-btn tb-btn"
       data-tip={app.snapshot?.root ?? '临时工作区 · 关闭即清理'}

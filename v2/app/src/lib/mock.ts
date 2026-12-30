@@ -7,6 +7,7 @@ import type {
   DecisionPoint,
   Fact,
   Hypothesis,
+  LabStatus,
   ManifestInfo,
   Plan,
   PlanBudget,
@@ -17,6 +18,7 @@ import type {
   ScoreDetail,
   SqliOutcome,
   TargetDecision,
+  ToolDef,
   WhitelistEntry,
   WorkspaceSnapshot
 } from './types';
@@ -24,28 +26,154 @@ import type {
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.0-canary1',
+  version: '2.0.0-canary2',
   tool_count: 340,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-canary1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-canary1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-canary2-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-canary2-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
 const DEMO_FLAG = 'flag{l4b_union_1s_e4sy}';
+
+const DEMO_TOOLS: ToolDef[] = [
+  {
+    id: 'orderby_probe', category: 'web', kit: 'sqli-kit', group: '40_web_sqli', name: 'ORDER BY 探列数',
+    desc: '二分法找第一个报错的 ORDER BY 序号，反推列数。', entry: 'web/02_union/orderby_probe.py',
+    when: '确认有注入，下一步要知道几列才能 UNION。', need: '目标 URL + 注入参数名。', got: '列数，直接喂给 union_probe。',
+    status: 'ready',
+    contract: {
+      direction: 'web',
+      scan: true,
+      consumes: [
+        { key: 'target.url', arg: 'url', label: '目标 URL', required: true },
+        { key: 'target.param', arg: 'param', label: '注入参数名', required: false },
+        { key: 'target.quote', arg: 'quote', label: '闭合引号', required: false, default: "'" },
+        { key: 'target.comment', arg: 'comment', label: '注释符', required: false, default: '-- -' }
+      ],
+      next: ['union_probe']
+    },
+    args: [
+      { key: 'url', label: '目标 URL', type: 'text', required: true, placeholder: 'http://127.0.0.1:8899/vuln/get?id=1' },
+      { key: 'param', label: '注入参数名', type: 'text', required: false, placeholder: 'id（留空=自动挑）' },
+      { key: 'quote', label: '闭合引号', type: 'select', required: false, allow_custom: true, options: [
+        { value: "'", label: "单引号 '（默认）" }, { value: '"', label: '双引号 "' }, { value: '', label: '空（数字型）' }, { value: ')', label: '右括号 )' }
+      ] },
+      { key: 'comment', label: '注释符', type: 'select', required: false, allow_custom: true, options: [
+        { value: '-- -', label: '-- -（默认）' }, { value: '#', label: '#（井号）' }, { value: '--+', label: '--+（URL 里常写 --+）' }, { value: '/**/', label: '/**/（块注释）' }, { value: '', label: '空（不加）' }
+      ] },
+      { key: 'max', label: '最大列数', type: 'number', required: false, default: '20' },
+      { key: 'timeout', label: '超时秒数', type: 'number', required: false, default: '10', advanced: true },
+      { key: 'json', label: '输出 JSON', type: 'check', required: false, default: true, advanced: true }
+    ]
+  },
+  {
+    id: 'union_probe', category: 'web', kit: 'sqli-kit', group: '40_web_sqli', name: 'UNION 回显列',
+    desc: '给定列数，把每列换成独特标记，看哪几列会回显到页面。', entry: 'web/02_union/union_probe.py',
+    when: 'ORDER BY 得到列数后。', need: '目标 URL + 列数。', got: '可回显的列号。', status: 'ready',
+    contract: { direction: 'web', scan: true },
+    args: [
+      { key: 'url', label: '目标 URL', type: 'text', required: true },
+      { key: 'param', label: '注入参数名', type: 'text', required: false },
+      { key: 'cols', label: '列数', type: 'select', required: false, allow_custom: true, default: '3', options: [{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3（默认）' }, { value: '4', label: '4' }] },
+      { key: 'quote', label: '闭合引号', type: 'select', required: false, allow_custom: true, options: [{ value: "'", label: "单引号 '" }, { value: '"', label: '双引号 "' }, { value: '', label: '空（数字型）' }] },
+      { key: 'union-scan', label: '自动扫列', type: 'check', required: false, advanced: true }
+    ]
+  },
+  {
+    id: 'ssti_scan', category: 'web', kit: 'ctfkit', group: '41_web_inject', name: '模板注入检测',
+    desc: '塞入 7*7 的各种模板外壳，页面算出 49 就说明模板被执行。', entry: 'web/03_inject/ssti_scan.py',
+    status: 'ready', contract: { direction: 'web', scan: true },
+    args: [
+      { key: 'url', label: '目标 URL', type: 'text', required: true, placeholder: 'http://127.0.0.1:8899/vuln/ssti?name=guest' },
+      { key: 'param', label: '参数名', type: 'text', required: false },
+      { key: 'method', label: '请求方法', type: 'select', required: false, allow_custom: true, options: [{ value: 'GET', label: 'GET（默认）' }, { value: 'POST', label: 'POST' }] },
+      { key: 'timeout', label: '超时秒数', type: 'number', required: false, default: '10' }
+    ]
+  },
+  {
+    id: 'cmd_exploit', category: 'web', kit: 'ctfkit', group: '41_web_inject', name: '命令注入利用取 flag',
+    desc: '在参数值后拼接分隔符执行 --cmd（默认 cat /flag），抓回显 flag。', entry: 'web/03_inject/cmd_exploit.py',
+    status: 'ready', contract: { direction: 'web', scan: true },
+    args: [
+      { key: 'url', label: '目标 URL', type: 'text', required: true, placeholder: 'http://127.0.0.1:8899/vuln/cmd?host=127.0.0.1' },
+      { key: 'param', label: '参数名', type: 'text', required: false },
+      { key: 'cmd', label: '执行命令', type: 'text', required: false, default: 'cat /flag' },
+      { key: 'method', label: '请求方法', type: 'select', required: false, allow_custom: true, options: [{ value: 'GET', label: 'GET（默认）' }, { value: 'POST', label: 'POST' }] }
+    ]
+  },
+  {
+    id: 'magic_sniff', category: 'reverse', kit: 'reverse-kit', group: 'reverse', name: '魔数速探',
+    desc: '按文件头固定字节判断真实类型，无视扩展名。', entry: 'reverse/magic_sniff.py', status: 'ready',
+    contract: { direction: 'reverse' },
+    args: [
+      { key: 'file', label: '文件路径', type: 'file', required: true },
+      { key: 'explain', label: '解释候选魔数', type: 'check', required: false }
+    ]
+  },
+  {
+    id: 'crypto_encoding_tool', category: 'crypto', kit: 'ctfkit', group: 'crypto', name: '编码全家桶',
+    desc: 'Base64/32/58/85、Hex、URL、摩斯、ROT13/凯撒；自动剥多层编码。', entry: 'crypto/encoding_tool.py', status: 'ready',
+    contract: { direction: 'crypto' },
+    args: [
+      { key: 'input', label: '输入内容', type: 'text', required: true },
+      { key: 'mode', label: '模式', type: 'select', required: false, allow_custom: true, options: [{ value: 'auto', label: 'auto 自动识别解码（默认）' }, { value: 'encode', label: 'encode 编码' }, { value: 'decode', label: 'decode 解码' }] },
+      { key: 'codec', label: '编码方式', type: 'select', required: false, allow_custom: true, options: [{ value: 'auto', label: 'auto 自动' }, { value: 'base64', label: 'base64' }, { value: 'base32', label: 'base32' }, { value: 'hex', label: 'hex' }] },
+      { key: 'shift', label: '凯撒移位量', type: 'number', required: false }
+    ]
+  },
+  {
+    id: 'pwn_elf_checksec', category: 'pwn', kit: 'ctfkit', group: 'pwn', name: '保护检查',
+    desc: '自解析 ELF32/64：RELRO / Stack Canary / NX / PIE / Fortify + GNU_STACK、GNU_RELRO。', entry: 'pwn/elf_checksec.py', status: 'ready',
+    contract: { direction: 'pwn' },
+    args: [
+      { key: 'file', label: 'ELF 文件路径', type: 'file', required: true },
+      { key: 'json', label: '输出 JSON', type: 'check', required: false }
+    ]
+  },
+  {
+    id: 'misc_file_magic', category: 'misc', kit: 'ctfkit', group: 'misc', name: '文件头识别',
+    desc: '按文件头魔数识别真实类型（无视扩展名），并对比扩展名提示“改过后缀”。', entry: 'misc/file_magic.py', status: 'ready',
+    contract: { direction: 'misc' },
+    args: [
+      { key: 'file', label: '文件路径', type: 'file', required: true },
+      { key: 'json', label: '输出 JSON', type: 'check', required: false }
+    ]
+  },
+  {
+    id: 'traffic_pcap_summary', category: 'traffic', kit: 'ctfkit', group: 'traffic', name: '流量总览',
+    desc: 'pcap/pcapng 首看：包数/时长/协议分布/Top 说话人/Top 会话/Top 目的端口。', entry: 'traffic/pcap_summary.py', status: 'ready',
+    contract: { direction: 'traffic' },
+    args: [
+      { key: 'file', label: 'pcap / pcapng 文件', type: 'file', required: true },
+      { key: 'top', label: '每类 Top 条数', type: 'number', required: false },
+      { key: 'json', label: '输出 JSON', type: 'check', required: false }
+    ]
+  },
+  {
+    id: 'auto_pipeline', category: 'automation', kit: 'ctfkit', group: 'automation', name: '一键流水线',
+    desc: '按顺序跑多个 manifest 工具（步骤用 ; 分隔，每步 `工具id 参数...`），逐步汇总 exit/耗时/首行。', entry: 'automation/pipeline.py', status: 'ready',
+    contract: { direction: 'automation' },
+    args: [
+      { key: 'steps', label: '步骤（; 或换行分隔）', type: 'textarea', required: true },
+      { key: 'keep-going', label: '某步失败也继续', type: 'check', required: false },
+      { key: 'timeout', label: '每步超时秒数', type: 'number', required: false }
+    ]
+  }
+];
 
 export class MockBackend {
   facts: Record<string, Fact> = {};
@@ -57,6 +185,48 @@ export class MockBackend {
   plan: Plan | null = null;
   files: Record<string, string> = {};
   closed = false;
+  labStatus: LabStatus = {
+    running: false,
+    port: 8899,
+    url: 'http://127.0.0.1:8899',
+    owned: false,
+    pid: null,
+    hint: '本地靶场未启动（浏览器 Mock）'
+  };
+
+  run_tool(toolId: string, overrides: Record<string, unknown>): { record: RunRecord; workspace: WorkspaceSnapshot } {
+    const tool = DEMO_TOOLS.find((t) => t.id === toolId);
+    if (!tool) throw new Error(`未找到工具：${toolId}`);
+    const args: Record<string, string> = {};
+    for (const [k, v] of Object.entries(overrides || {})) args[k] = String(v);
+    const rec = this.addAction(toolId, tool.name, args, null);
+    rec.resolved_args = { ...args };
+    if (toolId === 'orderby_probe' && String(args.url ?? '').includes('/vuln/get')) {
+      const payload = { columns: 3, first_bad: 4, max: Number(args.max ?? 20) };
+      rec.json = payload;
+      rec.stdout = `[mock] ORDER BY 探列结果：\n${JSON.stringify(payload, null, 2)}`;
+      rec.facts_written = ['sqli.columns', 'sqli.first_bad'];
+      this.fact('sqli.columns', '3', 'orderby_probe');
+      this.fact('sqli.first_bad', '4', 'orderby_probe');
+    } else if (toolId === 'union_probe' && String(args.url ?? '').includes('/vuln/get')) {
+      const cols = Number(args.cols ?? 3);
+      rec.json = { columns: Array.from({ length: cols }, (_, i) => i + 1), visible: [1, 2, 3] };
+      rec.stdout = `[mock] UNION 回显列：${Array.from({ length: cols }, (_, i) => i + 1).join(', ')}（可见 1,2,3）`;
+      rec.facts_written = ['sqli.echo_col', 'sqli.visible_cols'];
+      this.fact('sqli.echo_col', '1', 'union_probe');
+      this.fact('sqli.visible_cols', '1,2,3', 'union_probe');
+    } else if (toolId === 'cmd_exploit' && String(args.url ?? '').includes('/vuln/cmd')) {
+      const flag = 'flag{mock_cmd_cat_flag}';
+      rec.flag = flag;
+      rec.stdout = `[mock] 命令回显：\n${flag}`;
+      this.fact('flag', flag, 'cmd_exploit');
+      this.fact('flags', flag, 'cmd_exploit');
+      this.flags = [flag];
+    } else {
+      rec.stdout = `[mock] ${tool.name} 完成\n等价参数：${Object.keys(args).length ? JSON.stringify(args) : '（全部默认）'}`;
+    }
+    return { record: rec, workspace: this.snapshot() };
+  }
 
   private fact(key: string, value: string, source: string) {
     this.facts[key] = { key, value, source, updated_at: now(), note: null };
@@ -78,7 +248,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.0.0-canary1'
+      version: '2.0.0-canary2'
     };
   }
 
@@ -843,6 +1013,30 @@ export class MockBackend {
       }
       case 'manifest_info':
         return DEMO_PACKAGES as T;
+      case 'manifest_tools':
+        return DEMO_TOOLS as T;
+      case 'run_tool': {
+        const res = this.run_tool(String(args.tool_id ?? ''), (args.overrides as Record<string, unknown>) ?? {});
+        return res as T;
+      }
+      case 'lab_status':
+        return { ...this.labStatus } as T;
+      case 'lab_start': {
+        const port = Number(args.port ?? 8899);
+        this.labStatus = {
+          running: true, port, url: `http://127.0.0.1:${port}`, owned: true, pid: 0,
+          hint: '本地靶场运行中（Mock 演示，不会真的启动 Python 进程）'
+        };
+        return { ...this.labStatus } as T;
+      }
+      case 'lab_stop':
+        this.labStatus = {
+          running: false, port: 8899, url: 'http://127.0.0.1:8899', owned: false, pid: null,
+          hint: '本地靶场已停止（Mock）'
+        };
+        return { ...this.labStatus } as T;
+      case 'open_external':
+        return undefined as T;
       case 'probe_runtimes':
         ret = {
           python: { found: true, version: 'Python 3.12 (mock)', binary: 'python3' },

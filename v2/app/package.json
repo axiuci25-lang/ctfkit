@@ -1,9 +1,9 @@
 {
   "name": "ctfkit-app",
-  "version": "2.0.0-canary1",
+  "version": "2.0.0-canary2",
   "private": true,
   "type": "module",
-  "description": "CTFkit 2.0 canary1 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
+  "description": "CTFkit 2.0 canary2 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",

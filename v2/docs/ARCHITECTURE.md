@@ -14,7 +14,7 @@
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
-│                      Rust core（v2/core，crate ctfkit-core 2.0.0-canary1）        │
+│                      Rust core（v2/core，crate ctfkit-core 2.0.0-canary2）        │
 │  workspace.rs  临时工作区(默认, 关闭即清理) / 持久工作区 / writeup.md / zip       │
 │  facts.rs      事实黑板 FactStore（BTreeMap<key, Fact{value,source,updated_at}>）│
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │

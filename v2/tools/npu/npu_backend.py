@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""CTFkit 2.0 canary1 本地 NPU 模型后端（可选增强，不阻塞确定性算法）。
+"""CTFkit 2.0 canary2 本地 NPU 模型后端（可选增强，不阻塞确定性算法）。
 
 子命令（stdin JSON -> stdout JSON）：
   probe           探测 NPU 硬件 / OpenVINO / OpenVINO GenAI / ONNX Runtime OpenVINO EP

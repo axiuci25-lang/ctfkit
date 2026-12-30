@@ -353,3 +353,122 @@ export interface Plan {
 }
 
 export type PlanOutcomeResponse = { outcome: SqliOutcome; workspace: WorkspaceSnapshot };
+// ---------------- 手动做题（工具库）与本地靶场 ----------------
+
+export type AppView = 'plan' | 'tools' | 'lab';
+
+export interface ToolOption {
+  value: string;
+  label?: string;
+}
+
+export interface ToolArg {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'check' | 'select' | 'textarea' | 'file' | string;
+  required: boolean;
+  default?: unknown;
+  placeholder?: string | null;
+  advanced?: boolean;
+  options?: Array<ToolOption | string | number>;
+  allow_custom?: boolean;
+  allowCustom?: boolean;
+  positional?: boolean;
+}
+
+export interface ToolContract {
+  direction?: string | null;
+  scan?: boolean;
+  consumes?: Array<{ key: string; arg: string; label?: string; required?: boolean; default?: string | null }>;
+  produces?: Array<{ key: string; from: string; label?: string; transform?: string | null; when?: Record<string, string> | null }>;
+  next?: string[];
+  json_file_arg?: string | null;
+  timeout_s?: number | null;
+}
+
+export interface ToolDef {
+  id: string;
+  category: string;
+  kit: string;
+  group: string;
+  name: string;
+  desc: string;
+  when?: string;
+  need?: string;
+  got?: string;
+  entry: string;
+  status?: string | null;
+  args: ToolArg[];
+  contract?: ToolContract;
+}
+
+export interface LabStatus {
+  running: boolean;
+  port: number;
+  url: string;
+  owned: boolean;
+  pid?: number | null;
+  hint: string;
+}
+
+export interface LabChallenge {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  path: string;
+  story: string;
+  hint: string;
+  stages?: number;
+  guide?: string;
+  stage2_hint?: string;
+}
+
+export interface LabChallengesResponse {
+  lab: string;
+  version: string;
+  count: number;
+  challenges: LabChallenge[];
+}
+
+export interface LabProgress {
+  ok?: boolean;
+  total: number;
+  count: number;
+  percent: number;
+  done: string[];
+  done_titles?: string[];
+}
+
+export interface LabNextItem {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  path: string;
+  guide: string;
+}
+
+export interface LabNext {
+  ok?: boolean;
+  progress?: { total: number; count: number; percent: number };
+  done?: string[];
+  remaining?: number;
+  all_done?: boolean;
+  next?: LabNextItem | null;
+  suggestions?: LabNextItem[];
+  message?: string;
+}
+
+export interface LabSubmitResult {
+  ok: boolean;
+  status: string;
+  message: string;
+  flag?: string;
+  challenge_id?: string;
+  title?: string;
+  category?: string;
+  difficulty?: string;
+  progress?: LabProgress;
+  mistake?: Record<string, unknown>;
+}

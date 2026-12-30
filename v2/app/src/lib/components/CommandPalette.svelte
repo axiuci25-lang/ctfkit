@@ -23,7 +23,10 @@
     CornerDownLeft,
     Target,
     Paperclip,
-    MessageSquareText
+    MessageSquareText,
+    Wrench,
+    Flag,
+    Square
   } from 'lucide-svelte';
 
   let query = $state('');
@@ -31,6 +34,10 @@
   let inputEl = $state<HTMLInputElement | null>(null);
 
   const commands = $derived<CommandItem[]>([
+    { id: 'view-plan', title: '切换到 Plan 工作台', hint: '自动解题', keywords: 'plan 工作台 视图 主页 自动 解题', run: () => app.setView('plan') },
+    { id: 'view-tools', title: '打开 手动做题（工具库）', hint: `${app.tools.length} 个工具`, keywords: '手动 做题 工具库 旧版 toolbox 工具 页面 入口', run: () => app.setView('tools') },
+    { id: 'view-lab', title: '打开 靶场（VulnLab）', hint: app.labStatus.running ? '运行中' : '54 关 + 真题精选', keywords: '靶场 本地 新手村 vulnlab 关卡 真题 页面 入口', run: () => app.setView('lab') },
+    { id: 'lab-toggle', title: app.labStatus.running ? '停止本地靶场' : '启动本地靶场', keywords: '靶场 vulnlab 启动 停止 8899', run: () => (app.labStatus.running ? app.stopLab() : app.startLab()) },
     { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? planStatusLabel(app.plan.status) : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
     { id: 'plan-dag', title: '打开 Plan DAG 图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.openDag(); else app.toast('warn', '还没有 Plan'); } },
     { id: 'plan-budget', title: '预算 / LLM·NPU 设置', hint: `${app.budgetParallel} 并行 · 候选 ≤${app.budgetCandidates} · ${app.budgetRequests} 请求`, keywords: '预算 并发 并行 候选 请求 timeout llm 设置', run: () => { app.settingsTab = 'budget'; app.settingsOpen = true; } },
@@ -82,6 +89,10 @@
   const current = $derived(filtered[Math.min(selected, Math.max(filtered.length - 1, 0))]);
 
   const iconMap: Record<string, typeof Sparkles> = {
+    'view-plan': Sparkles,
+    'view-tools': Wrench,
+    'view-lab': Flag,
+    'lab-toggle': app.labStatus.running ? Square : Play,
     'plan-from-input': Sparkles,
     'plan-replace': Sparkles,
     'plan-resume': Play,

@@ -3,9 +3,31 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-canary1`
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`
+- 当前版本：`2.0.0-canary2`
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
+
+## 2026-12-30 · 2.0.0-canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）
+
+### 本轮完成
+- **三视图入口**：顶栏 `view-nav` 新增 `Plan / 手动做题 / 靶场` 三个入口（`app.view` 驱动 `PlanView / ToolboxView / LabView`）；命令面板新增「切换到 Plan 工作台」「打开 手动做题（工具库）」「打开 靶场（VulnLab）」「启动/停止本地靶场」；`setView` 关闭命令面板与 DAG 抽屉，不直接刷新靶场（由 `LabView.onMount` 拉取）。
+- **手动做题页（`ToolboxView.svelte`）**：通过 Tauri `manifest_tools` 加载 340 个工具，左侧搜索 + 方向筛选，右侧详情/参数表单；select 参数全部附带可见自定义输入框（非空优先，空字符串可显式传参）；支持 check/number/textarea/file、高级参数折叠、与 Rust `resolve_argv` 一致的等价命令行预览；URL 目标先校验格式与白名单，首次授权进 AuthDialog，确认后执行 `run_tool`，结果展示耗时/exit/实际命令/stdout/stderr/flag/写回事实，可重置参数。
+- **靶场页（`LabView.svelte`）**：状态 chip（未启动 / 运行中内置 / 运行中外部）、一键启动/停止/刷新/打开首页；离线态启动按钮 + 真题入口 + 命令行说明；进度条、下一关推荐（查看本关 / 用 Plan 打）、关卡搜索 + 分类/难度/状态筛选、关卡详情（故事/提示/阶段 2/打开题目页/用 Plan 打这关/看题解/复制地址）与 Flag 提交内联反馈；真实模式调用 `/challenges`、`/api/progress`、`/api/next`；POST 关卡不可「用 Plan 打」；初始选中 `/api/next` 推荐关（修正 `refreshLab` 状态写入顺序，避免先落 `labChallenges` 触发 effect 错选第一关）。
+- **CTF 真题精选（`labRefs.ts`）**：7 条官方入口（CyLab Academy 原 picoCTF / OverTheWire Bandit / PortSwigger Web Security Academy / CTFHub / 攻防世界 XCTF / NSSCTF / BUUCTF），含说明、官方入口按钮与本地热身关跳转；不搬运题面与附件。
+- **VulnLab Web 首页（`scripts/web/lab/vuln_lab.py`）**：重写 `render_index()` 为现代暗色卡片 UI，服务端渲染 54 关 + 搜索/分类/难度/状态筛选 + 学习进度 + 每关卡片 + 底部真题精选卡片；新增 `GET /lab.js`；CORS 头与 `do_OPTIONS` 预检；`POST /api/submit` 的 wrong 响应补充 `challenge_id`（前端同时补默认值兼容旧版）。保留 `CTF 新手村靶场`、`共 <b>54</b> 个关卡`、叙事转义、`&lt;script&gt;`、首页/关卡表无 `flag{` 等断言。
+- **Tauri 后端（`v2/app/src-tauri/src/lib.rs`）**：新增 `manifest_tools / lab_status / lab_start / lab_stop / open_external`；`LabProcess { child, port }` 保存在 `AppState.lab`；`lab_start` 校验端口 ≥1024，使用 `runner.python` 启动 `scripts/web/lab/vuln_lab.py --port <port>`（cwd `scripts/web`、Windows 隐藏控制台、轮询 3.5s），`lab_status` 同时识别外部 8899；`lab_stop` 与 `RunEvent::Exit` 清理进程（Windows 先 `taskkill /PID <pid> /T /F` 再 `child.kill/wait`，避免 `py` launcher 残留 python 占用端口）；`open_external` 校验 http(s)/长度 ≤2048/拒绝空白、引号、反斜杠、换行，Windows 用 `explorer <url>` 避免 cmd 解析 `&`；修正转义字符字面量 `c == '\''`。
+- **布局打磨**：非 Plan 视图使用 `.workspace-body.layout-full` 全宽，不渲染事实黑板/产物侧栏抽屉，顶栏只在 Plan 显示事实/产物按钮；靶场顶部进度 + 推荐在 ≤760px 才改为单列，840×500 真机窗口下并排显示、首屏可见列表与详情。
+- **前置修复合并**：上一轮「新建/初始化工作区自动重放 LLM 配置」（`buildLlmConfig/pushLlmConfig`、init/newWorkspace/closeWorkspace 重放、`settings.test.ts` 3 个测试）与本次功能一起提交。
+- **版本与发布**：统一升到 `2.0.0-canary2`（前端 `package.json`/`package-lock.json`/`app.html`/`TopBar`/`mock`/`layout.test.ts`；Tauri `Cargo.toml`/`tauri.conf.json`/`lib.rs`；core `Cargo.toml`/`Cargo.lock`/`lib.rs`/`invariants.rs`；`v2/docs/ARCHITECTURE.md`；`build_manifest_v2.py`；`tools/npu/npu_backend.py`），重生成 `manifest.v2.json`（340 tools / 27 contracts / 14 packages / `2.0.0-canary2`）；提交并推送 `v2` 分支，未动 main、未发 Release / MSI。
+
+### 验证
+- 前端：`npx vitest run` → **38 passed（4 files）**；`npx svelte-check --tsconfig ./tsconfig.json` → **0 errors / 24 warnings**；`npx vite build` 成功。
+- Python 靶场回归：`test_r29_lab.py` 7 + `test_r30_lab_story_stages.py` 6 + `test_r32_flag_submit_progress.py` 4 + `test_r45_academy_arena.py` 4 + `test_r46_arena_crypto_pwn.py` 4 = **25 passed / 0 failed**。
+- **Windows 真机（PC-20261228QECA）**：`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）。
+  - 顶栏三入口与页面切换正常（840×500 下 `layout-full` 全宽，无横向溢出）；手动做题页 340 工具、首工具 `orderby_probe` 2 个 select + 2 个自定义输入框，命令行预览符合契约默认；填 `http://127.0.0.1:8899/vuln/get?id=1` / `id` 运行触发首次授权弹窗，确认后真实执行 279ms、exit 0、`first_bad=4` / `columns=3`、写回事实 `sqli.columns` / `sqli.first_bad`。
+  - 靶场页真实拉取 54 关、0/54 进度、下一关 robots；搜索 robots 得 1/54；选中 SQLi 关卡提交错误 flag 出现内联警告 + 错题 toast；提交 `flag{l4b_union_1s_e4sy}` 后进度 1/54、完成标记出现（测试后清理测试进度/错题文件恢复干净状态）；「用 Plan 打这关」跳转 Plan 且目标 URL 预填、题型 `sqli` 生效；真题精选 7 卡；关闭外部靶场后离线态正常；Tauri 一键启动内置 VulnLab（pid 12144）加载 54 关，点停止后 8899 端口释放、无残留 `vuln_lab.py` 进程；浅色主题、命令面板新命令、`open_external` 拒绝 `javascript:` 均通过。
+  - 验证后还原临时 CDP 配置（`tauri.conf.json.cdpbak`）并重新 `cargo build` 干净 exe（6.18s），停止 Vite / ctfkit-app / VulnLab，1420/8899/9222 端口全部释放，测试进度/错题文件已清理。截图存 `screenshots_feature_views/`（`02_manual_toolbox_fullwidth.png`、`04_lab_compact.png`、`05_lab_real_picks.png`、`06_lab_offline.png`、`07_lab_light.png`）。
+- Rust core：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **22 unit + 12 invariants = 34 passed / 0 failed**；Manifest check：`./target/debug/ctfkit-core --repo ../.. manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary2 OK`。
 
 ## 2026-12-30 · 2.0.0-canary1（稳定性预检：NPU 观察项修复 + 版本统一）
 
@@ -29,6 +51,21 @@
   - 观察（非 canary1 回归，待后续处理）：点击「新建临时工作区」后新后端 session 的 LLM 配置回到默认关闭，设置页开关仍显示开启，直接生成 Plan 无模型事件；重新「保存并应用」后 NPU 事件恢复正常。建议 `workspace_new` 后按前端 `llmEnabled` 自动重放 `plan_llm_config`。
   - 复验截图与报告：Windows 项目目录 `screenshots_canary1/`（`REPORT.md`、01–05 PNG）；验证结束后已还原临时 CDP 配置并重新构建、停止 Vite/VulnLab/ctfkit-app 进程。
 - 本轮改动提交并推送 `v2` 分支（未动 main、未发 Release / MSI）；Windows 真机复验结果随后以文档提交同步。
+
+### 后续修复 · 新建/初始化工作区 LLM 配置自动重放（2026-12-30，未升版本号）
+- 问题：`workspace_new` 会替换后端 `Session`，新 session 的 `llm_pending` / `plan.llm` 回到默认关闭；前端 `llmEnabled` 与 localStorage 仍显示开启，导致新建临时工作区或应用重启（`init()` 也走 `workspace_new`）后直接生成 Plan 没有模型事件，必须重新点「保存并应用」。
+- 修复（`v2/app/src/lib/store.svelte.ts`）：
+  - 抽出 `buildLlmConfig()` 与 `pushLlmConfig()`，`applyLlmConfig()` 复用同一路径，避免配置字段维护分叉。
+  - `init()` 从 `localStorage.ctfkit.npu` 恢复 `llmEnabled` 等字段后，若已启用立即 `await pushLlmConfig()`；失败仅 toast 警告，不阻断应用初始化。
+  - `newWorkspace()` 与 `closeWorkspace()` 中每次 `workspace_new` 后同样静默重放 `plan_llm_config`（失败仅 toast 警告）；未启用时不额外调用。
+- 单测（`v2/app/src/lib/settings.test.ts`）：扩充到 3 个测试——init 恢复字段并重放配置、保存 toast 文案、新建/关闭工作区重放配置 + 未启用不重放。
+- 验证（VM）：`npx vitest run` → **34 passed（3 files）**；`svelte-check` → 0 errors / 22 warnings；`npm run build` 成功。
+- 验证（Windows 真机，PC-20261228QECA / Intel AI Boost）：
+  - 应用重启后不点「保存并应用」直接生成 Plan：语义先验 `ok onnx-openvino · NPU model.onnx 1270ms`、LLM 反思 `ok openvino · NPU Qwen2.5-1.5B-Instruct-int4-ov 13054ms`，命中 `flag{l4b_union_1s_e4sy}`（等待约 20.1s）。
+  - 点击「新建临时工作区」后直接生成 Plan（重获授权后）：语义先验 `1171ms`、LLM 反思 `13676ms`，2 条事件均 `ok`、命中 flag；截图 `screenshots_fix_workspace_llm/01_new_workspace_plan_flag.png`、`02_new_workspace_model_events.png`。
+  - 点击「关闭并清理临时工作区」后直接生成 Plan：语义先验 `1983ms`、LLM 反思 `14582ms`，2 条事件均 `ok`、命中 flag。
+  - 验证后已还原临时 CDP 配置、重建干净 `ctfkit-app.exe`，停止 ctfkit-app / Vite / VulnLab，端口 8899 / 1420 / 9222 已释放。
+- 版本与提交：按「累计 3 个 bug 再统一升 patch 并发布」规则，本次为第 1 项修复，先保留在 VM 与 Windows 工作区，未升版本号、未提交推送、未打包 MSI / 未发 Release。
 
 ## 2026-12-30 · 2.0.0-beta5（QA P0+P1 全修 + Codex × DeepSeek Harness GUI 全面重构）
 

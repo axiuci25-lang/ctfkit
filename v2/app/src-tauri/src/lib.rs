@@ -11,12 +11,40 @@ use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::{Workspace, WorkspaceSnapshot};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{LogicalPosition, LogicalSize, Manager};
+
+struct LabProcess {
+    child: Child,
+    port: u16,
+}
+
+#[derive(Serialize, Clone)]
+struct LabStatus {
+    running: bool,
+    port: u16,
+    url: String,
+    owned: bool,
+    pid: Option<u32>,
+    hint: String,
+}
+
+fn port_open(port: u16) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    TcpStream::connect_timeout(&addr, Duration::from_millis(260)).is_ok()
+}
+
+fn lab_url(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
 
 pub struct AppState {
     session: Mutex<Option<Session>>,
+    lab: Mutex<Option<LabProcess>>,
     repo: PathBuf,
     manifest: ManifestV2,
     sidecar: PathBuf,
@@ -61,6 +89,7 @@ impl AppState {
         let scripts = repo.join("scripts");
         Ok(Self {
             session: Mutex::new(None),
+            lab: Mutex::new(None),
             repo,
             manifest,
             sidecar,
@@ -86,6 +115,82 @@ impl AppState {
         }
         let s = guard.as_mut().unwrap();
         f(s)
+    }
+
+    fn lab_status_now(&self, default_port: u16) -> LabStatus {
+        let mut guard = match self.lab.lock() {
+            Ok(g) => g,
+            Err(_) => {
+                return LabStatus {
+                    running: false,
+                    port: 0,
+                    url: String::new(),
+                    owned: false,
+                    pid: None,
+                    hint: "靶场进程锁异常".into(),
+                }
+            }
+        };
+        let mut exited = false;
+        if let Some(proc) = guard.as_mut() {
+            match proc.child.try_wait() {
+                Ok(None) => {
+                    return LabStatus {
+                        running: true,
+                        port: proc.port,
+                        url: lab_url(proc.port),
+                        owned: true,
+                        pid: Some(proc.child.id()),
+                        hint: format!("本地靶场运行中（内置进程 pid {}）", proc.child.id()),
+                    }
+                }
+                _ => exited = true,
+            }
+        }
+        if exited {
+            *guard = None;
+        }
+        if port_open(default_port) {
+            return LabStatus {
+                running: true,
+                port: default_port,
+                url: lab_url(default_port),
+                owned: false,
+                pid: None,
+                hint: format!("检测到外部启动的 VulnLab（127.0.0.1:{default_port}）"),
+            };
+        }
+        LabStatus {
+            running: false,
+            port: default_port,
+            url: lab_url(default_port),
+            owned: false,
+            pid: None,
+            hint: "本地靶场未启动".into(),
+        }
+    }
+
+    fn stop_lab_child(&self) {
+        if let Ok(mut guard) = self.lab.lock() {
+            if let Some(mut proc) = guard.take() {
+                // Windows：若 python 由 py launcher 间接拉起，只杀父进程可能留下仍占用端口的子进程，
+                // 因此优先用 taskkill /T 结束整棵进程树，再兜底 child.kill()。
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    let pid = proc.child.id().to_string();
+                    let _ = Command::new("taskkill")
+                        .args(["/PID", &pid, "/T", "/F"])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .creation_flags(0x0800_0000)
+                        .status();
+                }
+                let _ = proc.child.kill();
+                let _ = proc.child.wait();
+            }
+        }
     }
 }
 
@@ -318,7 +423,7 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     state.with_session(|s| {
         let path = if dest.trim().is_empty() {
             std::env::temp_dir().join(format!(
-                "ctfkit-2.0.0-canary1-pack-{}.zip",
+                "ctfkit-2.0.0-canary2-pack-{}.zip",
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ))
         } else {
@@ -465,8 +570,139 @@ fn manifest_info(state: tauri::State<'_, AppState>) -> Result<Value, String> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
+fn manifest_tools(state: tauri::State<'_, AppState>) -> Result<Vec<ctfkit_core::manifest::ToolDef>, String> {
+    Ok(state.manifest.tools.clone())
+}
+
+#[tauri::command(rename_all = "snake_case")]
 fn probe_runtimes(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     state.with_session(|s| Ok(s.runner.probe_runtimes()))
+}
+
+// ---------------- 本地靶场（VulnLab 起停 / 状态 / 外部链接） ----------------
+
+#[tauri::command(rename_all = "snake_case")]
+fn lab_status(state: tauri::State<'_, AppState>) -> Result<LabStatus, String> {
+    Ok(state.lab_status_now(8899))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn lab_start(state: tauri::State<'_, AppState>, port: Option<u16>) -> Result<LabStatus, String> {
+    let port = port.unwrap_or(8899);
+    if port < 1024 {
+        return Err("靶场端口需在 1024-65535 之间".into());
+    }
+    let current = state.lab_status_now(port);
+    if current.running {
+        return Ok(current);
+    }
+    let python = state.with_session(|s| Ok(s.runner.python.clone()))?;
+    let script = state.scripts.join("web").join("lab").join("vuln_lab.py");
+    if !script.is_file() {
+        return Err(format!("找不到靶场脚本：{}", script.display()));
+    }
+    let mut cmd = Command::new(&python);
+    cmd.arg(&script)
+        .arg("--port")
+        .arg(port.to_string())
+        .current_dir(state.scripts.join("web"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("启动靶场失败：{e}"))?;
+    let deadline = Instant::now() + Duration::from_millis(3500);
+    let mut up = false;
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return Ok(LabStatus {
+                    running: false,
+                    port,
+                    url: lab_url(port),
+                    owned: false,
+                    pid: None,
+                    hint: format!("靶场启动失败，进程提前退出（{status}）"),
+                })
+            }
+            _ => {}
+        }
+        if port_open(port) {
+            up = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let pid = child.id();
+    let mut guard = state.lab.lock().map_err(|_| "靶场进程锁异常".to_string())?;
+    *guard = Some(LabProcess { child, port });
+    Ok(LabStatus {
+        running: true,
+        port,
+        url: lab_url(port),
+        owned: true,
+        pid: Some(pid),
+        hint: if up {
+            format!("本地靶场已启动（pid {pid}）")
+        } else {
+            format!("启动命令已发出，但端口 {port} 尚未响应，请稍后刷新")
+        },
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn lab_stop(state: tauri::State<'_, AppState>) -> Result<LabStatus, String> {
+    state.stop_lab_child();
+    let status = state.lab_status_now(8899);
+    if status.running {
+        return Ok(LabStatus {
+            hint: format!("内置靶场已停止，但检测到外部进程仍占用 {}", status.url),
+            ..status
+        });
+    }
+    Ok(LabStatus { hint: "本地靶场已停止".into(), ..status })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn open_external(url: String) -> Result<(), String> {
+    let u = url.trim();
+    if u.is_empty() || u.len() > 2048 || (!u.starts_with("http://") && !u.starts_with("https://")) {
+        return Err("只允许打开 http(s) 链接".into());
+    }
+    if u.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'' || c == '\r' || c == '\n') {
+        return Err("链接包含非法字符".into());
+    }
+    let spawn = |cmd: &mut Command| -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.spawn().map(|_| ()).map_err(|e| format!("打开浏览器失败：{e}"))
+    };
+    #[cfg(target_os = "windows")]
+    {
+        // 直接交给 explorer 打开默认浏览器：不走 cmd 解析，避免 URL 里的 & 被当成命令分隔符。
+        let mut cmd = Command::new("explorer");
+        cmd.arg(u);
+        spawn(&mut cmd)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = Command::new("open");
+        cmd.arg(u);
+        spawn(&mut cmd)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(u);
+        spawn(&mut cmd)
+    }
 }
 
 // ---------------- AI API Key（Windows Credential Manager；默认 AI 助手关闭） ----------------
@@ -530,7 +766,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 fit_window_to_work_area(&window);
             }
-            println!("[ctfkit] 2.0.0-canary1 启动；AI Key 存储后端: {backend}");
+            println!("[ctfkit] 2.0.0-canary2 启动；AI Key 存储后端: {backend}");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -563,7 +799,12 @@ pub fn run() {
             export_writeup,
             save_zip,
             manifest_info,
+            manifest_tools,
             probe_runtimes,
+            lab_status,
+            lab_start,
+            lab_stop,
+            open_external,
             set_ai_key,
             get_ai_key,
             clear_ai_key
@@ -574,6 +815,7 @@ pub fn run() {
             // 应用退出：临时工作区必须清理（默认临时工作区，关闭即清理）
             if let tauri::RunEvent::Exit = event {
                 if let Some(state) = app_handle.try_state::<AppState>() {
+                    state.stop_lab_child();
                     if let Ok(mut guard) = state.session.lock() {
                         if let Some(mut s) = guard.take() {
                             let _ = s.ws.close();

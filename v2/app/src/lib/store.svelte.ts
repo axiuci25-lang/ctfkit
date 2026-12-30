@@ -1,7 +1,14 @@
 // 全局 UI 状态（Svelte 5 runes）。所有会改后端状态的操作都走 invokeCmd。
 import { invokeCmd, isTauri } from './api';
 import type {
+  AppView,
   Artifact,
+  LabChallenge,
+  LabChallengesResponse,
+  LabNext,
+  LabProgress,
+  LabStatus,
+  LabSubmitResult,
   LlmConfig,
   ManifestInfo,
   Plan,
@@ -12,10 +19,12 @@ import type {
   SolverProbe,
   SqliOutcome,
   TargetDecision,
+  ToolDef,
   WebChain,
   WorkspaceSnapshot
 } from './types';
 import { parseGlobalInput, validateHttpUrl, errorText, safeHostname, type LayoutMode } from './logic';
+import { DEMO_LAB_CHALLENGES } from './labRefs';
 
 export interface Toast {
   id: number;
@@ -136,6 +145,33 @@ class AppState {
     );
   }
 
+  private buildLlmConfig(): LlmConfig {
+    return {
+      enabled: this.llmEnabled,
+      backend: this.llmBackend,
+      endpoint: this.llmEndpoint.trim() || null,
+      model: this.llmModel.trim() || null,
+      api_key_env: this.llmApiKeyEnv.trim() || null,
+      temperature: this.llmTemperature,
+      device: this.llmDevice,
+      model_path: this.llmModelPath.trim() || null,
+      semantic_model_path: this.semanticModelPath.trim() || null,
+      semantic_weight: this.semanticWeight,
+      timeout_s: this.llmTimeout
+    };
+  }
+
+  /** canary1 修复：新建/初始化工作区后，把前端当前 LLM/NPU 配置重新应用到后端 session（静默，不弹 toast）。 */
+  private async pushLlmConfig(): Promise<WorkspaceSnapshot> {
+    this.normalizeNpuConfig();
+    const s = await invokeCmd<WorkspaceSnapshot>('plan_llm_config', {
+      config: this.buildLlmConfig(),
+      api_key: this.llmApiKey.trim() || null
+    });
+    this.setSnapshot(s);
+    return s;
+  }
+
   // 交互状态
   lastOutcome = $state<SqliOutcome | null>(null);
   pendingAuth = $state<{ url: string; scan: boolean; auth: TargetDecision } | null>(null);
@@ -148,6 +184,33 @@ class AppState {
   dagOpen = $state(false);
   dagFullscreen = $state(false);
   layout = $state<LayoutMode>('three');
+
+  // 页面视图：Plan 工作台 / 手动做题（旧 1.x 工具库体验）/ 本地靶场
+  view = $state<AppView>('plan');
+  tools = $state<ToolDef[]>([]);
+  manualToolId = $state('');
+  manualRunning = $state(false);
+  manualRecord = $state<RunRecord | null>(null);
+  manualError = $state<string | null>(null);
+  pendingManual = $state<{ toolId: string; overrides: Record<string, unknown> } | null>(null);
+
+  // 本地靶场（VulnLab）
+  labStatus = $state<LabStatus>({
+    running: false,
+    port: 8899,
+    url: 'http://127.0.0.1:8899',
+    owned: false,
+    pid: null,
+    hint: '本地靶场未启动'
+  });
+  labChallenges = $state<LabChallenge[]>([]);
+  labProgress = $state<LabProgress | null>(null);
+  labNext = $state<LabNext | null>(null);
+  labLoading = $state(false);
+  labSubmitting = $state(false);
+  labError = $state<string | null>(null);
+  labLastSubmit = $state<LabSubmitResult | null>(null);
+  private mockLabDone: string[] = [];
 
   // 右侧编辑器
   activeArtifact = $state<string | null>(null);
@@ -234,15 +297,25 @@ class AppState {
     this.normalizeNpuConfig();
     this.applyAppearance();
     try {
-      const [snap, info, rt] = await Promise.all([
+      const [snap, info, rt, tools] = await Promise.all([
         invokeCmd<WorkspaceSnapshot>('workspace_new', {}),
         invokeCmd<ManifestInfo>('manifest_info', {}),
-        invokeCmd<RuntimeInfo>('probe_runtimes', {})
+        invokeCmd<RuntimeInfo>('probe_runtimes', {}),
+        invokeCmd<ToolDef[]>('manifest_tools', {})
       ]);
       this.snapshot = snap;
       this.manifest = info;
       this.runtimes = rt;
       this.solverProbeResult = rt?.solver ?? null;
+      this.tools = Array.isArray(tools) ? tools : [];
+      // 重启后新 session 默认 LLM 关闭；若 localStorage 恢复为开启，立即重放配置，避免“开关开启但当前工作区未启用模型”
+      if (this.llmEnabled) {
+        try {
+          await this.pushLlmConfig();
+        } catch (e) {
+          this.toast('warn', `恢复 LLM/NPU 配置失败：${errorText(e)}`);
+        }
+      }
       if (rt?.python && !rt.python.found) {
         this.toast('err', `未检测到 Python 运行时：${rt.python.install_hint ?? '请安装 Python 3.10+'}`);
       }
@@ -334,11 +407,21 @@ class AppState {
     this.snapshot = s;
     this.lastOutcome = null;
     this.pendingAuth = null;
+    this.pendingManual = null;
+    this.manualRecord = null;
+    this.manualError = null;
     this.activeArtifact = null;
     this.editorFileName = '';
     this.editorContent = '';
     this.editorDirty = false;
     this.pendingOpenPath = null;
+    if (this.llmEnabled) {
+      try {
+        await this.pushLlmConfig();
+      } catch (e) {
+        this.toast('warn', `同步 LLM/NPU 配置失败：${errorText(e)}`);
+      }
+    }
     this.toast('info', '已创建新的临时工作区（关闭应用即清理）');
   }
 
@@ -346,6 +429,9 @@ class AppState {
     await invokeCmd<WorkspaceSnapshot>('workspace_close', {});
     this.lastOutcome = null;
     this.pendingAuth = null;
+    this.pendingManual = null;
+    this.manualRecord = null;
+    this.manualError = null;
     this.activeArtifact = null;
     this.editorFileName = '';
     this.editorContent = '';
@@ -354,6 +440,13 @@ class AppState {
     this.toast('ok', '临时工作区已关闭并清理');
     const fresh = await invokeCmd<WorkspaceSnapshot>('workspace_new', {});
     this.snapshot = fresh;
+    if (this.llmEnabled) {
+      try {
+        await this.pushLlmConfig();
+      } catch (e) {
+        this.toast('warn', `同步 LLM/NPU 配置失败：${errorText(e)}`);
+      }
+    }
   }
 
   async setFact(key: string, value: string) {
@@ -388,6 +481,12 @@ class AppState {
       await this.refresh();
       const host = safeHostname(url) || verdict.host;
       this.toast('ok', `已授权 ${host}，写入当前工作区白名单`);
+      if (this.pendingManual) {
+        const pm = this.pendingManual;
+        this.pendingManual = null;
+        await this.executeManualTool(pm.toolId, pm.overrides);
+        return;
+      }
       // 授权后继续：首次授权时 Plan 尚未创建（plan_start 被授权门控拦住），应重新发起 startPlan；
       // 只有已存在 Plan（执行中途 needs_auth）才走 plan_resume 断点恢复。
       if (this.plan) {
@@ -408,7 +507,257 @@ class AppState {
 
   cancelAuth() {
     this.pendingAuth = null;
+    this.pendingManual = null;
     this.toast('warn', '已取消授权，未执行任何操作');
+  }
+
+  // ---------------- 页面视图 / 手动做题（工具库） / 本地靶场 ----------------
+
+  setView(v: AppView) {
+    this.view = v;
+    this.paletteOpen = false;
+    if (v !== 'plan') {
+      this.dagOpen = false;
+      this.dagFullscreen = false;
+    }
+  }
+
+  selectManualTool(id: string) {
+    this.manualToolId = id;
+    this.manualError = null;
+  }
+
+  /** 手动填参运行工具：带 url 参数时先走白名单授权（与 Plan 共用 AuthDialog） */
+  async runManualTool(toolId: string, overrides: Record<string, unknown>) {
+    if (this.manualRunning) return;
+    this.manualError = null;
+    const tool = this.tools.find((t) => t.id === toolId);
+    const rawUrl = typeof overrides.url === 'string' ? overrides.url.trim() : '';
+    if (rawUrl) {
+      const verdict = validateHttpUrl(rawUrl);
+      if (!verdict.ok) {
+        this.manualError = verdict.error;
+        this.toast('err', verdict.error);
+        return;
+      }
+      this.manualRunning = true;
+      try {
+        const scan = Boolean(tool?.contract?.scan);
+        const decision = await invokeCmd<TargetDecision>('check_target', { url: rawUrl, scan });
+        if (decision.status !== 'allowed') {
+          this.pendingManual = { toolId, overrides };
+          this.pendingAuth = { url: rawUrl, scan, auth: decision };
+          this.manualRunning = false;
+          this.toast('info', '目标尚未授权：确认后继续运行该工具');
+          return;
+        }
+      } catch (e) {
+        this.manualRunning = false;
+        this.manualError = errorText(e);
+        this.toast('err', `目标检查失败：${errorText(e)}`);
+        return;
+      }
+    }
+    await this.executeManualTool(toolId, overrides);
+  }
+
+  private async executeManualTool(toolId: string, overrides: Record<string, unknown>) {
+    this.manualRunning = true;
+    try {
+      const res = await invokeCmd<{ record: RunRecord; workspace: WorkspaceSnapshot }>('run_tool', {
+        tool_id: toolId,
+        overrides
+      });
+      this.manualRecord = res.record;
+      this.setSnapshot(res.workspace);
+      const rec = res.record;
+      if (rec.flag) this.toast('ok', `命中 flag：${rec.flag}`);
+      else if (rec.status === 'ok') this.toast('ok', `${rec.title} 运行完成（${rec.duration_ms}ms）`);
+      else if (rec.status === 'blocked') this.toast('warn', `目标未授权，已拦截：${rec.error ?? '请先授权目标'}`);
+      else this.toast('warn', `${rec.title} 未成功：${rec.error ?? '请查看下方输出'}`);
+    } catch (e) {
+      this.manualError = errorText(e);
+      this.toast('err', `运行工具失败：${this.manualError}`);
+    } finally {
+      this.manualRunning = false;
+    }
+  }
+
+  async refreshLab() {
+    if (this.labLoading) return;
+    this.labLoading = true;
+    this.labError = null;
+    try {
+      const status = await invokeCmd<LabStatus>('lab_status', {});
+      this.labStatus = status;
+      if (!status.running) {
+        this.labChallenges = [];
+        this.labProgress = null;
+        this.labNext = null;
+        return;
+      }
+      if (this.browserDemo) {
+        const done = [...this.mockLabDone];
+        const total = DEMO_LAB_CHALLENGES.length;
+        this.labChallenges = DEMO_LAB_CHALLENGES;
+        this.labProgress = {
+          ok: true,
+          total,
+          count: done.length,
+          percent: total ? Math.round((done.length * 1000) / total) / 10 : 0,
+          done
+        };
+        const diffRank: Record<string, number> = { '入门': 0, '简单': 1, '进阶': 2 };
+        const pending = DEMO_LAB_CHALLENGES.filter((c) => !done.includes(c.id));
+        const next = [...pending].sort((a, b) => (diffRank[a.difficulty] ?? 9) - (diffRank[b.difficulty] ?? 9))[0] ?? null;
+        this.labNext = {
+          ok: true,
+          next: next ? { id: next.id, title: next.title, category: next.category, difficulty: next.difficulty, path: next.path, guide: next.guide ?? '' } : null,
+          suggestions: [],
+          remaining: total - done.length,
+          all_done: !next,
+          message: next ? `下一关推荐：${next.title}` : '全部关卡已完成'
+        };
+        return;
+      }
+      const base = status.url.replace(/\/$/, '');
+      const [cRes, pRes, nRes] = await Promise.all([
+        fetch(`${base}/challenges`),
+        fetch(`${base}/api/progress`),
+        fetch(`${base}/api/next`)
+      ]);
+      if (!cRes.ok || !pRes.ok) throw new Error('靶场接口返回异常（请确认 VulnLab 版本）');
+      const cj = (await cRes.json()) as LabChallengesResponse;
+      const pj = (await pRes.json()) as LabProgress;
+      let nj: LabNext | null = null;
+      if (nRes.ok) {
+        try {
+          nj = (await nRes.json()) as LabNext;
+        } catch {
+          nj = null;
+        }
+      }
+      // 先一次性备好数据再同步落状态：避免 labChallenges 先触发 LabView 的初始选中 effect，
+      // 结果把初始关卡错选成第一关，而不是 /api/next 推荐的「下一关」。
+      this.labNext = nj;
+      this.labProgress = pj;
+      this.labChallenges = Array.isArray(cj.challenges) ? cj.challenges : [];
+    } catch (e) {
+      this.labError = errorText(e);
+    } finally {
+      this.labLoading = false;
+    }
+  }
+
+  async startLab(port = 8899) {
+    this.labError = null;
+    try {
+      const status = await invokeCmd<LabStatus>('lab_start', { port });
+      this.labStatus = status;
+      if (status.running) this.toast('ok', status.hint);
+      else this.toast('warn', status.hint);
+      await this.refreshLab();
+    } catch (e) {
+      this.labError = errorText(e);
+      this.toast('err', `启动本地靶场失败：${errorText(e)}`);
+    }
+  }
+
+  async stopLab() {
+    this.labError = null;
+    try {
+      const status = await invokeCmd<LabStatus>('lab_stop', {});
+      this.labStatus = status;
+      this.toast(status.running ? 'warn' : 'ok', status.hint);
+      await this.refreshLab();
+    } catch (e) {
+      this.labError = errorText(e);
+      this.toast('err', `停止本地靶场失败：${errorText(e)}`);
+    }
+  }
+
+  async submitLabFlag(challengeId: string, flag: string) {
+    const text = flag.trim();
+    if (!text) {
+      this.toast('warn', 'flag 不能为空：把页面/题解里拿到的 flag 粘进来');
+      return null;
+    }
+    this.labSubmitting = true;
+    try {
+      if (this.browserDemo) {
+        const accepted = /^flag\{[^}]+\}$/.test(text);
+        if (accepted && challengeId && !this.mockLabDone.includes(challengeId)) this.mockLabDone.push(challengeId);
+        const res: LabSubmitResult = {
+          ok: accepted,
+          status: accepted ? 'accepted' : 'wrong',
+          message: accepted
+            ? 'Mock 演示：已模拟提交成功（不校验真实答案）'
+            : 'Mock 演示：请输入 flag{...} 形式的值',
+          challenge_id: challengeId
+        };
+        this.labLastSubmit = res;
+        this.toast(accepted ? 'ok' : 'warn', res.message);
+        await this.refreshLab();
+        return res;
+      }
+      const base = this.labStatus.url.replace(/\/$/, '');
+      const r = await fetch(`${base}/api/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flag: text, challenge_id: challengeId })
+      });
+      const res = (await r.json()) as LabSubmitResult;
+      // 旧版 VulnLab 的 wrong 响应不带 challenge_id，这里补回当前关卡 id，保证详情页内联提示能对上关卡
+      if (!res.challenge_id) res.challenge_id = challengeId;
+      this.labLastSubmit = res;
+      if (res.ok) {
+        if (res.progress) this.labProgress = res.progress;
+        this.toast('ok', res.message || 'flag 已提交');
+      } else {
+        this.toast('warn', res.message || 'flag 未通过');
+      }
+      await this.refreshLab();
+      return res;
+    } catch (e) {
+      const msg = errorText(e);
+      this.labError = msg;
+      this.toast('err', `提交 flag 失败：${msg}`);
+      return null;
+    } finally {
+      this.labSubmitting = false;
+    }
+  }
+
+  async openExternal(url: string) {
+    if (!url) return;
+    if (this.browserDemo) {
+      try {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } catch {
+        this.toast('info', `请手动打开：${url}`);
+      }
+      return;
+    }
+    try {
+      await invokeCmd('open_external', { url });
+    } catch (e) {
+      this.toast('err', `打开链接失败：${errorText(e)}`);
+    }
+  }
+
+  /** 把本地关卡填进 Plan 目标输入框并切回 Plan 工作台 */
+  useChallengeInPlan(challenge: LabChallenge) {
+    if (challenge.path.startsWith('POST ')) {
+      this.toast('warn', '该关卡是 POST 入口，请先打开网页查看说明或用「手动做题」里的工具发送请求');
+      return;
+    }
+    const url = challenge.path.startsWith('http') ? challenge.path : `${this.labStatus.url}${challenge.path}`;
+    this.planTarget = url;
+    this.planType = challenge.category.includes('SQL') ? 'sqli' : 'auto';
+    this.planCustomType = '';
+    this.planAttachment = '';
+    this.view = 'plan';
+    this.toast('info', '已把关卡地址填入 Plan 目标；点击「生成 Plan」或编辑任务后开始');
   }
 
   // ---------------- 通用 Plan 输入 / 全局入口 ----------------
@@ -623,26 +972,8 @@ class AppState {
   }
 
   async applyLlmConfig() {
-    this.normalizeNpuConfig();
-    const config: LlmConfig = {
-      enabled: this.llmEnabled,
-      backend: this.llmBackend,
-      endpoint: this.llmEndpoint.trim() || null,
-      model: this.llmModel.trim() || null,
-      api_key_env: this.llmApiKeyEnv.trim() || null,
-      temperature: this.llmTemperature,
-      device: this.llmDevice,
-      model_path: this.llmModelPath.trim() || null,
-      semantic_model_path: this.semanticModelPath.trim() || null,
-      semantic_weight: this.semanticWeight,
-      timeout_s: this.llmTimeout
-    };
     try {
-      const s = await invokeCmd<WorkspaceSnapshot>('plan_llm_config', {
-        config,
-        api_key: this.llmApiKey.trim() || null
-      });
-      this.setSnapshot(s);
+      await this.pushLlmConfig();
       const label = this.llmBackend === 'openvino'
         ? (this.llmModelPath.trim()
             ? `本机 NPU/OpenVINO 增强已配置（设备 ${this.llmDevice}，模型调用失败时自动回退）`
