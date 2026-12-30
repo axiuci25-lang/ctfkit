@@ -125,6 +125,7 @@ class AppState {
     writeLS(
       LS.npu,
       JSON.stringify({
+        enabled: this.llmEnabled,
         backend: this.llmBackend,
         device: this.llmDevice,
         modelPath: this.llmModelPath,
@@ -225,6 +226,7 @@ class AppState {
         if (typeof n.semanticModelPath === 'string') this.semanticModelPath = n.semanticModelPath;
         if (typeof n.semanticWeight === 'number') this.semanticWeight = n.semanticWeight;
         if (typeof n.timeout === 'number') this.llmTimeout = n.timeout;
+        if (typeof n.enabled === 'boolean') this.llmEnabled = n.enabled;
       }
     } catch {
       /* ignore corrupt npu prefs */
@@ -642,7 +644,9 @@ class AppState {
       });
       this.setSnapshot(s);
       const label = this.llmBackend === 'openvino'
-        ? `本机 NPU/OpenVINO 增强已配置（设备 ${this.llmDevice}，模型缺失时自动回退）`
+        ? (this.llmModelPath.trim()
+            ? `本机 NPU/OpenVINO 增强已配置（设备 ${this.llmDevice}，模型调用失败时自动回退）`
+            : `本机 NPU/OpenVINO 增强已配置（设备 ${this.llmDevice}，未配置 LLM 模型时自动回退）`)
         : 'LLM 反思已配置（失败时自动回退算法引擎）';
       this.toast('ok', this.llmEnabled ? label : '已关闭 LLM/模型增强，算法引擎独立运行');
     } catch (e) {

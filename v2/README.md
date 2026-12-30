@@ -1,11 +1,18 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-beta5：Codex × DeepSeek Harness GUI 重构 + QA P0/P1 全修 + 通用 Plan 算法引擎 + 可选 NPU 模型后端 + 信息密度开关）
+# CTFkit 2.0 — `v2` 分支（2.0.0-canary1：稳定性预检 — NPU 观察项修复 + 版本统一）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
-> 本次更新为 **2.0.0-beta5 节点**：按 openai/codex 与 deepseek-ai/deepseek-harness 设计规范全面重构 GUI，完成 QA 增量复测的 P0/P1 缺陷修复（含 `sqli_bool` 数字型重试），并接入可选本地 NPU 探测/语义先验与「简洁 / 完整」信息密度开关；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
+> 本次更新为 **2.0.0-canary1 节点**：在 beta5（Codex × DeepSeek Harness GUI 重构 + QA P0/P1 全修 + 通用 Plan 算法引擎 + 可选 NPU 模型后端 + 信息密度开关）基础上，完成 NPU 真机实测后的 3 个观察项修复，并将版本号统一到 `2.0.0-canary1`、重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
 
-## beta5 主要交付（本次）
+## canary1 本次变更（稳定性预检）
+
+- **版本统一**：前端 `package.json` / `app.html` / `TopBar` / mock / 测试、Tauri `Cargo.toml` / `tauri.conf.json` / `lib.rs`、Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs`、`invariants.rs`、manifest 构建脚本与 `v2/docs/ARCHITECTURE.md` 全部从 `2.0.0-beta5` 升到 `2.0.0-canary1`，窗口标题同步为 `CTFkit 2.0 canary1`；`v2/manifest/manifest.v2.json` 重新生成（340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包 / `2.0.0-canary1`）。
+- **NPU 子进程超时治理**：`runner.rs` 新增 `run_command_with_timeout(cmd, stdin_bytes, timeout_s)`——`try_wait()` 轮询 + 独立 stdout/stderr 读取线程避免管道死锁，超时 `kill()` 并返回「NPU 后端超时（Xs）已终止」；`call_npu()` 使用请求的 `timeout_s`（默认 30s，钳制 1..900）。新增 `run_command_with_timeout_reads_stdin_and_stdout`、`run_command_with_timeout_kills_hung_process` 两个单元测试。
+- **LLM / NPU 启用状态持久化与提示修正**：`store.svelte.ts` 的 `LS.npu` 持久化 `enabled`，`app.init()` 恢复 `llmEnabled`；设置保存 toast 根据是否配置 LLM 模型路径显示「模型调用失败时自动回退」/「未配置 LLM 模型时自动回退」，不再固定误写「模型缺失时自动回退」。新增 `src/lib/settings.test.ts`（jsdom）2 个测试。
+- **验证**：Rust core `22 unit + 12 invariants = 34 passed / 0 failed`；前端 `vitest 33 passed`（3 个测试文件）、`svelte-check 0 errors / 22 warnings`、`vite build` 成功；`manifest-check` 340 tools / 27 contracts / 14 packages / `2.0.0-canary1` OK。canary1 **尚未做 Windows 真机复验**（本轮修复已由 VM 单元测试与前端测试覆盖）。
+
+## beta5 主要交付（历史节点）
 
 - **GUI 全面重构（Codex × DeepSeek Harness）**：暗色默认改 Codex 深蓝黑终端工作台（`#0e1116/#11151c` + 局部 `#63a8f8` 蓝，无暖光晕/重玻璃）；浅色改 Harness 中性白/浅灰（`#f5f7fa/#ffffff` + 黑主按钮 + `#4176e6` 蓝）；圆角 token 3/6/9/12/14/20、0.5px 发丝线、等宽命令/输出/diff 块；顶栏紧凑化、设置 5 页签卡片化、命令面板输入行置顶、Plan 步骤时间线优先/候选默认折叠、DAG 小屏全屏 + 自适应缩放、事实黑板去大色块。
 - **QA P0/P1 修复**：首次授权后正确继续 `plan_start`（不再报“当前工作区没有 Plan”）；命令面板进入动画不再上移裁切；Mock/真实 `write_file` 回写同构快照（保存编辑器不再冲空黑板/动作流/flag）；非法 URL 中文校验；授权弹窗 Esc + 焦点圈定 + 自动聚焦；输入控件打字时 Ctrl+K 不误触；CLI 公网扫描二次确认、`--authorize` 语义、`--opt`/导出失败退出码；M1 网络错误分类/全局墙钟预算、时间盲注预算统计、布尔盲注过早拒绝、upload/xxe 自模拟 flag 泄漏；M3 信号中断/启动残留工作区清扫；B3 导出路径相对化；编辑器 JS 用 `node`、空内容校验、预算持久化与边界钳制、Toast 关闭按钮。
@@ -200,7 +207,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-beta5**（关键节点：算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端 + 信息密度开关；Windows 真机 beta5 复验通过）。
+- 当前版本：**2.0.0-canary1**（稳定性预检节点：NPU 子进程超时治理 + LLM/NPU 启用状态持久化 + 文案修正 + 版本统一；基于 beta5 的算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端 + 信息密度开关）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**本次已提交并推送到 `v2` 分支，未动 main、未发 Release / MSI**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
@@ -208,6 +215,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
+- canary1 的 NPU 观察项修复尚未在 Windows 真机复验；Windows 本地 clone 仍停留在 beta5，需要时再同步 canary1。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包 GitHub Releases 下载 / SHA-256 校验 / 本地缓存未接入（仍仅元数据与约定）。

@@ -8,10 +8,10 @@ use crate::workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::io::Write as IoWrite;
+use std::io::{Read, Write as IoWrite};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct RunRecord {
@@ -91,6 +91,74 @@ pub struct Runner {
     pub timeout_s: u64,
     /// 一把梭全局墙钟截止时间：单工具 sidecar 超时会被裁剪到剩余预算（Plan 模式不设置）。
     pub deadline: Option<Instant>,
+}
+
+/// canary1：带强制墙钟超时的子进程执行（供 call_npu 使用）。
+/// 读取线程避免管道写满死锁；超时后 kill 子进程并返回明确错误。
+fn run_command_with_timeout(
+    cmd: &mut Command,
+    stdin_bytes: &[u8],
+    timeout_s: u64,
+) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), String> {
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("无法启动 NPU 后端: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(stdin_bytes);
+    }
+    let mut out_pipe = child
+        .stdout
+        .take()
+        .ok_or_else(|| "无法读取 NPU 后端 stdout".to_string())?;
+    let mut err_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| "无法读取 NPU 后端 stderr".to_string())?;
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = out_pipe.read_to_end(&mut buf);
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = err_pipe.read_to_end(&mut buf);
+        buf
+    });
+    let limit = timeout_s.max(1);
+    let deadline = Instant::now() + Duration::from_secs(limit);
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    match child.wait() {
+                        Ok(st) => break st,
+                        Err(e) => {
+                            return Err(format!("NPU 后端超时（{limit}s）后等待失败: {e}"));
+                        }
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("NPU 后端等待失败: {e}"));
+            }
+        }
+    };
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    if timed_out {
+        return Err(format!("NPU 后端超时（{limit}s），已终止"));
+    }
+    Ok((status, stdout, stderr))
 }
 
 impl Runner {
@@ -677,27 +745,24 @@ impl Runner {
         if !script.exists() {
             return Err(format!("NPU 后端脚本不存在: {}", script.display()));
         }
-        let mut child = Command::new(&self.python)
-            .arg(&script)
-            .arg(action)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("无法启动 NPU 后端: {e}"))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(req.to_string().as_bytes());
-        }
-        let out = child.wait_with_output().map_err(|e| format!("NPU 后端等待失败: {e}"))?;
-        if !out.status.success() {
+        let mut cmd = Command::new(&self.python);
+        cmd.arg(&script).arg(action);
+        let timeout_s = req
+            .get("timeout_s")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(30)
+            .clamp(1, 900);
+        let (status, stdout, stderr) =
+            run_command_with_timeout(&mut cmd, req.to_string().as_bytes(), timeout_s)?;
+        if !status.success() {
             return Err(format!(
                 "NPU 后端退出码 {:?}: {}",
-                out.status.code(),
-                String::from_utf8_lossy(&out.stderr).trim()
+                status.code(),
+                String::from_utf8_lossy(&stderr).trim()
             ));
         }
-        serde_json::from_slice(&out.stdout)
-            .map_err(|e| format!("NPU 后端返回非 JSON: {e}; stdout={}", String::from_utf8_lossy(&out.stdout).chars().take(400).collect::<String>()))
+        serde_json::from_slice(&stdout)
+            .map_err(|e| format!("NPU 后端返回非 JSON: {e}; stdout={}", String::from_utf8_lossy(&stdout).chars().take(400).collect::<String>()))
     }
 
     /// 探测 NPU / OpenVINO / ONNX Runtime OpenVINO EP（不阻塞；失败返回 available=false）。
@@ -821,7 +886,8 @@ pub fn detect_python() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::detect_python;
+    use super::{detect_python, run_command_with_timeout};
+    use std::process::Command;
 
     #[test]
     fn detect_python_probe_returns_python3() {
@@ -837,5 +903,27 @@ mod tests {
             "python={py} 不是 Python 3: {}",
             String::from_utf8_lossy(&out.stdout)
         );
+    }
+
+    #[test]
+    fn run_command_with_timeout_reads_stdin_and_stdout() {
+        let py = detect_python();
+        let mut cmd = Command::new(&py);
+        cmd.args(["-c", "import sys; print(sys.stdin.read())"]);
+        let (status, stdout, stderr) =
+            run_command_with_timeout(&mut cmd, b"{\"ok\":true}", 5).expect("fast command");
+        assert!(status.success(), "stderr={}", String::from_utf8_lossy(&stderr));
+        assert_eq!(String::from_utf8_lossy(&stdout).trim(), "{\"ok\":true}");
+    }
+
+    #[test]
+    fn run_command_with_timeout_kills_hung_process() {
+        let py = detect_python();
+        let mut cmd = Command::new(&py);
+        cmd.args(["-c", "import time; time.sleep(10)"]);
+        let started = std::time::Instant::now();
+        let err = run_command_with_timeout(&mut cmd, b"{}", 1).expect_err("should timeout");
+        assert!(err.contains("超时"), "{err}");
+        assert!(started.elapsed().as_secs() < 5, "elapsed={:?}", started.elapsed());
     }
 }

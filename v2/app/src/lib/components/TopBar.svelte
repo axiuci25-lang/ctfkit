@@ -21,7 +21,7 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-beta5'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-canary1'}</span>
     </div>
     <span class="topbar-sep"></span>
     <button

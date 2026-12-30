@@ -3,9 +3,26 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-beta5`
+- 当前版本：`2.0.0-canary1`
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
+
+## 2026-12-30 · 2.0.0-canary1（稳定性预检：NPU 观察项修复 + 版本统一）
+
+### 本轮完成
+- **3 个 NPU 观察项修复**：
+  - `runner.rs` 新增 `run_command_with_timeout`（轮询 `try_wait` + 独立 stdout/stderr 读取线程防管道死锁，超时 kill 并报「NPU 后端超时（Xs）已终止」）；`call_npu()` 使用请求 `timeout_s`（默认 30s，钳制 1..900）。新增 2 个单元测试。
+  - `store.svelte.ts` 持久化 `LS.npu.enabled`，`app.init()` 恢复 `llmEnabled`。
+  - 设置保存 toast 按是否配置 LLM 模型路径区分「模型调用失败时自动回退」/「未配置 LLM 模型时自动回退」，不再固定写「模型缺失时自动回退」；新增 `src/lib/settings.test.ts` 2 个测试。
+- **版本统一 `2.0.0-canary1`**：前端/Tauri/Rust core/manifest 构建脚本/架构文档共 16 个文件；窗口标题同步 `CTFkit 2.0 canary1`；重新生成 `v2/manifest/manifest.v2.json`（340 工具 / 27 契约 / 14 插件包 / `2.0.0-canary1`）。
+- README 与 progress 更新为 canary1，并保留 beta5 为历史节点；仍不打包 MSI、不发 Release。
+
+### 验证
+- Rust core：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **22 unit + 12 invariants = 34 passed / 0 failed**。
+- 前端：`npm run check` → 0 errors / 22 warnings；`npx vitest run` → **33 passed（3 files）**；`npm run build` 成功。
+- Manifest：`./target/debug/ctfkit-core --repo ../.. manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary1 OK`。
+- 未做项：canary1 尚需 Windows 真机复验（如用户要求）。
+- 本轮改动提交并推送 `v2` 分支（未动 main、未发 Release / MSI）。
 
 ## 2026-12-30 · 2.0.0-beta5（QA P0+P1 全修 + Codex × DeepSeek Harness GUI 全面重构）
 
