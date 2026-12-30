@@ -21,8 +21,14 @@
 - Rust core：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **22 unit + 12 invariants = 34 passed / 0 failed**。
 - 前端：`npm run check` → 0 errors / 22 warnings；`npx vitest run` → **33 passed（3 files）**；`npm run build` 成功。
 - Manifest：`./target/debug/ctfkit-core --repo ../.. manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary1 OK`。
-- 未做项：canary1 尚需 Windows 真机复验（如用户要求）。
-- 本轮改动提交并推送 `v2` 分支（未动 main、未发 Release / MSI）。
+- **Windows 真机复验（2026-12-30，PC-20261228QECA / Intel AI Boost）通过**：同步 `63f2ff0` 后 `cargo build`（v2.0.0-canary1）成功；窗口标题与 `document.title` 为 `CTFkit 2.0 canary1`；`manifest_info` 为 `version=2.0.0-canary1`、`tool_count=340`、`packages=14`；设置页显示 `NPU 可用 · Intel(R) AI Boost`、OpenVINO 2025.4.1、`devices: CPU / GPU / NPU`。
+  - 超时治理：UI 设 `timeout=3` 后跑 `sqli_bool` Plan 两次，语义先验 NPU 成功（1799ms / 1461ms），LLM 反思在 3067ms / 3076ms 报错并显示 `NPU 后端超时（3s），已终止`、`本机 NPU/OpenVINO LLM 调用失败，已回退算法引擎`；两次 Plan 均 10/10 步、4/24 req、命中 `flag{l4b_union_1s_e4sy}`（13633ms / 13383ms）。
+  - 正常 NPU 路径：恢复 `timeout=30` 后语义先验 NPU 1520ms、LLM NPU 20378ms，10/10 步、4/24 req、命中 flag（13201ms 执行 / 总约 36.2s）。
+  - 状态持久化：启用并保存后 `localStorage.ctfkit.npu.enabled=true`；完全重启应用后 LLM / NPU 开关 `aria-checked=true`，模型路径保留。
+  - 提示文案：已填 LLM 路径保存提示「模型调用失败时自动回退」；清空路径保存提示「未配置 LLM 模型时自动回退」；恢复路径后回到前者，均不含「模型缺失」。
+  - 观察（非 canary1 回归，待后续处理）：点击「新建临时工作区」后新后端 session 的 LLM 配置回到默认关闭，设置页开关仍显示开启，直接生成 Plan 无模型事件；重新「保存并应用」后 NPU 事件恢复正常。建议 `workspace_new` 后按前端 `llmEnabled` 自动重放 `plan_llm_config`。
+  - 复验截图与报告：Windows 项目目录 `screenshots_canary1/`（`REPORT.md`、01–05 PNG）；验证结束后已还原临时 CDP 配置并重新构建、停止 Vite/VulnLab/ctfkit-app 进程。
+- 本轮改动提交并推送 `v2` 分支（未动 main、未发 Release / MSI）；Windows 真机复验结果随后以文档提交同步。
 
 ## 2026-12-30 · 2.0.0-beta5（QA P0+P1 全修 + Codex × DeepSeek Harness GUI 全面重构）
 

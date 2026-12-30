@@ -10,7 +10,7 @@
 - **版本统一**：前端 `package.json` / `app.html` / `TopBar` / mock / 测试、Tauri `Cargo.toml` / `tauri.conf.json` / `lib.rs`、Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs`、`invariants.rs`、manifest 构建脚本与 `v2/docs/ARCHITECTURE.md` 全部从 `2.0.0-beta5` 升到 `2.0.0-canary1`，窗口标题同步为 `CTFkit 2.0 canary1`；`v2/manifest/manifest.v2.json` 重新生成（340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包 / `2.0.0-canary1`）。
 - **NPU 子进程超时治理**：`runner.rs` 新增 `run_command_with_timeout(cmd, stdin_bytes, timeout_s)`——`try_wait()` 轮询 + 独立 stdout/stderr 读取线程避免管道死锁，超时 `kill()` 并返回「NPU 后端超时（Xs）已终止」；`call_npu()` 使用请求的 `timeout_s`（默认 30s，钳制 1..900）。新增 `run_command_with_timeout_reads_stdin_and_stdout`、`run_command_with_timeout_kills_hung_process` 两个单元测试。
 - **LLM / NPU 启用状态持久化与提示修正**：`store.svelte.ts` 的 `LS.npu` 持久化 `enabled`，`app.init()` 恢复 `llmEnabled`；设置保存 toast 根据是否配置 LLM 模型路径显示「模型调用失败时自动回退」/「未配置 LLM 模型时自动回退」，不再固定误写「模型缺失时自动回退」。新增 `src/lib/settings.test.ts`（jsdom）2 个测试。
-- **验证**：Rust core `22 unit + 12 invariants = 34 passed / 0 failed`；前端 `vitest 33 passed`（3 个测试文件）、`svelte-check 0 errors / 22 warnings`、`vite build` 成功；`manifest-check` 340 tools / 27 contracts / 14 packages / `2.0.0-canary1` OK。canary1 **尚未做 Windows 真机复验**（本轮修复已由 VM 单元测试与前端测试覆盖）。
+- **验证**：Rust core `22 unit + 12 invariants = 34 passed / 0 failed`；前端 `vitest 33 passed`（3 个测试文件）、`svelte-check 0 errors / 22 warnings`、`vite build` 成功；`manifest-check` 340 tools / 27 contracts / 14 packages / `2.0.0-canary1` OK；**Windows 真机复验通过**：窗口标题 `CTFkit 2.0 canary1`、`manifest_info` 版本 `2.0.0-canary1` / 340 tools / 14 packages；设置超时 3s 时 NPU LLM 调用约 3.07s 被终止并回退算法引擎（模型事件 `NPU 后端超时（3s），已终止`），`sqli_bool` Plan 仍 10/10 步、4/24 req、命中 `flag{l4b_union_1s_e4sy}`；恢复 30s 后语义先验（NPU 1520ms）与 LLM 反思（NPU 20378ms）均成功并命中 flag；`enabled` 写入 `localStorage.ctfkit.npu` 且重启应用后开关与路径恢复；保存 toast 在已填/未填 LLM 模型路径时分别为「模型调用失败时自动回退」/「未配置 LLM 模型时自动回退」，不再出现「模型缺失」。详见 `progress.md`。
 
 ## beta5 主要交付（历史节点）
 
@@ -215,7 +215,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- canary1 的 NPU 观察项修复尚未在 Windows 真机复验；Windows 本地 clone 仍停留在 beta5，需要时再同步 canary1。
+- Windows 本地 clone 已同步 canary1 并完成真机复验；复验发现新建临时工作区后后端 session 的 LLM 配置会重置，需要重新点「保存并应用」才在当前工作区启用模型（前端开关仍显示开启；非 canary1 回归，后续处理）。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包 GitHub Releases 下载 / SHA-256 校验 / 本地缓存未接入（仍仅元数据与约定）。
