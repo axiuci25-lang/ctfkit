@@ -221,11 +221,11 @@
                 </div>
                 <div class="field">
                   <label for="llm-model-path">本地 LLM 模型目录（OpenVINO IR，可留空）</label>
-                  <input id="llm-model-path" class="input" type="text" placeholder="D:\\models\\Qwen2.5-1.5B-Instruct-int4-ov" bind:value={app.llmModelPath} />
+                  <input id="llm-model-path" class="input" type="text" placeholder="D:\models\Qwen2.5-1.5B-Instruct-int4-ov" bind:value={app.llmModelPath} />
                 </div>
                 <div class="field">
                   <label for="semantic-model-path">轻量语义模型（.onnx 文件或目录，可留空回退词面先验）</label>
-                  <input id="semantic-model-path" class="input" type="text" placeholder="D:\\models\\bge-small-zh-v1.5\\model.onnx" bind:value={app.semanticModelPath} />
+                  <input id="semantic-model-path" class="input" type="text" placeholder="D:\models\bge-small-zh-v1.5\model.onnx" bind:value={app.semanticModelPath} />
                 </div>
                 <div class="field-row">
                   <div class="field">

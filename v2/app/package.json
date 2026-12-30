@@ -3,7 +3,7 @@
   "version": "2.0.0-beta5",
   "private": true,
   "type": "module",
-  "description": "CTFkit 2.0 beta3 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
+  "description": "CTFkit 2.0 beta5 desktop shell (Tauri 2 + SvelteKit/Svelte 5 + TypeScript + Vite)",
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",

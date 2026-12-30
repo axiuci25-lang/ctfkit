@@ -13,7 +13,7 @@
   - **`sqli_bool` P1**：链名优先精确匹配（`sqli_bool`/`sqli_time` 不再被 `sqli` 抢先），Plan 通用探测对数字型参数自动 `quote=""` 重试；VulnLab 显式/自动 `sqli_bool` 均 **4/24 req 命中 `flag{l4b_union_1s_e4sy}`**。
   - **可选 NPU / 本地模型（探测与回退跑通）**：`tools/npu/npu_backend.py` 支持 `probe / llm / semantic-score`，探测 Windows `Get-PnpDevice -Class ComputeAccelerator` 与 OpenVINO / OpenVINO GenAI / ONNX Runtime OpenVINO EP；Plan 新增本机 OpenVINO 后端、设备选择、语义先验（仅参与排序 ≤±0.05，不判 flag），缺模型/驱动自动回退 CPU 或词面 `lexical-fallback`，失败归零不阻塞算法；设置页新增 `LLM / NPU` 状态与配置。
   - **信息密度开关（默认简洁 / 完整）**：顶栏「简洁/完整」按钮、设置外观页「信息密度」卡片、Ctrl+K 命令；左侧事实板简洁模式只留 ≤5 条关键事实 + 折叠其余/缺失；Plan 首屏改为**步骤进度优先 Hero**（进度条/完成数/百分比/当前或下一步），任务设置收进「编辑任务」；设置/产物/授权/命令面板/插件等页面同步隐藏次要说明与元数据。
-- **验证**：Rust core `20 unit + 12 invariants = 32 passed / 0 failed`；前端 `vitest 31 passed`、`svelte-check 0 errors / 22 warnings`、`vite build` 成功；`manifest-check` 340 tools / 14 packages / 2.0.0-beta5 OK；VulnLab Web 回归 **21/21 命中**（11 条 Plan + 10 条直链，含 `sqli_bool` 4/24）；Playwright 1280×800 暗/浅 × 简洁/完整 4 组 0 pageerror（Hero 简洁 162px vs 完整 220px，事实 5 vs 10）；Windows 真机 beta3 流程复测见 `progress.md`。仍不打包 MSI、不发 Release（B1 暂缓）。
+- **验证**：Rust core `20 unit + 12 invariants = 32 passed / 0 failed`；前端 `vitest 31 passed`、`svelte-check 0 errors / 22 warnings`、`vite build` 成功；`manifest-check` 340 tools / 14 packages / 2.0.0-beta5 OK；VulnLab Web 回归 **21/21 命中**（11 条 Plan + 10 条直链，含 `sqli_bool` 4/24）；Playwright 1280×800 暗/浅 × 简洁/完整 4 组 0 pageerror（Hero 简洁 162px vs 完整 220px，事实 5 vs 10）；**Windows 真机 beta5 复验通过**：显式 `sqli_bool` 4/24 req 14708ms、auto 7/24 req 1313ms，均命中 `flag{l4b_union_1s_e4sy}`；简洁 Hero 163px / 事实 5 vs 完整 221px / 事实 15，设置/命令面板/产物面板/DAG（17 节点 16 边）/导出 zip（11871B）/跨重启持久化均通过；Windows NPU 实测检测到 `Intel(R) AI Boost`（运行时未就绪，按预期回退词面先验/纯算法）；真机发现的窗口标题 beta3 与 NPU 占位符双反斜杠 2 处小瑕疵已修复（未升版本号、已并批提交 v2），并将 `package.json`/`Cargo.toml` 元数据描述同步为 beta5。详见 `progress.md`。仍不打包 MSI、不发 Release（B1 暂缓）。
 
 ## beta2 基线交付（保留）
 
@@ -199,7 +199,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-beta5**（关键节点：算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端 + 信息密度开关；Windows 真机 beta3 流程已验证，beta5 待真机复验）。
+- 当前版本：**2.0.0-beta5**（关键节点：算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端 + 信息密度开关；Windows 真机 beta5 复验通过）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**本次已提交并推送到 `v2` 分支，未动 main、未发 Release / MSI**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
