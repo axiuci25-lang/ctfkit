@@ -1,11 +1,17 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-beta2：通用 Plan 算法引擎 + Raycast 风 GUI + Web 全链）
+# CTFkit 2.0 — `v2` 分支（2.0.0-beta3：Codex × DeepSeek Harness GUI 重构 + QA P0/P1 修复 + 通用 Plan 算法引擎）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
-> 本次更新为 **2.0.0-beta2 关键节点**（算法引擎 + Plan 视图 + Raycast 风 GUI 重做），仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
+> 本次更新为 **2.0.0-beta3 节点**：按 openai/codex 与 deepseek-ai/deepseek-harness 设计规范全面重构 GUI，并完成 QA 增量复测的 P0/P1 缺陷修复（除暂缓的 B1 打包）；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
 
-## beta2 主要交付
+## beta3 主要交付（本次）
+
+- **GUI 全面重构（Codex × DeepSeek Harness）**：暗色默认改 Codex 深蓝黑终端工作台（`#0e1116/#11151c` + 局部 `#63a8f8` 蓝，无暖光晕/重玻璃）；浅色改 Harness 中性白/浅灰（`#f5f7fa/#ffffff` + 黑主按钮 + `#4176e6` 蓝）；圆角 token 3/6/9/12/14/20、0.5px 发丝线、等宽命令/输出/diff 块；顶栏紧凑化、设置 5 页签卡片化、命令面板输入行置顶、Plan 步骤时间线优先/候选默认折叠、DAG 小屏全屏 + 自适应缩放、事实黑板去大色块。
+- **QA P0/P1 修复**：首次授权后正确继续 `plan_start`（不再报“当前工作区没有 Plan”）；命令面板进入动画不再上移裁切；Mock/真实 `write_file` 回写同构快照（保存编辑器不再冲空黑板/动作流/flag）；非法 URL 中文校验；授权弹窗 Esc + 焦点圈定 + 自动聚焦；输入控件打字时 Ctrl+K 不误触；CLI 公网扫描二次确认、`--authorize` 语义、`--opt`/导出失败退出码；M1 网络错误分类/全局墙钟预算、时间盲注预算统计、布尔盲注过早拒绝、upload/xxe 自模拟 flag 泄漏；M3 信号中断/启动残留工作区清扫；B3 导出路径相对化；编辑器 JS 用 `node`、空内容校验、预算持久化与边界钳制、Toast 关闭按钮。
+- **验证**：Rust core `18 unit + 12 invariants` 全过；前端 `vitest 30 passed`、`svelte-check 0 errors`、`vite build` 成功；浏览器自动化复核授权流/快捷键盘/预算钳制/命令面板几何/DAG；Windows 真机复测见 `progress.md`。仍不打包 MSI、不发 Release（B1 暂缓）。
+
+## beta2 基线交付（保留）
 
 ### 1) 通用 Plan 视图 + 算法引擎（SQLi 端到端 → Web 全链）
 
@@ -18,9 +24,9 @@
 - **通用 Plan 视图**：中栏默认**单栏严格对齐步骤卡时间线**；步骤卡展示假设、评分/置信度/代价、剪枝原因、命令/stdout/stderr/flag、依赖与覆盖参数；DAG 通过**抽屉 / 全屏**切换（不是单独页、不是双栏）；输入区已去掉 SQLi 专属大表单，改为通用「目标 URL / 附件 / 题型（12 项预设 + 同屏自定义输入，自定义优先）」。
 - **10 条 Web 链全部经 Plan 引擎实测 `flag_found`**：`sqli` / `sqli_bool` / `sqli_time` / `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum`（详见 `docs/BETA2_SCOPE.md` 的表与 req/nodes 实测记录）。
 
-### 2) GUI 从 Linear 旧版彻底重做为 **Raycast 风精修**
+### 2) GUI 设计系统（beta2 为 Raycast 风；beta3 已重构为 Codex × DeepSeek Harness，见上）
 
-- **视觉**：暖炭暗色默认 + 暖纸高质量浅色（顶栏/设置可切换）；单一珊瑚强调色 `#ff6a4d`；暖光晕、轻玻璃 `backdrop-filter`、hairline、8px 网格 tokens；统一 primitives（`.btn/.icon-btn/.input/.select/.chip/.card/.tabs/.dialog/.drawer/.palette-dialog/.switch/.toast/.step-card/.hyp-card/.branch-card/.fact-item/.code-block/.empty-state/.kbd`）。
+- **视觉（beta3 新基准）**：暗色默认 Codex 深蓝黑（`#0e1116/#11151c`）+ 局部蓝 `#63a8f8`；浅色 Harness 中性白/浅灰（`#f5f7fa/#ffffff`）+ 黑主按钮 + `#4176e6`；圆角 3/6/9/12/14/20、0.5px 发丝线、无暖光晕/重玻璃、等宽代码输出；统一 primitives（`.btn/.icon-btn/.input/.select/.chip/.card/.tabs/.dialog/.drawer/.palette-dialog/.switch/.toast/.step-card/.hyp-card/.branch-card/.fact-item/.code-block/.empty-state/.kbd`）。
 - **密度**：设置 → 外观提供「紧凑（默认 Raycast 风）/ 舒适」两档切换，点击区 ≥ 32/40px。
 - **动效**：150–300ms spring 过渡（hover 光晕/焦点环、抽屉滑入、候选评分条动画、步骤卡 stagger/展开、弹窗/命令面板入场）；设置提供「减少动效」开关，并尊重 `prefers-reduced-motion`。
 - **顶栏**：居中全局输入栏/全局入口（Ctrl K）+ 右侧纯图标快捷按钮（新建、关闭清理、主题、插件、设置，tooltip 提示）；左侧面板切换/工作区信息/品牌版本；小屏自动隐藏文字不换行裁切。
@@ -51,7 +57,7 @@
 ```
 v2/
 ├── README.md                  # 本文件
-├── progress.md                # beta1 → beta2 进度与验证记录
+├── progress.md                # beta1 → beta3 进度与验证记录
 ├── docs/
 │   ├── ARCHITECTURE.md        # 架构（Plan 引擎 / DAG schema / IPC / 设计系统 / 状态机）
 │   ├── BETA1_SCOPE.md         # beta1 范围、已知限制
@@ -59,7 +65,7 @@ v2/
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
 │   └── manifest.v2.json       # schema=2，340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包
-├── core/                      # Rust core（ctfkit-core 2.0.0-beta2，库 + CLI）
+├── core/                      # Rust core（ctfkit-core 2.0.0-beta3，库 + CLI）
 │   ├── src/{lib,facts,flags,policy,manifest,runner,workspace,solver,plan,main}.rs
 │   └── tests/invariants.rs    # 12 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链）
 ├── sidecar/
@@ -187,7 +193,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-beta2**（关键节点：算法引擎 + 通用 Plan 视图 + Raycast GUI 重做；仍需 Windows 本机 Tauri 编译验收）。
+- 当前版本：**2.0.0-beta3**（关键节点：算法引擎 + 通用 Plan 视图 + Raycast GUI 重做；仍需 Windows 本机 Tauri 编译验收）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → rc1 → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**本次只在 v2 本地提交，未 push 远端、未动 main、未发 Release / MSI**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。

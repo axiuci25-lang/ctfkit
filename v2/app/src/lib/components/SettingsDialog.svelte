@@ -58,22 +58,22 @@
           {#if app.settingsTab === 'appearance'}
             <div class="setting-card">
               <div class="setting-card-title">主题</div>
-              <div class="setting-desc">暗色默认（Raycast 暖炭底 + 珊瑚强调色），浅色为暖纸高对比版本。</div>
+              <div class="setting-desc">暗色默认（Codex 蓝黑终端工作台，局部蓝色强调），浅色为 DeepSeek Harness 中性白/浅灰 + 中性黑主按钮。</div>
               <div class="seg-options">
                 <button class="seg-card {app.theme === 'dark' ? 'active' : ''}" onclick={() => app.setTheme('dark')}>
                   <span class="seg-card-title"><Moon size={14} /> 暗色（默认）</span>
-                  <span class="seg-card-sub">暖光晕 · 轻玻璃 · 珊瑚强调</span>
+                  <span class="seg-card-sub">Codex 蓝黑终端 · 局部蓝色强调</span>
                 </button>
                 <button class="seg-card {app.theme === 'light' ? 'active' : ''}" onclick={() => app.setTheme('light')}>
                   <span class="seg-card-title"><Sun size={14} /> 浅色</span>
-                  <span class="seg-card-sub">暖纸底 · 高可读层次</span>
+                  <span class="seg-card-sub">Harness 中性白 · 发丝线卡片 · 黑主按钮</span>
                 </button>
               </div>
             </div>
 
             <div class="setting-card">
               <div class="setting-card-title">界面密度</div>
-              <div class="setting-desc">紧凑为 Raycast 风默认；舒适档加大控件点击区与卡片留白。均对齐 8px 网格。</div>
+              <div class="setting-desc">紧凑为默认；舒适档加大控件点击区与卡片留白。均对齐 8px 网格与 3/6/9/12/14/20 圆角规范。</div>
               <div class="seg-options">
                 <button class="seg-card {app.density === 'compact' ? 'active' : ''}" onclick={() => app.setDensity('compact')}>
                   <span class="seg-card-title"><Rows3 size={14} /> 紧凑（默认）</span>
@@ -109,25 +109,25 @@
               <div class="field-row">
                 <div class="field">
                   <label for="b-parallel">最大并行假设（1–8）</label>
-                  <input id="b-parallel" class="input" type="number" min="1" max="8" bind:value={app.budgetParallel} />
+                  <input id="b-parallel" class="input" type="number" min="1" max="8" bind:value={app.budgetParallel} onchange={() => app.normalizeBudget()} />
                 </div>
                 <div class="field">
                   <label for="b-cand">每轮最多候选（2–16）</label>
-                  <input id="b-cand" class="input" type="number" min="2" max="16" bind:value={app.budgetCandidates} />
+                  <input id="b-cand" class="input" type="number" min="2" max="16" bind:value={app.budgetCandidates} onchange={() => app.normalizeBudget()} />
                 </div>
               </div>
               <div class="field-row-3">
                 <div class="field">
                   <label for="b-req">总请求数上限</label>
-                  <input id="b-req" class="input" type="number" min="1" bind:value={app.budgetRequests} />
+                  <input id="b-req" class="input" type="number" min="1" bind:value={app.budgetRequests} onchange={() => app.normalizeBudget()} />
                 </div>
                 <div class="field">
                   <label for="b-sec">总时长（秒）</label>
-                  <input id="b-sec" class="input" type="number" min="5" bind:value={app.budgetSeconds} />
+                  <input id="b-sec" class="input" type="number" min="5" bind:value={app.budgetSeconds} onchange={() => app.normalizeBudget()} />
                 </div>
                 <div class="field">
                   <label for="b-cost">代价上限</label>
-                  <input id="b-cost" class="input" type="number" min="1" step="0.5" bind:value={app.budgetCost} />
+                  <input id="b-cost" class="input" type="number" min="1" step="0.5" bind:value={app.budgetCost} onchange={() => app.normalizeBudget()} />
                 </div>
               </div>
               <div class="row">
@@ -281,7 +281,7 @@
       </div>
     </div>
     <div class="dialog-foot">
-      <span class="field-hint grow">设置即时生效；外观与密度会保存在本机浏览器存储。</span>
+      <span class="field-hint grow">{app.browserDemo ? '设置即时生效；外观与密度会保存在当前浏览器本地存储。' : '设置即时生效；外观与密度会保存在本机存储。'}</span>
       <button class="btn btn-primary btn-sm" onclick={close}>完成</button>
     </div>
   </div>

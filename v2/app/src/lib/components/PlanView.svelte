@@ -45,6 +45,20 @@
 
   let expanded = $state<Record<string, boolean>>({});
   let rerunText = $state<Record<string, string>>({});
+  let hypsOpen = $state(false);
+  let activeSection = $state<'steps' | 'hypotheses'>('steps');
+
+  function scrollToSection(sec: 'steps' | 'hypotheses') {
+    activeSection = sec;
+    if (sec === 'hypotheses') hypsOpen = true;
+    if (typeof document !== 'undefined') {
+      document.getElementById(`plan-${sec}-section`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function openDag() {
+    app.openDag();
+  }
 
   const plan = $derived(app.plan);
   const actionsById = $derived(Object.fromEntries(app.actions.map((a) => [a.id, a])));
@@ -123,7 +137,7 @@
       {#if plan}
         <span class="chip chip-sm {plan.status === 'flag_found' ? 'chip-ok' : plan.status === 'budget_exhausted' || plan.status === 'needs_decision' ? 'chip-warn' : ''}">{planStatusLabel(plan.status)}</span>
       {/if}
-      <button class="icon-btn" data-tip="DAG 依赖图" aria-label="打开 DAG 依赖图" disabled={!plan} onclick={() => (app.dagOpen = true)}><Network size={16} /></button>
+      <button class="icon-btn" data-tip="DAG 依赖图" aria-label="打开 DAG 依赖图" disabled={!plan} onclick={openDag}><Network size={16} /></button>
       <button class="icon-btn" data-tip="预算 / LLM 设置" aria-label="预算与 LLM 设置" onclick={() => { app.settingsTab = 'budget'; app.settingsOpen = true; }}><SlidersHorizontal size={16} /></button>
     </div>
   </div>
@@ -240,69 +254,23 @@
         </div>
       {/if}
 
-      <!-- 候选假设与评分 -->
-      <div class="section-head">
-        <div class="section-title"><Sparkles size={13} /> 候选假设 <span class="section-count">{sortedHyps.length} 个 · 按 utility 排序</span></div>
-        <span class="chip chip-sm" title="算法元信息">{plan.algorithm?.name ?? 'Plan Engine'} · {plan.algorithm?.search ?? 'best-first'}</span>
-      </div>
-      <div class="hyp-list">
-        {#each sortedHyps as h, i (h.id)}
-          <article class="hyp-card {h.status}" style="animation-delay: {staggerDelay(i)};" data-hypothesis={h.id}>
-            <div class="hyp-head">
-              <div class="hyp-title">
-                <span class="chip chip-sm chip-mono">{planChainShort(h.chain)}</span>
-                <span class="truncate" title={h.title}>{h.title}</span>
-                {#if h.source && h.source.includes('llm')}<span class="chip chip-sm chip-accent"><Brain size={10} /> LLM</span>{/if}
-                <span class="chip chip-sm">{h.source || 'heuristic'}</span>
-              </div>
-              <span class="{hypChipClass(h.status)}">{hypothesisStatusLabel(h.status)}</span>
-            </div>
-            <div class="hyp-desc">{h.description}</div>
-            <div class="hyp-metrics">
-              <div class="metric">
-                <div class="metric-top"><span>utility</span><b>{scorePercent(h.score)}</b></div>
-                <div class="score-track"><div class="score-fill" style="width: {Math.max(0, Math.min(100, h.score * 100))}%"></div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-top"><span>置信度</span><b>{scorePercent(h.confidence)}</b></div>
-                <div class="score-track"><div class="score-fill conf" style="width: {Math.max(0, Math.min(100, h.confidence * 100))}%"></div></div>
-              </div>
-              <div class="metric">
-                <div class="metric-top"><span>代价</span><b>{h.cost}</b></div>
-                <div class="score-track"><div class="score-fill cost" style="width: {Math.max(4, Math.min(100, (h.cost / 16) * 100))}%"></div></div>
-              </div>
-            </div>
-            {#if h.evidence?.length || h.score_detail?.signals?.length}
-              <div class="hyp-signals">
-                {#each [...(h.evidence ?? []), ...(h.score_detail?.signals ?? [])] as ev, idx (idx)}
-                  <span class="chip chip-sm">{ev}</span>
-                {/each}
-              </div>
-            {/if}
-            {#if h.prune_reason}
-              <div class="prune-note"><Scissors size={12} /> <span>{h.prune_reason}</span></div>
-            {/if}
-            <div class="hyp-actions">
-              {#if h.status !== 'selected'}
-                <button class="btn btn-xs" onclick={() => selectHyp(h)} disabled={app.busy}><ThumbsUp size={11} /> 选此假设</button>
-              {/if}
-              <span class="priority-ctl" title="人工调优先级：重算 utility = 0.45×响应差异 + 0.40×置信度 + 0.15×代价项 + 0.05×优先级">
-                <span class="field-hint">优先级</span>
-                <button class="icon-btn" style="width: 22px; height: 22px; min-width: 22px;" aria-label="降低优先级" onclick={() => app.adjustPriority(h.id, -1)}><Minus size={12} /></button>
-                <span class="priority-val">{h.priority > 0 ? `+${h.priority}` : h.priority}</span>
-                <button class="icon-btn" style="width: 22px; height: 22px; min-width: 22px;" aria-label="提高优先级" onclick={() => app.adjustPriority(h.id, 1)}><Plus size={12} /></button>
-              </span>
-            </div>
-          </article>
-        {/each}
+      <div class="plan-quick-nav" role="tablist" aria-label="Plan 快捷跳转">
+        <button class="nav-btn {activeSection === 'steps' ? 'active' : ''}" data-nav="steps" onclick={() => scrollToSection('steps')}>
+          <ListTree size={12} /> 步骤时间线 <span class="section-count">{steps.length} 步</span>
+        </button>
+        <button class="nav-btn {activeSection === 'hypotheses' ? 'active' : ''}" data-nav="hypotheses" onclick={() => scrollToSection('hypotheses')}>
+          <Sparkles size={12} /> 候选假设 <span class="section-count">{sortedHyps.length} 个</span>
+        </button>
+        <span class="grow"></span>
+        <span class="plan-shortcut-hint">↑↓ 选择 · Enter 确认 · Esc 关闭 · Ctrl+K 全局</span>
       </div>
 
-      <!-- 单栏时间线步骤卡 -->
-      <div class="section-head">
+      <!-- 单栏时间线步骤卡（Codex transcript 风格，默认优先） -->
+      <div class="section-head" id="plan-steps-section" data-section="steps">
         <div class="section-title"><ListTree size={13} /> 步骤时间线 <span class="section-count">{steps.length} 步</span></div>
         <div class="row">
           <span class="field-hint">单栏严格对齐 · 可展开命令/输出/评分</span>
-          <button class="btn btn-xs" onclick={() => (app.dagOpen = true)}><Network size={11} /> DAG 图</button>
+          <button class="btn btn-xs" onclick={openDag}><Network size={11} /> DAG 图</button>
         </div>
       </div>
       <div class="timeline">
@@ -413,6 +381,70 @@
           </article>
         {/each}
       </div>
+
+      <!-- 候选假设与评分（默认折叠，步骤优先） -->
+      <div class="section-head" id="plan-hypotheses-section" data-section="hypotheses">
+        <button class="hyp-section-toggle" aria-expanded={hypsOpen} aria-controls="plan-hyp-list" onclick={() => (hypsOpen = !hypsOpen)}>
+          {#if hypsOpen}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+          <Sparkles size={13} /> 候选假设 <span class="section-count">{sortedHyps.length} 个 · 按 utility 排序 · {hypsOpen ? '点击收起' : '默认折叠'}</span>
+        </button>
+        <span class="chip chip-sm" title="算法元信息">{plan.algorithm?.name ?? 'Plan Engine'} · {plan.algorithm?.search ?? 'best-first'}</span>
+      </div>
+      {#if hypsOpen}
+      <div class="hyp-list" id="plan-hyp-list">
+        {#each sortedHyps as h, i (h.id)}
+          <article class="hyp-card {h.status}" style="animation-delay: {staggerDelay(i)};" data-hypothesis={h.id}>
+            <div class="hyp-head">
+              <div class="hyp-title">
+                <span class="chip chip-sm chip-mono">{planChainShort(h.chain)}</span>
+                <span class="truncate" title={h.title}>{h.title}</span>
+                {#if h.source && h.source.includes('llm')}<span class="chip chip-sm chip-accent"><Brain size={10} /> LLM</span>{/if}
+                <span class="chip chip-sm">{h.source || 'heuristic'}</span>
+              </div>
+              <span class="{hypChipClass(h.status)}">{hypothesisStatusLabel(h.status)}</span>
+            </div>
+            <div class="hyp-desc">{h.description}</div>
+            <div class="hyp-metrics">
+              <div class="metric">
+                <div class="metric-top"><span>utility</span><b>{scorePercent(h.score)}</b></div>
+                <div class="score-track"><div class="score-fill" style="width: {Math.max(0, Math.min(100, h.score * 100))}%"></div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-top"><span>置信度</span><b>{scorePercent(h.confidence)}</b></div>
+                <div class="score-track"><div class="score-fill conf" style="width: {Math.max(0, Math.min(100, h.confidence * 100))}%"></div></div>
+              </div>
+              <div class="metric">
+                <div class="metric-top"><span>代价</span><b>{h.cost}</b></div>
+                <div class="score-track"><div class="score-fill cost" style="width: {Math.max(4, Math.min(100, (h.cost / 16) * 100))}%"></div></div>
+              </div>
+            </div>
+            {#if h.evidence?.length || h.score_detail?.signals?.length}
+              <div class="hyp-signals">
+                {#each [...(h.evidence ?? []), ...(h.score_detail?.signals ?? [])] as ev, idx (idx)}
+                  <span class="chip chip-sm">{ev}</span>
+                {/each}
+              </div>
+            {/if}
+            {#if h.prune_reason}
+              <div class="prune-note"><Scissors size={12} /> <span>{h.prune_reason}</span></div>
+            {/if}
+            <div class="hyp-actions">
+              {#if h.status !== 'selected'}
+                <button class="btn btn-xs" onclick={() => selectHyp(h)} disabled={app.busy}><ThumbsUp size={11} /> 选此假设</button>
+              {/if}
+              <span class="priority-ctl" title="人工调优先级：重算 utility = 0.45×响应差异 + 0.40×置信度 + 0.15×代价项 + 0.05×优先级">
+                <span class="field-hint">优先级</span>
+                <button class="icon-btn" style="width: 22px; height: 22px; min-width: 22px;" aria-label="降低优先级" onclick={() => app.adjustPriority(h.id, -1)}><Minus size={12} /></button>
+                <span class="priority-val">{h.priority > 0 ? `+${h.priority}` : h.priority}</span>
+                <button class="icon-btn" style="width: 22px; height: 22px; min-width: 22px;" aria-label="提高优先级" onclick={() => app.adjustPriority(h.id, 1)}><Plus size={12} /></button>
+              </span>
+            </div>
+          </article>
+        {/each}
+      </div>
+      {:else}
+        <div class="field-hint hyp-collapsed-hint">候选假设已折叠（{sortedHyps.length} 个）；点击上方「候选假设」或顶部快捷跳转展开查看评分、剪枝原因与人工选假设。</div>
+      {/if}
 
       <!-- LLM 反思（可选，默认关闭） -->
       {#if plan.reflections?.length}

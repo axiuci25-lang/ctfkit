@@ -38,6 +38,11 @@ fn find_repo_from(start: &std::path::Path) -> Option<PathBuf> {
 
 impl AppState {
     fn init(_app: &tauri::AppHandle) -> Result<Self, String> {
+        // M3：启动时清扫上次异常退出（崩溃/强杀）残留的临时工作区
+        let swept = ctfkit_core::workspace::Workspace::cleanup_stale_temp();
+        if swept > 0 {
+            eprintln!("[*] 启动清扫：已清理 {swept} 个残留临时工作区");
+        }
         let repo = if let Ok(r) = std::env::var("CTFKIT_REPO") {
             PathBuf::from(r)
         } else if let Ok(exe) = std::env::current_exe() {
@@ -289,8 +294,9 @@ fn write_file(state: tauri::State<'_, AppState>, path: String, content: String) 
 fn export_exp(state: tauri::State<'_, AppState>) -> Result<PathResponse, String> {
     state.with_session(|s| {
         let p = s.export_exp()?;
+        // B3：返回工作区相对路径（如 scripts/exp.py），前端 openArtifact → read_file 才能通过 safe_join
         Ok(PathResponse {
-            path: p.to_string_lossy().to_string(),
+            path: s.ws.relative_path(&p),
             workspace: snap(s),
         })
     })
@@ -301,10 +307,7 @@ fn export_writeup(state: tauri::State<'_, AppState>) -> Result<PathResponse, Str
     state.with_session(|s| {
         let p = s.ws.export_writeup(None)?;
         Ok(PathResponse {
-            path: p
-                .strip_prefix(&s.ws.root)
-                .map(|r| r.to_string_lossy().replace('\\', "/"))
-                .unwrap_or_else(|_| p.to_string_lossy().to_string()),
+            path: s.ws.relative_path(&p),
             workspace: snap(s),
         })
     })
@@ -315,7 +318,7 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     state.with_session(|s| {
         let path = if dest.trim().is_empty() {
             std::env::temp_dir().join(format!(
-                "ctfkit-2.0.0-beta2-pack-{}.zip",
+                "ctfkit-2.0.0-beta3-pack-{}.zip",
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ))
         } else {
@@ -527,7 +530,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 fit_window_to_work_area(&window);
             }
-            println!("[ctfkit] 2.0.0-beta2 启动；AI Key 存储后端: {backend}");
+            println!("[ctfkit] 2.0.0-beta3 启动；AI Key 存储后端: {backend}");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

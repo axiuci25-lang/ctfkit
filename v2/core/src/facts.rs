@@ -83,12 +83,24 @@ impl FactStore {
     pub fn markdown_table(&self) -> String {
         let mut s = String::from("| 事实键 | 值 | 来源 | 更新时间 |\n|---|---|---|---|\n");
         for f in self.facts.values() {
+            let v = f
+                .value
+                .replace('|', "\\|")
+                .replace('\r', " ")
+                .replace('\n', " ");
+            let val_cell = if v.contains('`') {
+                v.replace('`', "\\`")
+            } else {
+                format!("`{v}`")
+            };
+            let key_cell = if f.key.contains('`') {
+                f.key.replace('`', "\\`")
+            } else {
+                format!("`{}`", f.key)
+            };
             s.push_str(&format!(
-                "| `{}` | `{}` | {} | {} |\n",
-                f.key,
-                f.value.replace('|', "\\|").replace('\n', " "),
-                f.source,
-                f.updated_at
+                "| {} | {} | {} | {} |\n",
+                key_cell, val_cell, f.source, f.updated_at
             ));
         }
         s

@@ -39,7 +39,7 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-beta2'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.0.0-beta3'}</span>
     </div>
     {#if app.browserDemo}
       <span class="chip chip-sm chip-warn desktop-only" title="当前未在 Tauri 中运行：使用浏览器 Mock 后端演示 UI 流程">Mock</span>

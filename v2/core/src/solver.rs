@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use url::Url;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -67,6 +68,87 @@ pub enum SqliOutcome {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetErrorKind {
+    ConnectionRefused,
+    Timeout,
+    Dns,
+    Unreachable,
+    Other,
+}
+
+impl NetErrorKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            NetErrorKind::ConnectionRefused => "connection_refused",
+            NetErrorKind::Timeout => "timeout",
+            NetErrorKind::Dns => "dns",
+            NetErrorKind::Unreachable => "unreachable",
+            NetErrorKind::Other => "network",
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            NetErrorKind::ConnectionRefused => "连接被拒绝（端口未监听/服务未启动）",
+            NetErrorKind::Timeout => "请求超时（目标不可达或响应过慢）",
+            NetErrorKind::Dns => "DNS 解析失败（域名不存在或无法解析）",
+            NetErrorKind::Unreachable => "网络不可达（路由/网段不可达）",
+            NetErrorKind::Other => "网络连接失败",
+        }
+    }
+    pub fn hint(self) -> &'static str {
+        match self {
+            NetErrorKind::ConnectionRefused => "请确认靶场/服务已启动、端口与主机地址正确；这不是漏洞未命中，也不代表 HTTP 4xx/5xx",
+            NetErrorKind::Timeout => "请检查目标是否可达、防火墙/代理或适当调大超时/预算；这不是漏洞未命中响应",
+            NetErrorKind::Dns => "请检查域名拼写、hosts 或 DNS 网络；这不是漏洞未命中响应",
+            NetErrorKind::Unreachable => "请检查网络路由/网段/靶场地址是否可访问；这不是漏洞未命中响应",
+            NetErrorKind::Other => "请检查目标服务与网络连通性（拒绝连接/超时/DNS/不可达）；这不是漏洞未命中响应",
+        }
+    }
+}
+
+fn classify_network_text(text: &str) -> Option<NetErrorKind> {
+    let h = text.to_ascii_lowercase();
+    if h.contains("[net:connection_refused]") || h.contains("connection refused") || h.contains("actively refused") || h.contains("econnrefused") || h.contains("10061") {
+        return Some(NetErrorKind::ConnectionRefused);
+    }
+    if h.contains("[net:timeout]") || h.contains("timed out") || h.contains("read timeout") || h.contains("connect timeout") || h.contains("timeouterror") || h.contains("请求超时") {
+        return Some(NetErrorKind::Timeout);
+    }
+    if h.contains("[net:dns]") || h.contains("name or service not known") || h.contains("getaddrinfo failed") || h.contains("nodename nor servname") || h.contains("temporary failure in name resolution") || h.contains("no such host") || h.contains("errno -2") || h.contains("errno -3") {
+        return Some(NetErrorKind::Dns);
+    }
+    if h.contains("[net:unreachable]") || h.contains("network is unreachable") || h.contains("no route to host") || h.contains("host is down") {
+        return Some(NetErrorKind::Unreachable);
+    }
+    if h.contains("[net:network]") || h.contains("failed to establish a new connection") || h.contains("max retries exceeded") || h.contains("connectionerror") {
+        return Some(NetErrorKind::Other);
+    }
+    None
+}
+
+/// 判断一次工具执行是否属于传输层网络错误（连接拒绝 / 超时 / DNS / 不可达）；
+/// HTTP 4xx/5xx 有正常响应，不会产出 `[net:*]` 标记，因此不会被归为此类。
+pub(crate) fn network_error_of(rec: &RunRecord) -> Option<NetErrorKind> {
+    if let Some(j) = &rec.json {
+        for key in ["net_error", "network_error", "error_kind"] {
+            if let Some(v) = j.get(key).and_then(|x| x.as_str()) {
+                let marker = format!("[net:{}]", v.to_ascii_lowercase());
+                if let Some(k) = classify_network_text(&marker) {
+                    return Some(k);
+                }
+            }
+        }
+    }
+    let hay = format!(
+        "{}\n{}\n{}",
+        rec.stdout,
+        rec.stderr,
+        rec.error.clone().unwrap_or_default()
+    );
+    classify_network_text(&hay)
+}
+
 pub struct Session {
     pub ws: Workspace,
     pub runner: Runner,
@@ -83,6 +165,11 @@ pub struct Session {
     pub llm_api_key: Option<String>,
     /// beta2 Plan：尚无 Plan 时暂存的 LLM 配置
     pub llm_pending: Option<crate::plan::LlmConfig>,
+    /// QA M1：一把梭全局墙钟预算（秒，默认 180）与截止时间
+    pub wall_budget_s: u64,
+    run_deadline: Option<Instant>,
+    /// QA M1/M3：Plan 探测/执行遇到网络错误时，待网络重试的 (hypothesis_id, node_id)
+    pub(crate) plan_network_pending: Option<(String, String)>,
 }
 
 impl Session {
@@ -97,7 +184,26 @@ impl Session {
             web_options: Map::new(),
             llm_api_key: None,
             llm_pending: None,
+            wall_budget_s: 180,
+            run_deadline: None,
+            plan_network_pending: None,
         }
+    }
+
+    /// 设置一把梭全局墙钟预算（秒）；下一次 oneclick_* 调用生效。
+    pub fn set_wall_budget_seconds(&mut self, seconds: u64) {
+        self.wall_budget_s = seconds.max(1);
+    }
+
+    fn start_wall_budget(&mut self) {
+        let dl = Instant::now() + Duration::from_secs(self.wall_budget_s.max(1));
+        self.run_deadline = Some(dl);
+        self.runner.deadline = Some(dl);
+    }
+
+    fn clear_wall_budget(&mut self) {
+        self.run_deadline = None;
+        self.runner.deadline = None;
     }
 
     /// 用户确认授权：把 host 加入当前工作区白名单（scan=true 时同时授权扫描/注入类操作）。
@@ -161,9 +267,11 @@ impl Session {
             .unwrap_or("-- -")
             .to_string();
 
+        self.ws.plan = None;
         self.active_chain = Some("sqli".into());
         self.tried_options.clear();
         self.web_options = Map::new();
+        self.start_wall_budget();
         // 播种基础事实
         self.ws.facts.set("target.url", url, "user");
         self.ws.facts.set("target.param", &param_val, "user");
@@ -606,6 +714,173 @@ impl Session {
         self.build_decision("branch_failed", "branch", "分支执行未命中", &reason, options)
     }
 
+    // ------------------------------------------------------------------
+    // QA M1：全局墙钟预算 + 网络错误分支
+    // ------------------------------------------------------------------
+
+    fn wall_budget_decision(&mut self) -> SqliOutcome {
+        let secs = self.wall_budget_s.max(1);
+        let options = vec![
+            BranchOption {
+                id: "budget-continue".into(),
+                label: "追加一轮墙钟预算并继续".into(),
+                detail: format!("重新获得 {secs}s 全局预算，从当前链入口继续（既有事实/动作保留）"),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("wall-budget-continue".into()) },
+            },
+            BranchOption {
+                id: "budget-stop".into(),
+                label: "停止并保留现场".into(),
+                detail: "停止自动执行；保留当前动作与事实，可稍后手动重跑或重新输入目标".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("wall-budget-stop".into()) },
+            },
+        ];
+        let reason = format!(
+            "一把梭全局墙钟预算耗尽（超过 {secs}s）：已停止继续发起请求；可追加预算继续或停止并保留现场"
+        );
+        let dp = DecisionPoint {
+            id: "wall_budget_exhausted".into(),
+            step: "budget".into(),
+            title: "全局墙钟预算耗尽".into(),
+            reason: reason.clone(),
+            options,
+        };
+        self.ws.decision = Some(dp.clone());
+        self.pending.clear();
+        for o in &dp.options { self.pending.insert(o.id.clone(), o.clone()); }
+        let _ = self.ws.save_state();
+        SqliOutcome::NeedsDecision { decision: dp, message: reason }
+    }
+
+    pub(crate) fn network_decision(&mut self, kind: NetErrorKind, detail: &str) -> SqliOutcome {
+        let target = self.ws.facts.get("target.url").unwrap_or("").to_string();
+        let options = vec![
+            BranchOption {
+                id: "network-retry".into(),
+                label: "重试连接".into(),
+                detail: "确认靶场/服务已启动或网络恢复后，重新尝试当前目标（网络错误不消耗假设判定）".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("network-retry".into()) },
+            },
+            BranchOption {
+                id: "network-manual".into(),
+                label: "保留现场，手动排查".into(),
+                detail: "停止自动执行；检查目标 URL/端口、DNS、防火墙/代理或靶场服务后重新发起".into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("network-manual".into()) },
+            },
+        ];
+        let title = format!("网络错误：{}", kind.title());
+        let reason = format!(
+            "{}（{}）{}。{}；HTTP 4xx/5xx 属于正常响应，不会进入网络错误分支",
+            kind.hint(),
+            kind.label(),
+            if target.is_empty() { String::new() } else { format!("；目标：{target}") },
+            if detail.is_empty() { String::new() } else { format!("；详情：{detail}") }
+        );
+        let dp = DecisionPoint {
+            id: "network_error".into(),
+            step: "network".into(),
+            title,
+            reason: reason.clone(),
+            options,
+        };
+        self.ws.decision = Some(dp.clone());
+        self.pending.clear();
+        for o in &dp.options { self.pending.insert(o.id.clone(), o.clone()); }
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.status = crate::plan::PlanStatus::NeedsDecision;
+            plan.decision = Some(dp.clone());
+            plan.message = reason.clone();
+        }
+        let _ = self.ws.save_state();
+        SqliOutcome::NeedsDecision { decision: dp, message: reason }
+    }
+
+    /// 记录网络类待重试假设（Plan 探测/执行失败时调用），保持候选不被误判为 Rejected。
+    fn network_pause_if_needed(&mut self, kind: NetErrorKind, rec: &RunRecord) -> Option<SqliOutcome> {
+        if self.ws.plan.is_none() {
+            return Some(self.network_decision(kind, ""));
+        }
+        if self.ws.plan.as_ref().map(|p| p.decision.as_ref().map(|d| d.id == "network_error").unwrap_or(false)).unwrap_or(false) {
+            return None;
+        }
+        let pending = {
+            let plan = self.ws.plan.as_ref()?;
+            let running = plan
+                .hypotheses
+                .iter()
+                .find(|h| h.status == crate::plan::HypothesisStatus::Running)
+                .map(|h| h.id.clone());
+            let active = plan.active_hypothesis.clone();
+            let hid = running.clone().or(active);
+            let node = hid.as_ref().and_then(|id| {
+                plan.nodes
+                    .iter()
+                    .rev()
+                    .find(|n| n.hypothesis_id.as_deref() == Some(id.as_str()) && n.status == crate::plan::NodeStatus::Running)
+                    .map(|n| n.id.clone())
+            });
+            (hid, node, running.is_some())
+        };
+        if let Some(plan) = self.ws.plan.as_mut() {
+            for h in plan.hypotheses.iter_mut() {
+                if h.status == crate::plan::HypothesisStatus::Running {
+                    h.status = crate::plan::HypothesisStatus::Candidate;
+                    h.probe_done = false;
+                    h.prune_reason = None;
+                }
+            }
+            for n in plan.nodes.iter_mut() {
+                if n.status == crate::plan::NodeStatus::Running && n.kind == "probe" {
+                    n.status = crate::plan::NodeStatus::Pending;
+                }
+            }
+            if let Some(nid) = &pending.1 {
+                if let Some(n) = plan.nodes.iter_mut().find(|n| &n.id == nid) {
+                    n.status = crate::plan::NodeStatus::Failed;
+                    n.evidence.push(format!("网络错误（{}）", kind.label()));
+                }
+            }
+            plan.status = crate::plan::PlanStatus::NeedsDecision;
+        }
+        self.plan_network_pending = pending.0.clone().map(|h| (h, pending.1.clone().unwrap_or_default()));
+        let detail = format!("{} 状态={} 退出码={:?}", rec.tool, rec.status, rec.exit_code);
+        Some(self.network_decision(kind, &detail))
+    }
+
+    /// 重试当前一把梭链（网络重试 / 墙钟预算追加后继续）。
+    fn retry_active_chain(&mut self) -> SqliOutcome {
+        let chain = self
+            .active_chain
+            .clone()
+            .or_else(|| self.ws.facts.get("web.chain").map(|s| s.to_string()))
+            .unwrap_or_else(|| "sqli".into());
+        let url = self.ws.facts.get("target.url").unwrap_or("").to_string();
+        if url.is_empty() {
+            return SqliOutcome::Failed { message: "缺少 target.url，无法重试；请重新输入目标 URL".into() };
+        }
+        let param = self.ws.facts.get("target.param").map(|s| s.to_string());
+        let quote = self.ws.facts.get("target.quote").map(|s| s.to_string());
+        let comment = self.ws.facts.get("target.comment").map(|s| s.to_string());
+        let opts = self.web_options.clone();
+        self.ws.decision = None;
+        self.pending.clear();
+        let out = if chain == "sqli" {
+            self.oneclick_sqli(&url, param.as_deref(), quote.as_deref(), comment.as_deref())
+        } else {
+            self.oneclick_web(
+                &chain,
+                &url,
+                param.as_deref(),
+                quote.as_deref(),
+                comment.as_deref(),
+                if opts.is_empty() { None } else { Some(&opts) },
+            )
+        };
+        if let SqliOutcome::FlagFound { .. } = &out {
+            self.clear_wall_budget();
+        }
+        out
+    }
+
     /// 用户在分支卡片上选定一个方案：执行其工具，并按结果继续下一步。
     pub fn choose_branch(&mut self, option_id: &str) -> SqliOutcome {
         let Some(dp) = self.ws.decision.clone() else {
@@ -614,8 +889,9 @@ impl Session {
             };
         };
         let Some(opt) = dp.options.iter().find(|o| o.id == option_id).cloned() else {
+            let avail = dp.options.iter().map(|o| o.id.clone()).collect::<Vec<_>>().join(", ");
             return SqliOutcome::Failed {
-                message: format!("未知方案：{option_id}"),
+                message: format!("未知方案：{option_id}（可能属于上一轮决策，当前可选：{avail}）"),
             };
         };
         let chain = self.active_chain.clone().unwrap_or_else(|| "sqli".to_string());
@@ -624,6 +900,25 @@ impl Session {
         }
         self.ws.decision = None;
         self.pending.clear();
+        // QA M1：网络类 / 全局墙钟预算分支（Plan 决策在 plan_choose 中已单独拦截）
+        if option_id == "network-retry" {
+            return self.retry_active_chain();
+        }
+        if option_id == "network-manual" {
+            let _ = self.ws.save_state();
+            return SqliOutcome::Done {
+                message: "已停止自动执行并保留现场；请检查靶场/端口/DNS/网络连通性后重试".into(),
+            };
+        }
+        if option_id == "budget-continue" && self.ws.plan.is_none() {
+            return self.retry_active_chain();
+        }
+        if option_id == "budget-stop" && self.ws.plan.is_none() {
+            let _ = self.ws.save_state();
+            return SqliOutcome::Done {
+                message: "墙钟预算耗尽后用户选择停止；现场已保留，可稍后重新运行或调整预算".into(),
+            };
+        }
         let Some(tool) = opt.action.tool.clone() else {
             let _ = self.ws.save_state();
             return SqliOutcome::Done {
@@ -872,9 +1167,11 @@ impl Session {
         let quote_val = quote.unwrap_or("'").to_string();
         let comment_val = comment.filter(|s| !s.is_empty()).unwrap_or("-- -").to_string();
 
+        self.ws.plan = None;
         self.active_chain = Some(chain.to_string());
         self.tried_options.clear();
         self.web_options = options.cloned().unwrap_or_default();
+        self.start_wall_budget();
         self.ws.decision = None;
         self.pending.clear();
         self.ws.facts.set("target.url", url, "user");
@@ -1429,6 +1726,14 @@ impl Session {
     // ------------------------------------------------------------------
 
     pub(crate) fn run_step(&mut self, tool_id: &str, overrides: Map<String, Value>) -> Result<RunRecord, SqliOutcome> {
+        // QA M1：一把梭全局墙钟预算（Plan 模式由 PlanBudget 负责）
+        if self.ws.plan.is_none() {
+            if let Some(dl) = self.run_deadline {
+                if Instant::now() >= dl {
+                    return Err(self.wall_budget_decision());
+                }
+            }
+        }
         // beta2 Plan 引擎：每次工具请求前检查预算，超过则停下让用户选继续/收窄
         if let Some(out) = self.plan_before_request(tool_id) {
             return Err(out);
@@ -1439,6 +1744,19 @@ impl Session {
                     let _ = flag;
                 }
                 self.plan_after_request(&r);
+                if self.ws.plan.is_none() {
+                    if let Some(dl) = self.run_deadline {
+                        if Instant::now() >= dl {
+                            return Err(self.wall_budget_decision());
+                        }
+                    }
+                }
+                // QA M1：传输层网络错误（连接拒绝/超时/DNS/不可达）单独给网络类分支，不与“扫描未命中”混淆
+                if let Some(kind) = network_error_of(&r) {
+                    if let Some(out) = self.network_pause_if_needed(kind, &r) {
+                        return Err(out);
+                    }
+                }
                 Ok(r)
             }
             Err(RunnerError::PolicyBlocked(d)) => Err(SqliOutcome::NeedsAuth {
@@ -1961,6 +2279,12 @@ if __name__ == "__main__":
 
     /// 写工作区文本文件（内置编辑器保存用，防目录穿越）。
     pub fn write_workspace_file(&mut self, rel: &str, content: &str) -> Result<PathBuf, String> {
+        if rel.trim().is_empty() {
+            return Err("文件名不能为空".into());
+        }
+        if content.trim().is_empty() {
+            return Err("文件内容不能为空".into());
+        }
         let p = self.safe_join(rel)?;
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

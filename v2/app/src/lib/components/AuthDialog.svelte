@@ -6,11 +6,48 @@
   const first = $derived(auth?.status === 'needs_first_auth');
   const esc = $derived(auth?.status === 'needs_escalation');
   const kindText = (k: string) => (k === 'loopback' ? '本机回环' : k === 'private' ? '私网' : '公网');
+
+  let dialogEl: HTMLDivElement | undefined = $state();
+
+  function focusConfirm(node: HTMLButtonElement) {
+    // 弹窗打开即聚焦主操作（键盘用户可直接 Enter 确认 / Tab 圈定）
+    queueMicrotask(() => {
+      if (dialogEl?.contains(document.activeElement)) return;
+      node.focus();
+    });
+  }
+
+  // R2-GUI-05：Esc 放弃授权；Tab 焦点圈定在弹窗按钮内，不跑到背后页面
+  function onDialogKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      app.cancelAuth();
+      return;
+    }
+    if (e.key !== 'Tab' || !dialogEl) return;
+    const focusable = [...dialogEl.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!focusable.length) return;
+    const firstEl = focusable[0];
+    const lastEl = focusable[focusable.length - 1];
+    const active = document.activeElement as HTMLElement | null;
+    if (!dialogEl.contains(active)) {
+      e.preventDefault();
+      firstEl.focus();
+    } else if (e.shiftKey && active === firstEl) {
+      e.preventDefault();
+      lastEl.focus();
+    } else if (!e.shiftKey && active === lastEl) {
+      e.preventDefault();
+      firstEl.focus();
+    }
+  }
 </script>
 
 {#if app.pendingAuth && auth}
   <div class="scrim" role="presentation" onclick={() => app.cancelAuth()}></div>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label="授权目标白名单确认">
+  <div class="dialog" bind:this={dialogEl} role="dialog" aria-modal="true" aria-label="授权目标白名单确认" onkeydown={onDialogKeydown}>
     <div class="dialog-head">
       <div class="dialog-title">
         {#if esc}<ShieldAlert size={17} color="var(--warn)" />{:else}<ShieldCheck size={17} color="var(--accent)" />{/if}
@@ -35,7 +72,7 @@
     </div>
     <div class="dialog-foot">
       <button class="btn btn-ghost" onclick={() => app.cancelAuth()}>取消</button>
-      <button class="btn btn-primary" onclick={() => app.confirmAuth()}>
+      <button class="btn btn-primary" use:focusConfirm onclick={() => app.confirmAuth()}>
         {esc ? '确认越界授权并继续' : '确认授权并加入白名单'}
       </button>
     </div>

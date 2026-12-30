@@ -24,24 +24,24 @@ import type {
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.0-beta2',
+  version: '2.0.0-beta3',
   tool_count: 340,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta2-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta2-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.0-beta3-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.0-beta3-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -78,7 +78,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.0.0-beta2'
+      version: '2.0.0-beta3'
     };
   }
 
@@ -121,21 +121,35 @@ export class MockBackend {
     ];
   }
 
+  private parseUrl(url: string): URL {
+    const t = (url ?? '').trim();
+    if (!/^https?:\/\//i.test(t)) {
+      throw new Error('URL 格式不正确：请填写完整的 http(s) 地址，例如 http://127.0.0.1:8899/vuln/get?id=1');
+    }
+    try {
+      const u = new URL(t);
+      if (!u.hostname) throw new Error('missing host');
+      return u;
+    } catch {
+      throw new Error('URL 格式不正确：请填写完整的 http(s) 地址，例如 http://127.0.0.1:8899/vuln/get?id=1');
+    }
+  }
+
   authorize_target(url: string, scan: boolean): WhitelistEntry {
-    const host = new URL(url).hostname;
+    const host = this.parseUrl(url).hostname;
     const existing = this.policy.find((e) => e.host === host);
     if (existing) {
       if (scan) existing.scan_allowed = true;
       return existing;
     }
     const kind = host === 'localhost' || host.startsWith('127.') ? 'loopback' : host.startsWith('192.168.') || host.startsWith('10.') ? 'private' : 'public';
-    const entry: WhitelistEntry = { host, kind, scan_allowed: scan, added_at: now(), granted_by: 'first_auth' };
+    const entry: WhitelistEntry = { host, kind, scan_allowed: scan, added_at: now(), granted_by: scan && kind === 'public' ? 'escalation' : 'first_auth' };
     this.policy.push(entry);
     return entry;
   }
 
   check_target(url: string, scan: boolean): TargetDecision {
-    const host = new URL(url).hostname;
+    const host = this.parseUrl(url).hostname;
     const kind = host === 'localhost' || host.startsWith('127.') ? 'loopback' : host.startsWith('192.168.') || host.startsWith('10.') ? 'private' : 'public';
     const e = this.policy.find((x) => x.host === host);
     if (e) {
@@ -629,21 +643,26 @@ export class MockBackend {
   }
 
   run_script(name: string, code: string, lang: string): RunRecord {
-    const rel = `scripts/${name.endsWith(lang === 'javascript' ? '.js' : '.py') ? name : name + (lang === 'javascript' ? '.js' : '.py')}`;
+    if (!code.trim()) throw new Error('脚本内容不能为空');
+    const isJs = lang === 'javascript' || lang === 'js' || lang === 'node';
+    const ext = isJs ? '.js' : '.py';
+    const clean = name.split(/[\\/]/).pop() || (isJs ? 'solve.js' : 'solve.py');
+    const base = clean.replace(/\.(py|js|ts)$/i, '');
+    const rel = `scripts/${base}${ext}`;
     this.files[rel] = code;
     if (!this.artifacts.find((a) => a.path === rel)) {
       this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: rel, size: code.length, source: 'user-script', created_at: now() });
     }
     const flagMatch = extractFlagFromCodeOrOutput(code);
     const rec = this.addAction(`script:${rel}`, `运行脚本 ${rel}`, {}, flagMatch);
-    rec.cmd = `python3 ${rel}`;
+    rec.cmd = isJs ? `node ${rel}` : `python3 ${rel}`;
     rec.stdout = flagMatch ? `[+] FLAG: ${flagMatch}` : '[mock] 脚本已运行（浏览器 mock 不实际执行代码）';
     return rec;
   }
 
   export_writeup(): { path: string; content: string } {
     const facts = Object.values(this.facts)
-      .map((f) => `| \`${f.key}\` | \`${f.value}\` | ${f.source} | ${f.updated_at} |`)
+      .map((f) => `| \`${f.key}\` | \`${f.value.replace(/\|/g, '\\|').replace(/`/g, "'")}\` | ${f.source} | ${f.updated_at} |`)
       .join('\n');
     const actions = this.actions
       .map((a, i) => `### ${i + 1}. ${a.title} \`${a.tool}\`\n\n- 状态：${a.status} ｜ 耗时：${a.duration_ms} ms\n\n\`\`\`bash\n${a.cmd}\n\`\`\`\n\n${a.stdout ? '```\n' + a.stdout + '\n```' : ''}`)
@@ -779,9 +798,25 @@ export class MockBackend {
       }
       case 'read_file':
         return (this.files[String(args.path)] ?? '# 文件尚未生成（mock）') as T;
-      case 'write_file':
-        this.files[String(args.path)] = String(args.content ?? '');
-        return { path: String(args.path), workspace: this.snapshot() } as T;
+      case 'write_file': {
+        const path = String(args.path ?? '').trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+        const content = String(args.content ?? '');
+        if (!path || path.startsWith('/') || path.includes('..') || path.includes(':')) {
+          throw new Error(`非法路径: ${path}`);
+        }
+        if (!content.trim()) throw new Error('文件内容不能为空');
+        this.files[path] = content;
+        const existing = this.artifacts.find((a) => a.path === path);
+        if (existing) {
+          existing.size = content.length;
+          existing.source = 'editor';
+          existing.created_at = now();
+        } else {
+          this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path, size: content.length, source: 'editor', created_at: now() });
+        }
+        // C1：与 Rust Tauri write_file 同构，返回 WorkspaceSnapshot 本体（不是 {path, workspace}）
+        return this.snapshot() as T;
+      }
       case 'export_exp': {
         const e = this.export_exp();
         return { path: e.path, workspace: this.snapshot() } as T;

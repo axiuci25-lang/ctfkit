@@ -68,6 +68,21 @@ def build_url(url, param, value):
     return urllib.parse.urlunsplit((p.scheme, p.netloc, p.path, q, p.fragment))
 
 
+def classify_net_error(exc):
+    """传输层错误分类：timeout | connection_refused | dns | unreachable | network（HTTP 4xx/5xx 不走这里）。"""
+    import socket
+    s = (str(exc) or "").lower()
+    if isinstance(exc, (socket.timeout, TimeoutError)) or "timed out" in s or "timeout" in s:
+        return "timeout"
+    if isinstance(exc, ConnectionRefusedError) or any(k in s for k in ("connection refused", "actively refused", "econnrefused", "10061")):
+        return "connection_refused"
+    if isinstance(exc, socket.gaierror) or any(k in s for k in ("name or service not known", "getaddrinfo", "nodename nor servname", "temporary failure in name resolution", "no such host", "errno -2", "errno -3")):
+        return "dns"
+    if any(k in s for k in ("network is unreachable", "no route to host", "host is down", "unreachable")):
+        return "unreachable"
+    return "network"
+
+
 def request(url, method="GET", body=None, headers=None, timeout=15):
     h = {"User-Agent": "CTFkit-2.0-beta2"}
     h.update(headers or {})
@@ -82,7 +97,10 @@ def request(url, method="GET", body=None, headers=None, timeout=15):
         raw = e.read().decode("utf-8", "replace")
         return e.code, raw, dict(e.headers), time.time() - t0
     except Exception as e:  # noqa: BLE001
-        return 0, str(e), {}, time.time() - t0
+        kind = classify_net_error(e)
+        msg = "[net:%s] %s" % (kind, e)
+        print("[net:%s] 请求失败: %s (%s)" % (kind, url[:120], e), file=sys.stderr)
+        return 0, msg, {}, time.time() - t0
 
 
 def parse_headers(items):

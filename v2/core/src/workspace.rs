@@ -18,6 +18,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -76,6 +77,46 @@ impl Workspace {
         let mut ws = Self::init(root, WorkspaceKind::Temp)?;
         ws.cleanup_on_drop = true;
         Ok(ws)
+    }
+
+    /// 工作区相对路径（统一使用 `/` 分隔）；不在工作区内时原样返回绝对路径。
+    pub fn relative_path(&self, path: &Path) -> String {
+        path.strip_prefix(&self.root)
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"))
+    }
+
+    /// 启动清扫：清理上次崩溃/强杀残留的 `ctfkit-v2-*` 临时工作区。
+    /// 优先按目录名中的 pid 判断进程是否存活；pid 无法判定时按 max_age 兜底（默认 24h）。
+    pub fn cleanup_stale_temp() -> usize {
+        Self::cleanup_stale_temp_with_age(Duration::from_secs(24 * 3600))
+    }
+
+    pub fn cleanup_stale_temp_with_age(max_age: Duration) -> usize {
+        let tmp = std::env::temp_dir();
+        let my_pid = std::process::id();
+        let mut removed = 0usize;
+        let Ok(rd) = fs::read_dir(&tmp) else { return 0 };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if !path.is_dir() { continue; }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            if !name.starts_with("ctfkit-v2-") { continue; }
+            let parts: Vec<&str> = name.split('-').collect();
+            let Some(pid) = parts.get(2).and_then(|s| s.parse::<u32>().ok()) else { continue };
+            if pid == my_pid { continue; }
+            let age = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| SystemTime::now().duration_since(t).ok());
+            let alive = pid_alive(pid);
+            let stale = match alive {
+                Some(false) => true,
+                Some(true) => false,
+                None => age.map(|a| a > max_age).unwrap_or(false),
+            };
+            if stale && fs::remove_dir_all(&path).is_ok() {
+                removed += 1;
+            }
+        }
+        removed
     }
 
     /// 在指定目录创建工作区（测试 / 用户手动保存的持久工作区）。
@@ -386,6 +427,40 @@ impl Workspace {
             let drop_n = self.actions.len() - 200;
             self.actions.drain(0..drop_n);
         }
+    }
+}
+
+fn pid_alive(pid: u32) -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        if Path::new("/proc").exists() {
+            return Some(Path::new(&format!("/proc/{pid}")).exists());
+        }
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let filter = format!("PID eq {pid}");
+        if let Ok(out) = std::process::Command::new("tasklist")
+            .args(["/FI", &filter, "/NH"])
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if text.contains(&format!(" {pid} ")) || text.contains(&format!("\t{pid}\t")) {
+                return Some(true);
+            }
+            if text.to_ascii_lowercase().contains("no tasks") || text.trim().is_empty() {
+                return Some(false);
+            }
+            // 某些语言/系统即使没有匹配也会输出表头；逐行按 PID 列判断
+            return Some(!out.status.success());
+        }
+        return None;
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        let _ = pid;
+        None
     }
 }
 

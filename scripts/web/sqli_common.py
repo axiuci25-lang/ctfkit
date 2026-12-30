@@ -45,14 +45,32 @@ def warn(*a):
 def die(msg, code=2):
     bad(msg); sys.exit(code)
 
+# ---------- 网络错误分类（连接被拒 / 超时 / DNS / 不可达 与 HTTP 4xx/5xx 严格区分） ----------
+def classify_net_error(exc):
+    """把 urllib 抛出的传输层异常归类：timeout | connection_refused | dns | unreachable | network。"""
+    import socket
+    s = (str(exc) or "").lower()
+    if isinstance(exc, (socket.timeout, TimeoutError)) or "timed out" in s or "timeout" in s:
+        return "timeout"
+    if isinstance(exc, ConnectionRefusedError) or any(k in s for k in ("connection refused", "actively refused", "econnrefused", "10061")):
+        return "connection_refused"
+    if isinstance(exc, socket.gaierror) or any(k in s for k in ("name or service not known", "getaddrinfo", "nodename nor servname", "temporary failure in name resolution", "no such host", "errno -2", "errno -3")):
+        return "dns"
+    if any(k in s for k in ("network is unreachable", "no route to host", "host is down", "unreachable")):
+        return "unreachable"
+    return "network"
+
 # ---------- 响应对象 ----------
 class Resp:
-    def __init__(self, status, headers, raw, elapsed, url):
+    def __init__(self, status, headers, raw, elapsed, url, error_kind=None, error=None):
         self.status = status
         self.headers = headers or {}
         self.raw = raw or b""
         self.elapsed = elapsed
         self.url = url
+        # status==0 时给出传输层错误分类（HTTP 4xx/5xx 走 status 本身，不进入这里）
+        self.error_kind = error_kind
+        self.error = error
     def header(self, name, default=None):
         """大小写无关地取响应头（HTTP 头名不区分大小写，直接 .get("content-type") 会漏）"""
         lname = str(name).lower()
@@ -146,8 +164,10 @@ def http(url, method="GET", params=None, data=None, headers=None, cookies=None,
         except Exception as e:
             last = e
             time.sleep(0.4)
-    bad("请求失败: %s  (%s)" % (url[:120], last))
-    return Resp(0, {}, b"", 0.0, url)
+    kind = classify_net_error(last) if last is not None else "network"
+    if last is not None:
+        bad("[net:%s] 请求失败: %s  (%s)" % (kind, url[:120], last))
+    return Resp(0, {}, b"", 0.0, url, error_kind=kind, error=str(last) if last is not None else None)
 
 def parse_raw_request(text):
     """把 Burp 里复制的原始报文拆成 dict：method/url(只给 host+path 时自动补 scheme)/headers/body"""

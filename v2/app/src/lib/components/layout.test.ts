@@ -73,7 +73,7 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(rightBtns.length).toBeGreaterThanOrEqual(5);
     for (const b of rightBtns) expect(b.textContent?.trim()).toBe('');
     expect(shell.querySelector('.brand-name')?.textContent).toContain('CTFkit');
-    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.0.0-beta2');
+    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.0.0-beta3');
     expect(shell.querySelectorAll('.topbar-left .icon-btn').length).toBeGreaterThanOrEqual(3);
     // 点击全局入口打开命令面板
     (trigger as HTMLButtonElement).click();
@@ -125,7 +125,12 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     expect(document.querySelector('.sql-hero')).toBeFalsy();
     expect(document.querySelector('.chain-cards')).toBeFalsy();
 
-    // 候选假设：评分条 / 剪枝原因 / 优先级控制
+    // 候选假设默认折叠、步骤优先：展开后再检查评分条 / 剪枝原因 / 优先级控制
+    expect(document.querySelectorAll('.hyp-card').length).toBe(0);
+    const hypToggle = document.querySelector('.hyp-section-toggle') as HTMLButtonElement;
+    expect(hypToggle).toBeTruthy();
+    hypToggle.click();
+    flushSync();
     const hypCards = [...document.querySelectorAll('.hyp-card')];
     expect(hypCards.length).toBe(plan.hypotheses.length);
     expect(hypCards.length).toBeGreaterThanOrEqual(3);

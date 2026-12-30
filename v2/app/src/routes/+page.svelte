@@ -15,15 +15,28 @@
     app.handleLayout(window.innerWidth);
   }
 
+  function isTypingTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+
   function onKeydown(e: KeyboardEvent) {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'k') {
+      // R2-GUI-06：输入控件打字时不误触命令面板；命令面板自身打开时允许 Ctrl+K 关闭
+      if (!app.paletteOpen && isTypingTarget(e.target)) return;
       e.preventDefault();
       app.paletteOpen = !app.paletteOpen;
       return;
     }
     if (e.key === 'Escape') {
-      // 按下层遮罩优先级从高到低关闭
+      // 按下层遮罩优先级从高到低关闭；授权弹窗最高优先（弹窗内也自行处理 Esc）
+      if (app.pendingAuth) {
+        app.cancelAuth();
+        return;
+      }
       if (app.dagOpen) {
         app.dagOpen = false;
         app.dagFullscreen = false;
@@ -107,6 +120,7 @@
       <div class="toast {t.kind}">
         {#if t.kind === 'ok'}<CheckCircle2 size={14} />{:else if t.kind === 'err'}<XCircle size={14} />{:else if t.kind === 'warn'}<AlertTriangle size={14} />{:else}<Info size={14} />{/if}
         <span>{t.text}</span>
+        <button class="toast-close" aria-label="关闭提示" onclick={() => app.dismissToast(t.id)}>×</button>
       </div>
     {/each}
   </div>
@@ -116,15 +130,16 @@
   .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   .col > :global(*) { flex: 1; min-height: 0; }
   .center { overflow: hidden; }
+  /* B2：侧栏抽屉相对 workspace-body 定位，顶栏 ≤980px 换两行高度自适应时不会盖住顶栏/第二行 */
   .side-drawer {
-    position: fixed; top: calc(var(--topbar-h) + 8px); bottom: 8px; right: 8px;
-    width: min(420px, calc(100vw - 16px)); z-index: 41; display: flex; flex-direction: column;
+    position: absolute; top: var(--gap-panel); bottom: 12px; right: 12px;
+    width: min(420px, calc(100% - 24px)); z-index: 41; display: flex; flex-direction: column;
     animation: slideInRight var(--dur-slow) var(--ease-out) both;
   }
-  .side-drawer.left-drawer { left: 8px; right: auto; width: min(320px, calc(100vw - 16px)); }
+  .side-drawer.left-drawer { left: 12px; right: auto; width: min(320px, calc(100% - 24px)); }
   .side-drawer > :global(*) { flex: 1; min-height: 0; }
   .drawer-backdrop {
-    position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 38; border: 0; border-radius: 0; padding: 0;
+    position: absolute; inset: 0; z-index: 38; border: 0; border-radius: 0; padding: 0;
     background: rgba(5, 4, 8, 0.46); backdrop-filter: blur(2px);
     animation: fadeIn var(--dur-fast) ease-out both;
   }

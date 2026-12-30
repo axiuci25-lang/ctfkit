@@ -159,7 +159,9 @@ impl Policy {
         let host = extract_host(url_str)?;
         let kind = classify_host(&host).to_string();
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let granted = if self.find(&host).is_some() {
+        // 公网目标首次带 scan=true 也属于“越界扫描二次确认”，不得记成普通 first_auth；
+        // 普通 --authorize 应先走 scan=false 入白名单，再由 --authorize-scan / 二次确认升级。
+        let granted = if self.find(&host).is_some() || (scan && kind == "public") {
             "escalation"
         } else {
             "first_auth"

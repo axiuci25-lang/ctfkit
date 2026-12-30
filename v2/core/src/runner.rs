@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::io::Write as IoWrite;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct RunRecord {
@@ -88,6 +89,8 @@ pub struct Runner {
     pub scripts_dir: PathBuf,
     pub manifest: ManifestV2,
     pub timeout_s: u64,
+    /// 一把梭全局墙钟截止时间：单工具 sidecar 超时会被裁剪到剩余预算（Plan 模式不设置）。
+    pub deadline: Option<Instant>,
 }
 
 impl Runner {
@@ -103,7 +106,18 @@ impl Runner {
             scripts_dir: scripts_dir.into(),
             manifest,
             timeout_s: 120,
+            deadline: None,
         }
+    }
+
+    fn budgeted_timeout(&self, base: u64) -> u64 {
+        let Some(dl) = self.deadline else { return base.max(1) };
+        let rem = dl.saturating_duration_since(Instant::now()).as_secs_f64();
+        if rem <= 0.2 {
+            return 1;
+        }
+        let capped = (rem.ceil() as u64).max(1);
+        base.min(capped).max(1)
     }
 
     /// 供 solver 使用：找定义
@@ -179,7 +193,7 @@ impl Runner {
         } else {
             self.scripts_dir.join(&tool.entry)
         };
-        let timeout_s = tool.contract.timeout_s.unwrap_or(self.timeout_s);
+        let timeout_s = self.budgeted_timeout(tool.contract.timeout_s.unwrap_or(self.timeout_s));
         Ok(PreparedRun {
             action_id: action_id.to_string(),
             tool,
@@ -513,6 +527,9 @@ impl Runner {
         code: &str,
         lang: &str,
     ) -> Result<RunRecord, RunnerError> {
+        if code.trim().is_empty() {
+            return Err(RunnerError::SidecarFailed("脚本内容不能为空".into()));
+        }
         let ext = match lang {
             "javascript" | "js" | "node" => "js",
             _ => "py",
@@ -541,7 +558,7 @@ impl Runner {
             "code": code,
             "name": filename,
             "cwd": ws.root.to_string_lossy(),
-            "timeout_s": self.timeout_s,
+            "timeout_s": self.budgeted_timeout(self.timeout_s),
         });
         let resp = self.call_sidecar_script(&req)?;
         let mut hay = resp.stdout.clone();
@@ -568,7 +585,7 @@ impl Runner {
             id: action_id,
             tool: format!("script:{filename}"),
             title: format!("运行脚本 {filename}"),
-            cmd: format!("python3 {}", rel),
+            cmd: if ext == "js" { format!("node {}", rel) } else { format!("python3 {}", rel) },
             argv: vec![],
             status: if ok_exit { "ok".into() } else { "failed".into() },
             exit_code: Some(resp.exit_code),

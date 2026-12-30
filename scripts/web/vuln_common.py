@@ -67,7 +67,9 @@ def http_noredirect(url, timeout=10, headers=None, cookies=None, proxy=None):
         body = e.read().decode("utf-8", "replace")
         return Resp(e.code, dict(e.headers), body, time.time() - t0, url)
     except Exception as e:
-        return Resp(0, {}, str(e), time.time() - t0, url)
+        kind = classify_net_error(e)
+        print("[net:%s] 请求失败: %s (%s)" % (kind, url[:120], e), file=sys.stderr)
+        return Resp(0, {}, str(e), time.time() - t0, url, error_kind=kind, error=str(e))
 
 
 def _soft(v):

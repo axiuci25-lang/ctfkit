@@ -7,11 +7,13 @@
 //!   ctfkit-core probe
 
 use ctfkit_core::manifest::ManifestV2;
-use ctfkit_core::plan::{PlanBudget, PlanInput};
+use ctfkit_core::policy::TargetDecision;
+use ctfkit_core::plan::{extract_url_from_text, PlanBudget, PlanInput};
 use ctfkit_core::runner::{detect_python, Runner};
 use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::Workspace;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 fn repo_root(arg: &Option<String>) -> PathBuf {
     if let Some(a) = arg {
@@ -35,13 +37,15 @@ fn usage() {
          用法: ctfkit-core [--repo DIR] <command>\n\
          \n\
          命令:\n\
-           sqli --url URL [--param P] [--quote Q] [--comment C] [--authorize]\n\
-                [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]\n\
+           sqli --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n\
+                [--budget-seconds N] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]\n\
+                --authorize 首次入白名单（公网扫描不授权）；--authorize-scan 显式二次确认公网扫描\n\
                 跑一条 SQLi 一把梭闭环（默认临时工作区，结束自动清理；--out 用持久目录保留现场）\n\
-           web --chain CHAIN --url URL [--param P] [--quote Q] [--comment C] [--authorize]\n\
-                [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n\
+           web --chain CHAIN --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n\
+                [--budget-seconds N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n\
                 [--zip PATH] [--out DIR] [--json]\n\
                 Web 全链一把梭：sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n\
+                （链名大小写不敏感；空链名会报错；--opt 需 key=value，数值参数有范围校验）\n\
            manifest-check   校验 manifest v2 与 Web/SQLi 契约\n\
            probe            探测 Python / Node 运行时\n\
            version          打印版本\n",
@@ -49,7 +53,117 @@ fn usage() {
     );
 }
 
+static ACTIVE_TMP_WS: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+static SIGNAL_HANDLER_ONCE: OnceLock<()> = OnceLock::new();
+
+fn active_tmp_slot() -> &'static Mutex<Option<PathBuf>> {
+    ACTIVE_TMP_WS.get_or_init(|| Mutex::new(None))
+}
+
+fn install_signal_cleanup() {
+    SIGNAL_HANDLER_ONCE.get_or_init(|| {
+        let _ = ctrlc::set_handler(|| {
+            let path = active_tmp_slot().lock().ok().and_then(|mut g| g.take());
+            if let Some(p) = path {
+                let _ = std::fs::remove_dir_all(&p);
+                eprintln!("[!] 收到中断信号，已清理临时工作区: {}", p.display());
+            }
+            std::process::exit(130);
+        });
+    });
+}
+
+fn set_signal_workspace(ws: &Workspace) {
+    if let Ok(mut g) = active_tmp_slot().lock() {
+        *g = if ws.is_temp() { Some(ws.root.clone()) } else { None };
+    }
+}
+
+fn clear_signal_workspace() {
+    if let Ok(mut g) = active_tmp_slot().lock() {
+        *g = None;
+    }
+}
+
+fn print_auth_hint(outcome: &SqliOutcome) {
+    if let SqliOutcome::NeedsAuth { auth, .. } = outcome {
+        if matches!(auth, TargetDecision::NeedsEscalation { .. }) {
+            eprintln!("[!] 公网/越界扫描需要显式二次确认：请追加 --authorize-scan（仅 --authorize 不会授予扫描/注入权限）");
+        }
+    }
+}
+
+/// CLI 授权：区分「首次入白名单」与「公网/越界扫描二次确认」。
+/// - `--authorize`：私网/本机首次授权并入白名单（含扫描）；公网目标只入白名单、不授扫描；
+/// - `--authorize-scan`：显式二次确认，允许公网/越界扫描（不可被普通 --authorize 绕过）。
+fn apply_cli_authorization(session: &mut Session, url: &str, authorize: bool, authorize_scan: bool) {
+    if (!authorize && !authorize_scan) || url.trim().is_empty() {
+        return;
+    }
+    match session.check_target(url, true) {
+        TargetDecision::Allowed { .. } => {}
+        TargetDecision::NeedsFirstAuth { .. } => {
+            session.authorize_target(url, true);
+        }
+        TargetDecision::NeedsEscalation { kind, .. } => {
+            if authorize_scan {
+                session.authorize_target(url, true);
+            } else if authorize && kind == "public" {
+                // 首次授权只入白名单（scan_allowed=false），后续仍需 --authorize-scan
+                session.authorize_target(url, false);
+            }
+        }
+    }
+}
+
+fn parse_opt_arg(raw: &str) -> Result<(String, String), String> {
+    let Some((k, v)) = raw.split_once('=') else {
+        return Err(format!("--opt 需要 key=value 格式，实际为：{raw}"));
+    };
+    let k = k.trim();
+    if k.is_empty() {
+        return Err("--opt 的参数名不能为空（格式 key=value）".into());
+    }
+    if v.is_empty() {
+        return Err(format!("--opt {k}= 的值不能为空"));
+    }
+    if matches!(k, "seconds" | "max" | "timeout" | "cols" | "pos" | "threads" | "workers" | "delay") {
+        let n: f64 = v.parse().map_err(|_| format!("--opt {k}={v} 需要是数字"))?;
+        let (lo, hi): (f64, f64) = match k {
+            "seconds" => (1.0, 3600.0),
+            "max" => (1.0, 100.0),
+            "timeout" => (0.1, 300.0),
+            "cols" | "pos" => (1.0, 100.0),
+            "threads" | "workers" => (1.0, 64.0),
+            "delay" => (0.0, 60.0),
+            _ => (0.0, f64::MAX),
+        };
+        if n < lo || n > hi {
+            return Err(format!("--opt {k}={v} 超出允许范围 [{lo}, {hi}]"));
+        }
+    }
+    Ok((k.to_string(), v.to_string()))
+}
+
+fn warn_unknown_opt_keys(manifest: &ManifestV2, keys: impl Iterator<Item = String>) {
+    let known: std::collections::BTreeSet<String> = manifest
+        .tools
+        .iter()
+        .flat_map(|t| t.args.iter().map(|a| a.key.clone()))
+        .collect();
+    for k in keys {
+        if !known.contains(&k) {
+            eprintln!("[!] 提示：--opt 键「{k}」不在 manifest 已知参数中，将按原样透传（请检查拼写）");
+        }
+    }
+}
+
 fn main() {
+    install_signal_cleanup();
+    let swept = Workspace::cleanup_stale_temp();
+    if swept > 0 {
+        eprintln!("[*] 启动清扫：已清理 {swept} 个上次异常退出残留的临时工作区");
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut repo_arg: Option<String> = None;
     let mut rest: Vec<String> = Vec::new();
@@ -128,6 +242,8 @@ fn main() {
             let mut quote: Option<String> = None;
             let mut comment: Option<String> = None;
             let mut authorize = false;
+            let mut authorize_scan = false;
+            let mut wall_budget_s: u64 = 180;
             let mut export_exp = false;
             let mut writeup = false;
             let mut zip: Option<String> = None;
@@ -163,6 +279,15 @@ fn main() {
                     "--authorize" => {
                         authorize = true;
                         j += 1;
+                    }
+                    "--authorize-scan" => {
+                        authorize_scan = true;
+                        authorize = true;
+                        j += 1;
+                    }
+                    "--budget-seconds" if j + 1 < rest.len() => {
+                        wall_budget_s = rest[j + 1].parse().unwrap_or(180).max(1);
+                        j += 2;
                     }
                     "--export-exp" => {
                         export_exp = true;
@@ -204,9 +329,9 @@ fn main() {
             });
             let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
             let mut session = Session::new(ws, runner);
-            if authorize {
-                session.authorize_target(&url, true);
-            }
+            session.set_wall_budget_seconds(wall_budget_s);
+            apply_cli_authorization(&mut session, &url, authorize, authorize_scan);
+            set_signal_workspace(&session.ws);
             let outcome = session.oneclick_sqli(
                 &url,
                 param.as_deref(),
@@ -225,22 +350,23 @@ fn main() {
                     eprintln!("    - {}：{} ({})", o.id, o.label, o.detail);
                 }
             }
+            let mut export_failed = false;
             if export_exp {
                 match session.export_sqli_exp() {
                     Ok(p) => println!("[+] 导出 exp.py: {}", p.display()),
-                    Err(e) => eprintln!("[!] 导出 exp.py 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 导出 exp.py 失败（产物未生成）: {e}"); }
                 }
             }
             if writeup {
                 match session.ws.export_writeup(None) {
                     Ok(p) => println!("[+] 导出 writeup.md: {}", p.display()),
-                    Err(e) => eprintln!("[!] 导出 writeup 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 导出 writeup 失败（产物未生成）: {e}"); }
                 }
             }
             if let Some(z) = &zip {
                 match session.ws.save_zip(Path::new(z)) {
                     Ok(p) => println!("[+] 保存做题包: {}", p.display()),
-                    Err(e) => eprintln!("[!] 保存 zip 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 保存 zip 失败（产物未生成）: {e}"); }
                 }
             }
             if as_json {
@@ -295,10 +421,15 @@ fn main() {
                 eprintln!("[!] 关闭工作区失败: {e}");
                 std::process::exit(1);
             }
+            clear_signal_workspace();
+            if export_failed {
+                std::process::exit(1);
+            }
             if matches!(final_outcome, SqliOutcome::NeedsDecision { .. }) {
                 std::process::exit(4);
             }
             if matches!(final_outcome, SqliOutcome::NeedsAuth { .. }) {
+                print_auth_hint(&final_outcome);
                 std::process::exit(3);
             }
             if matches!(final_outcome, SqliOutcome::Failed { .. }) {
@@ -314,6 +445,7 @@ fn main() {
             let mut options: std::collections::BTreeMap<String, String> = Default::default();
             let mut choices: Vec<String> = Vec::new();
             let mut authorize = false;
+            let mut authorize_scan = false;
             let mut export_exp = false;
             let mut writeup = false;
             let mut zip: Option<String> = None;
@@ -328,8 +460,10 @@ fn main() {
                     "--type" if j + 1 < rest.len() => { problem_type = rest[j + 1].clone(); j += 2; }
                     "--desc" if j + 1 < rest.len() => { description = rest[j + 1].clone(); j += 2; }
                     "--opt" if j + 1 < rest.len() => {
-                        let kv = &rest[j + 1];
-                        if let Some((k, v)) = kv.split_once('=') { options.insert(k.to_string(), v.to_string()); }
+                        match parse_opt_arg(&rest[j + 1]) {
+                            Ok((k, v)) => { options.insert(k, v); }
+                            Err(e) => { eprintln!("[!] {e}"); std::process::exit(2); }
+                        }
                         j += 2;
                     }
                     "--budget-requests" if j + 1 < rest.len() => { budget.max_requests = rest[j + 1].parse().unwrap_or(24); j += 2; }
@@ -340,6 +474,7 @@ fn main() {
                     "--zip" if j + 1 < rest.len() => { zip = Some(rest[j + 1].clone()); j += 2; }
                     "--out" if j + 1 < rest.len() => { out = Some(rest[j + 1].clone()); j += 2; }
                     "--authorize" => { authorize = true; j += 1; }
+                    "--authorize-scan" => { authorize_scan = true; authorize = true; j += 1; }
                     "--export-exp" => { export_exp = true; j += 1; }
                     "--writeup" => { writeup = true; j += 1; }
                     "--json" => { as_json = true; j += 1; }
@@ -354,17 +489,22 @@ fn main() {
                 Ok(m) => m,
                 Err(e) => { eprintln!("[!] {e}"); std::process::exit(1); }
             };
+            warn_unknown_opt_keys(&manifest, options.keys().cloned());
             let ws = match &out {
                 Some(dir) => Workspace::create_persistent(dir),
                 None => Workspace::create_temp(),
             }.unwrap_or_else(|e| { eprintln!("[!] 创建工作区失败: {e}"); std::process::exit(1); });
             let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
             let mut session = Session::new(ws, runner);
-            if !target.is_empty() && authorize {
-                session.authorize_target(&target, true);
-            }
+            let auth_target = if !target.trim().is_empty() {
+                target.clone()
+            } else {
+                extract_url_from_text(&description).unwrap_or_default()
+            };
+            apply_cli_authorization(&mut session, &auth_target, authorize, authorize_scan);
+            set_signal_workspace(&session.ws);
             // 首轮种子预算：--budget-* 通过先写入 plan 的临时 budget 传入
-            let mut input = PlanInput {
+            let input = PlanInput {
                 target: target.clone(),
                 attachment,
                 problem_type,
@@ -374,13 +514,8 @@ fn main() {
                 comment: None,
             };
             let mut outcome = session.plan_start_with_budget(input.clone(), Some(budget.clone()));
-            if authorize && matches!(outcome, SqliOutcome::NeedsAuth { .. }) {
-                if let Ok(plan) = session.ws.snapshot().plan.clone().ok_or("no plan") {
-                    input = plan.input.clone();
-                }
-                session.authorize_target(&input.target, true);
-                outcome = session.plan_resume();
-            }
+            // 注意：这里不再自动把 NeedsAuth 升级为 authorize_target(scan=true)。
+            // 公网/越界扫描的二次确认只能由显式 --authorize-scan 完成，CLI 不可绕过。
             let mut ci = 0;
             while let SqliOutcome::NeedsDecision { decision, .. } = &outcome {
                 if ci >= choices.len() { break; }
@@ -393,22 +528,23 @@ fn main() {
                 ci += 1;
             }
             let final_outcome = outcome.clone();
+            let mut export_failed = false;
             if export_exp {
                 match session.export_exp() {
                     Ok(p) => println!("[+] 导出 exp.py: {}", p.display()),
-                    Err(e) => eprintln!("[!] 导出 exp.py 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 导出 exp.py 失败（产物未生成）: {e}"); }
                 }
             }
             if writeup {
                 match session.ws.export_writeup(None) {
                     Ok(p) => println!("[+] 导出 writeup.md: {}", p.display()),
-                    Err(e) => eprintln!("[!] 导出 writeup 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 导出 writeup 失败（产物未生成）: {e}"); }
                 }
             }
             if let Some(z) = &zip {
                 match session.ws.save_zip(Path::new(z)) {
                     Ok(p) => println!("[+] 导出 zip: {}", p.display()),
-                    Err(e) => eprintln!("[!] 导出 zip 失败: {e}"),
+                    Err(e) => { export_failed = true; eprintln!("[!] 导出 zip 失败（产物未生成）: {e}"); }
                 }
             }
             if as_json {
@@ -457,8 +593,13 @@ fn main() {
                 eprintln!("[!] 关闭工作区失败: {e}");
                 std::process::exit(1);
             }
+            clear_signal_workspace();
+            if export_failed { std::process::exit(1); }
             if matches!(final_outcome, SqliOutcome::NeedsDecision { .. }) { std::process::exit(4); }
-            if matches!(final_outcome, SqliOutcome::NeedsAuth { .. }) { std::process::exit(3); }
+            if matches!(final_outcome, SqliOutcome::NeedsAuth { .. }) {
+                print_auth_hint(&final_outcome);
+                std::process::exit(3);
+            }
             if matches!(final_outcome, SqliOutcome::Failed { .. }) { std::process::exit(1); }
         }
         "solver" => {
@@ -475,6 +616,7 @@ fn main() {
             }
             let manifest = ManifestV2::from_path(&manifest_path).unwrap_or_default();
             let ws = Workspace::create_temp().unwrap_or_else(|e| { eprintln!("[!] {e}"); std::process::exit(1); });
+            set_signal_workspace(&ws);
             let runner = Runner::new(detect_python(), &sidecar, &scripts_dir, manifest);
             let session = Session::new(ws, runner);
             let res = if probe_only || spec.is_none() {
@@ -490,6 +632,7 @@ fn main() {
                 Err(e) => { eprintln!("[!] solver 失败: {e}"); std::process::exit(1); }
             }
             let _ = std::fs::remove_dir_all(&session.ws.root);
+            clear_signal_workspace();
         }
         "web" => {
             cmd_web(&rest, &manifest_path, &sidecar, &scripts_dir);
@@ -504,11 +647,14 @@ fn main() {
 
 fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &Path) {
     let mut chain = "sqli".to_string();
+    let mut chain_set = false;
     let mut url = String::new();
     let mut param: Option<String> = None;
     let mut quote: Option<String> = None;
     let mut comment: Option<String> = None;
     let mut authorize = false;
+    let mut authorize_scan = false;
+    let mut wall_budget_s: u64 = 180;
     let mut export_exp = false;
     let mut writeup = false;
     let mut zip: Option<String> = None;
@@ -519,7 +665,7 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
     let mut j = 1;
     while j < rest.len() {
         match rest[j].as_str() {
-            "--chain" if j + 1 < rest.len() => { chain = rest[j + 1].clone(); j += 2; }
+            "--chain" if j + 1 < rest.len() => { chain = rest[j + 1].clone(); chain_set = true; j += 2; }
             "--url" if j + 1 < rest.len() => { url = rest[j + 1].clone(); j += 2; }
             "--param" if j + 1 < rest.len() => { param = Some(rest[j + 1].clone()); j += 2; }
             "--quote" if j + 1 < rest.len() => { quote = Some(rest[j + 1].clone()); j += 2; }
@@ -527,23 +673,30 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
             "--zip" if j + 1 < rest.len() => { zip = Some(rest[j + 1].clone()); j += 2; }
             "--out" if j + 1 < rest.len() => { out = Some(rest[j + 1].clone()); j += 2; }
             "--opt" if j + 1 < rest.len() => {
-                if let Some((k, v)) = rest[j + 1].split_once('=') {
-                    opt.insert(k.trim().to_string(), serde_json::Value::String(v.to_string()));
+                match parse_opt_arg(&rest[j + 1]) {
+                    Ok((k, v)) => { opt.insert(k, serde_json::Value::String(v)); }
+                    Err(e) => { eprintln!("[!] {e}"); std::process::exit(2); }
                 }
                 j += 2;
             }
             "--options" if j + 1 < rest.len() => {
                 for seg in rest[j + 1].split(';') {
-                    if let Some((k, v)) = seg.split_once('=') {
-                        if !k.trim().is_empty() {
-                            opt.insert(k.trim().to_string(), serde_json::Value::String(v.to_string()));
-                        }
+                    let seg = seg.trim();
+                    if seg.is_empty() { continue; }
+                    match parse_opt_arg(seg) {
+                        Ok((k, v)) => { opt.insert(k, serde_json::Value::String(v)); }
+                        Err(e) => { eprintln!("[!] {e}"); std::process::exit(2); }
                     }
                 }
                 j += 2;
             }
             "--choose" if j + 1 < rest.len() => { chooses.push(rest[j + 1].clone()); j += 2; }
             "--authorize" => { authorize = true; j += 1; }
+            "--authorize-scan" => { authorize_scan = true; authorize = true; j += 1; }
+            "--budget-seconds" if j + 1 < rest.len() => {
+                wall_budget_s = rest[j + 1].parse().unwrap_or(180).max(1);
+                j += 2;
+            }
             "--export-exp" => { export_exp = true; j += 1; }
             "--writeup" => { writeup = true; j += 1; }
             "--json" => { as_json = true; j += 1; }
@@ -558,10 +711,19 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
         eprintln!("[!] 缺少 --url");
         std::process::exit(2);
     }
+    chain = chain.trim().to_lowercase();
+    if chain_set && chain.is_empty() {
+        eprintln!("[!] --chain 不能为空（可选：sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）");
+        std::process::exit(2);
+    }
+    if chain.is_empty() {
+        chain = "sqli".to_string();
+    }
     let manifest = match ManifestV2::from_path(manifest_path) {
         Ok(m) => m,
         Err(e) => { eprintln!("[!] {e}"); std::process::exit(1); }
     };
+    warn_unknown_opt_keys(&manifest, opt.keys().cloned());
     let ws = match &out {
         Some(dir) => Workspace::create_persistent(dir),
         None => Workspace::create_temp(),
@@ -569,9 +731,9 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
     .unwrap_or_else(|e| { eprintln!("[!] 创建工作区失败: {e}"); std::process::exit(1); });
     let runner = Runner::new(detect_python(), sidecar, scripts_dir, manifest);
     let mut session = Session::new(ws, runner);
-    if authorize {
-        session.authorize_target(&url, true);
-    }
+    session.set_wall_budget_seconds(wall_budget_s);
+    apply_cli_authorization(&mut session, &url, authorize, authorize_scan);
+    set_signal_workspace(&session.ws);
     let opts_opt = if opt.is_empty() { None } else { Some(&opt) };
     let mut outcome = session.oneclick_web(
         &chain,
@@ -595,22 +757,23 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
             eprintln!("    - {}：{} ({})", o.id, o.label, o.detail);
         }
     }
+    let mut export_failed = false;
     if export_exp {
         match session.export_exp() {
             Ok(p) => println!("[+] 导出 exp.py: {}", p.display()),
-            Err(e) => eprintln!("[!] 导出 exp.py 失败: {e}"),
+            Err(e) => { export_failed = true; eprintln!("[!] 导出 exp.py 失败（产物未生成）: {e}"); }
         }
     }
     if writeup {
         match session.ws.export_writeup(None) {
             Ok(p) => println!("[+] 导出 writeup.md: {}", p.display()),
-            Err(e) => eprintln!("[!] 导出 writeup 失败: {e}"),
+            Err(e) => { export_failed = true; eprintln!("[!] 导出 writeup 失败（产物未生成）: {e}"); }
         }
     }
     if let Some(z) = &zip {
         match session.ws.save_zip(Path::new(z)) {
             Ok(p) => println!("[+] 保存做题包: {}", p.display()),
-            Err(e) => eprintln!("[!] 保存 zip 失败: {e}"),
+            Err(e) => { export_failed = true; eprintln!("[!] 保存 zip 失败（产物未生成）: {e}"); }
         }
     }
     if as_json {
@@ -655,10 +818,15 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
         eprintln!("[!] 关闭工作区失败: {e}");
         std::process::exit(1);
     }
+    clear_signal_workspace();
+    if export_failed {
+        std::process::exit(1);
+    }
     if matches!(final_outcome, SqliOutcome::NeedsDecision { .. }) {
         std::process::exit(4);
     }
     if matches!(final_outcome, SqliOutcome::NeedsAuth { .. }) {
+        print_auth_hint(&final_outcome);
         std::process::exit(3);
     }
     if matches!(final_outcome, SqliOutcome::Failed { .. }) {

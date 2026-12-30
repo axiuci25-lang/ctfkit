@@ -1202,6 +1202,38 @@ impl Session {
             if let Some(b) = outcomes.iter().find_map(|o| o.blocked.clone()) {
                 return SqliOutcome::NeedsAuth { auth: b, message: "该操作超出当前白名单授权范围，请先确认后再继续".into() };
             }
+            // QA M1：任一并行探测遇到传输层网络错误 → 暂停并给网络类分支，候选假设不被误判为 Rejected
+            let net_hit = outcomes.iter().find_map(|o| {
+                o.rec.as_ref().and_then(|r| crate::solver::network_error_of(r).map(|k| (o, k)))
+            });
+            if let Some((o, kind)) = net_hit {
+                let hid = o.hypothesis_id.clone();
+                let nid = o.node_id.clone();
+                let detail = format!("并行探测 {} 遇到网络错误（{}）", hid, kind.label());
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    for h in plan.hypotheses.iter_mut() {
+                        if h.status == HypothesisStatus::Running {
+                            h.status = HypothesisStatus::Candidate;
+                            h.probe_done = false;
+                            h.prune_reason = None;
+                        }
+                    }
+                    for n in plan.nodes.iter_mut() {
+                        if n.status == NodeStatus::Running && n.kind == "probe" {
+                            n.status = NodeStatus::Pending;
+                        }
+                    }
+                    if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == nid) {
+                        n.status = NodeStatus::Failed;
+                        n.evidence.push(format!("网络错误（{}）：{}", kind.label(), detail));
+                    }
+                    plan.status = PlanStatus::NeedsDecision;
+                }
+                self.plan_network_pending = Some((hid, nid));
+                let out = self.network_decision(kind, &detail);
+                let _ = self.ws.save_state();
+                return out;
+            }
             // 结算每个 probe：证据评分、节点、预算
             for o in &outcomes {
                 let chain = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.chain.clone()).unwrap_or_default();
@@ -1804,6 +1836,60 @@ impl Session {
         };
         if dp.id == "budget_exhausted" {
             return self.plan_handle_budget_option(option_id);
+        }
+        if dp.id == "network_error" {
+            if option_id == "network-retry" {
+                self.ws.decision = None;
+                self.pending.clear();
+                let pending = self.plan_network_pending.take();
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.decision = None;
+                    plan.status = PlanStatus::Running;
+                }
+                if let Some((hid, nid)) = pending {
+                    let was_probe = self
+                        .ws
+                        .plan
+                        .as_ref()
+                        .and_then(|p| p.hypotheses.iter().find(|h| h.id == hid))
+                        .map(|h| !h.probe_done)
+                        .unwrap_or(true);
+                    if let Some(plan) = self.ws.plan.as_mut() {
+                        if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.id == hid) {
+                            h.status = HypothesisStatus::Candidate;
+                            h.prune_reason = None;
+                            if was_probe { h.probe_done = false; }
+                        }
+                        if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == nid) {
+                            n.status = NodeStatus::Pending;
+                        }
+                    }
+                    let _ = self.ws.save_state();
+                    if was_probe {
+                        return self.plan_execute_frontier();
+                    }
+                    self.plan_select_and_execute(&hid);
+                    let out = self.plan_execute_selected();
+                    self.plan_sync_from_actions();
+                    return out;
+                }
+                let _ = self.ws.save_state();
+                return self.plan_execute_frontier();
+            }
+            if option_id == "network-manual" {
+                self.ws.decision = None;
+                self.pending.clear();
+                if let Some(plan) = self.ws.plan.as_mut() {
+                    plan.decision = None;
+                    plan.status = PlanStatus::Done;
+                    plan.message = "网络错误：已保留现场，请检查目标/网络后重试".into();
+                }
+                let _ = self.ws.save_state();
+                return SqliOutcome::Done {
+                    message: "已停止自动规划并保留现场；请检查靶场/端口/DNS/网络连通性后重新生成 Plan".into(),
+                };
+            }
+            return SqliOutcome::Failed { message: format!("未知网络分支：{option_id}") };
         }
         if dp.id == "plan_exhausted" {
             let Some(opt) = dp.options.iter().find(|o| o.id == option_id).cloned() else {

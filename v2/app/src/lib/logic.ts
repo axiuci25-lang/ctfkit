@@ -256,7 +256,7 @@ export function filterCommands<T extends { title: string; keywords: string }>(it
 export function parseGlobalInput(text: string): { target?: string; attachment?: string; description?: string } {
   const t = (text || '').trim();
   if (!t) return {};
-  if (/^https?:\/\//i.test(t)) return { target: t };
+  if (/^https?:\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return { target: t };
   const looksPath =
     /^(?:[a-zA-Z]:\\|\/|~\/|\.\.?\/)/.test(t) ||
     /\.(zip|tar|gz|tgz|7z|rar|pcap|pcapng|py|js|ts|txt|md|json|xml|html|apk|so|bin|elf|exe|pdf|docx?|xlsx?)$/i.test(t) ||
@@ -461,4 +461,57 @@ export function buildDagLayout(
     edges: edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
     maxDepth
   };
+}
+
+// ---------------- M2：URL 校验 / 中文错误包装 ----------------
+
+export type UrlValidation =
+  | { ok: true; url: string; host: string }
+  | { ok: false; error: string };
+
+/** 前端目标 URL 校验：拒绝空、非 http(s)、缺主机、含空白等非法输入，返回中文错误提示 */
+export function validateHttpUrl(raw: string): UrlValidation {
+  const t = (raw ?? '').trim();
+  if (!t) return { ok: false, error: '请输入目标 URL（例如 http://127.0.0.1:8899/vuln/get?id=1）' };
+  if (/\s/.test(t)) return { ok: false, error: 'URL 不能包含空格，请检查输入' };
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) {
+    return { ok: false, error: 'URL 格式不正确：请以 http:// 或 https:// 开头，例如 http://127.0.0.1:8899/vuln/get?id=1' };
+  }
+  let u: URL;
+  try {
+    u = new URL(t);
+  } catch {
+    return { ok: false, error: 'URL 格式不正确：请填写完整地址，例如 http://127.0.0.1:8899/vuln/get?id=1' };
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    return { ok: false, error: '仅支持 http:// 或 https:// 目标地址' };
+  }
+  if (!u.hostname) {
+    return { ok: false, error: 'URL 缺少主机名，例如 http://127.0.0.1:8899/vuln/get?id=1' };
+  }
+  return { ok: true, url: t, host: u.hostname };
+}
+
+/** 从 URL 提取主机名；非法 URL 返回空串（不抛 TypeError） */
+export function safeHostname(url: string): string {
+  try {
+    return new URL((url ?? '').trim()).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** 把任意异常转换为中文可读文本，避免前端裸露 JS TypeError / 英文栈 */
+export function errorText(e: unknown, fallback = '操作失败，请检查输入后重试'): string {
+  let raw = '';
+  if (e instanceof Error) raw = e.message;
+  else if (typeof e === 'string') raw = e;
+  else if (e && typeof e === 'object' && 'message' in e) raw = String((e as { message?: unknown }).message ?? '');
+  else if (e != null) raw = String(e);
+  raw = raw.replace(/^Error:\s*/i, '').trim();
+  if (!raw) return fallback;
+  if (/invalid url|failed to construct ['"]?url|typeerror.*\burl\b/i.test(raw)) {
+    return 'URL 格式不正确：请填写完整的 http(s) 地址，例如 http://127.0.0.1:8899/vuln/get?id=1';
+  }
+  return raw.length > 240 ? `${raw.slice(0, 240)}…` : raw;
 }

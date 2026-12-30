@@ -31,7 +31,7 @@
 
   const commands = $derived<CommandItem[]>([
     { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? app.plan.status : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
-    { id: 'plan-dag', title: '打开 Plan DAG 依赖图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.dagOpen = true; else app.toast('warn', '还没有 Plan'); } },
+    { id: 'plan-dag', title: '打开 Plan DAG 依赖图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.openDag(); else app.toast('warn', '还没有 Plan'); } },
     { id: 'plan-budget', title: '预算 / LLM 设置', hint: '3 并行 · 8 候选', keywords: '预算 并发 并行 候选 请求 timeout llm 设置', run: () => { app.settingsTab = 'budget'; app.settingsOpen = true; } },
     { id: 'export-exp', title: '导出 exp.py 并打开编辑器', keywords: '导出 exp 脚本 python', run: () => app.exportExp() },
     { id: 'export-writeup', title: '导出 writeup.md', keywords: '导出 writeup 报告 markdown', run: () => app.exportWriteup() },
@@ -195,7 +195,7 @@
 
     <div class="palette-foot">
       <span>↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 随时呼出</span>
-      <span>Raycast 式全局入口</span>
+      <span>Codex / Harness 风格全局入口</span>
     </div>
   </div>
 {/if}

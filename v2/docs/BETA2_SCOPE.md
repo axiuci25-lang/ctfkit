@@ -1,4 +1,4 @@
-# CTFkit 2.0.0-beta2 范围：Web 全链补齐
+# CTFkit 2.0.0-beta3 范围：Web 全链补齐
 
 > 基线：v2 分支 2.0.0-beta1（SQLi UNION 一把梭 + 三栏工作区）。本 beta2 目标：在现有 SQLi 闭环基础上补齐 Web 常见漏洞的「扫描 → 利用 → flag → 事实 → 导出」全链，并打通布尔/时间盲注全自动；`main` 分支与 1.x Kotlin 界面完全不动。
 
