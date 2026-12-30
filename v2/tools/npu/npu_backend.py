@@ -20,6 +20,12 @@ import subprocess
 import sys
 import time
 
+# 与 onnxruntime-openvino 1.24.1 实测兼容的版本组合（OpenVINO 2026.x 与 ORT 1.24 ABI 不兼容）。
+NPU_INSTALL_HINT = (
+    "pip install openvino==2025.4.1 openvino-genai==2025.4.1.0 "
+    "onnxruntime-openvino==1.24.1 tokenizers"
+)
+
 
 def _decode(b):
     if b is None:
@@ -131,10 +137,13 @@ def cmd_probe(_req):
     available = bool(found and npu_seen)
     name = names[0] if names else (devices[0] if devices else None)
     hints = []
-    if not ov["openvino_installed"]:
-        hints.append("pip install openvino openvino-genai")
-    if not ov["onnxruntime_installed"]:
-        hints.append("pip install onnxruntime-openvino tokenizers numpy")
+    ov_ready = bool(ov["openvino_installed"] and ov["genai_installed"])
+    ort_ep_ready = (
+        bool(ov["onnxruntime_installed"])
+        and "OpenVINOExecutionProvider" in (ov["onnxruntime_providers"] or [])
+    )
+    if not (ov_ready and ort_ep_ready and ov["tokenizers_installed"]):
+        hints.append(NPU_INSTALL_HINT)
     install_hint = "；".join(hints) if hints else None
     return {
         "ok": True,
@@ -212,7 +221,7 @@ def cmd_llm(req):
     if not _find_spec("openvino_genai"):
         return {
             "ok": False,
-            "error": "未安装 openvino-genai：pip install openvino-genai（安装后重启 CTFkit）",
+            "error": f"未安装 openvino-genai：{NPU_INSTALL_HINT}（安装后重启 CTFkit）",
             "backend": "none", "latency_ms": int((time.time() - t0) * 1000),
         }
     try:
@@ -339,6 +348,18 @@ def _normalize_rows(mat):
     return mat / (norms + 1e-9)
 
 
+def _encode_batch(tok, texts):
+    """兼容 tokenizers <1.0 与 >=1.0：旧版用 enable_* + encode_batch，新版编译后用属性配置。"""
+    if hasattr(tok, "enable_truncation"):
+        tok.enable_truncation(max_length=256)
+        tok.enable_padding()
+        return tok.encode_batch(texts)
+    from tokenizers import Padding, Truncation  # type: ignore
+    tok.truncation = Truncation(max_length=256)
+    tok.padding = Padding()
+    return tok.compile().encode_batch(texts)
+
+
 def onnx_semantic_scores(query, items, model_path, device):
     import numpy as np
     import onnxruntime as ort
@@ -360,11 +381,12 @@ def onnx_semantic_scores(query, items, model_path, device):
             use_ep = False
     providers.append("CPUExecutionProvider")
     sess = ort.InferenceSession(onnx_path, providers=providers)
-    tok = Tokenizer.from_file(tok_path)
-    tok.enable_truncation(max_length=256)
-    tok.enable_padding()
-    texts = [query] + [str(it.get("text", "")) for it in items]
-    encs = tok.encode_batch(texts)
+    try:
+        tok = Tokenizer.from_file(tok_path)
+        texts = [query] + [str(it.get("text", "")) for it in items]
+        encs = _encode_batch(tok, texts)
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"tokenizer 加载/编码失败（tokenizers 版本兼容）: {e}") from e
     input_ids = np.array([e.ids for e in encs], dtype=np.int64)
     attn = np.array([e.attention_mask for e in encs], dtype=np.int64)
     feed = {}

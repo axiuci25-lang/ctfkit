@@ -716,7 +716,7 @@ impl Runner {
                 "openvino_installed": false,
                 "genai_installed": false,
                 "onnxruntime_installed": false,
-                "install_hint": "pip install openvino openvino-genai onnxruntime-openvino tokenizers numpy",
+                "install_hint": "pip install openvino==2025.4.1 openvino-genai==2025.4.1.0 onnxruntime-openvino==1.24.1 tokenizers",
                 "error": e,
             }),
         }
