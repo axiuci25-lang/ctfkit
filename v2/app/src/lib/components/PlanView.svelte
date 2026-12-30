@@ -262,7 +262,7 @@
           <Sparkles size={12} /> 候选假设 <span class="section-count">{sortedHyps.length} 个</span>
         </button>
         <span class="grow"></span>
-        <span class="plan-shortcut-hint">↑↓ 选择 · Enter 确认 · Esc 关闭 · Ctrl+K 全局</span>
+        <span class="plan-shortcut-hint">步骤优先 · 点击步骤卡展开命令/输出/评分 · 候选假设在下方可展开</span>
       </div>
 
       <!-- 单栏时间线步骤卡（Codex transcript 风格，默认优先） -->

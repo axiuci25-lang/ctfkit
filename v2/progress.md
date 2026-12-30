@@ -21,6 +21,7 @@
   - C2 CLI 公网扫描二次确认不落普通 first_auth；`--opt` 校验、导出失败非零退出码；M1 请求层错误分类/全局墙钟预算/Plan 预算统计与回退；时间盲注预算计数、布尔盲注过早拒绝、upload/xxe 自模拟 flag 泄漏；M3 SIGTERM/启动清扫残留 `/tmp/ctfkit-v2-*`；B3 导出路径相对化；JS 脚本用 node；预算 localStorage 持久化与 1–8/2–16/1–1000/5–3600/0.5–1000 钳制。
 - **测试**：Rust core `cargo test` = 18 unit + 12 invariants 全过；前端 `vitest run` 30 passed（layout 测试改为展开候选后断言）；`svelte-check` 0 errors；`vite build` 成功。浏览器 Playwright 复核授权流/键盘/设置/面板几何/预算钳制/Toast 关闭全通过。
 - **版本**：2.0.0-beta3（package.json / Cargo.toml / tauri.conf.json / lib.rs / mock / manifest 资产名同步）；不打包 MSI、不发 Release。
+- **Windows 真机实测（2026-12-30，PC-20261228QECA，1920×1200@150%）**：GNU `cargo build` 通过（复用旧 target，45.8s）；启动真实 Tauri 窗口 `CTFkit 2.0 beta3`；首次授权弹窗可点 → SQLi 真机跑通 `7/24 req`、`flag{l4b_union_1s_e4sy}`、22 facts；暗色 Codex 蓝黑 / 浅色 Harness 中性白 + 黑主按钮设置页、命令面板完整可见、DAG 全屏 13 节点 12 边 fit-view、步骤时间线优先均通过；修正 PlanView 快捷提示误复用命令面板文案。真机截图存 `C:\Users\Administrator\DoubaoWork\chats\2026-12-29\new-chat\screenshots_beta3\`。
 
 ## 2026-12-29 · 2.0.0-beta3 增补（算法引擎 + 通用 Plan 视图 + Raycast 风 GUI 重做）
 
