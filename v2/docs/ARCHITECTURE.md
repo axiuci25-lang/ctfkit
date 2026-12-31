@@ -14,7 +14,7 @@
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
-│                      Rust core（v2/core，crate ctfkit-core 2.0.0-rc1）        │
+│                      Rust core（v2/core，crate ctfkit-core 2.0.0-rc2）        │
 │  workspace.rs  临时工作区(默认, 关闭即清理) / 持久工作区 / writeup.md / zip       │
 │  facts.rs      事实黑板 FactStore（BTreeMap<key, Fact{value,source,updated_at}>）│
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │
@@ -88,7 +88,7 @@
 
 ## 4. manifest v2（`manifest.rs` + `manifest/build_manifest_v2.py`）
 
-由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2/rc1/rc1 后续 16 个 Web 链工具 → 当前工作区 347 工具；已发布 `v2.0.0-rc1` 附件为 341 工具构建），并做改造：
+由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2/rc1/rc2 新增 16 个 Web 链工具 → 当前 347 工具；`v2.0.0-rc2` 附件为 347 工具构建，`v2.0.0-rc1` 历史附件为 341 工具构建），并做改造：
 
 1. **参数规范化 + 默认 `--json`**：`options/allowCustom/required/positional/advanced` 的 `null` 归一化；所有带 `json` 开关的工具 `default=true`，Runner 自动附加 `--json`。
 2. **机器可读契约 `contract`**：
@@ -417,4 +417,11 @@ Plan {
 - **flag 前缀修复**：`flags.rs`、`solver.rs`（5 处内嵌正则）、`v2/tools/web/wc.py`、`v2/app/src/lib/logic.ts`、`scripts/traffic/secret_leak_scan.py` 增加 `picoctf|sun` 长前缀优先；Rust/前端单测覆盖完整提取。
 - **3 个真题问题修复**：① miniRSA：参数提取支持 `ciphertext (c):` / `密文:` 标签，`plan_source_flag` 逻辑支持密文回显过滤；`rsa_basic.py` `pollard_rho` 增加 100,000 步总预算，auto 小指数秒解 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；② caesar：`crypto_triage` 对整文件单个 flag 形态 token 先视为密文待解码，`encoding_tool.py` 保留 flag 外壳做凯撒移位爆破（英文三元组评分择优），输出 `picoCTF{crossingtherubiconzaqjsscr}`；`flags.rs` / `secret_scan.py` / `secret_leak_scan.py` 拒绝花括号内嵌套 `{` 的伪 flag；③ reverse_cipher/rev_this：不再被 `secret_scan` / 统一 flag 正则误判，走正常 reverse triage 返回 `done` 无 flag。对应新增回归题 `crypto-picoctf2019-caesar`、`crypto-picoctf2019-minirsa`、`reverse-picoctf2019-reverse-cipher`。
 - **验证**：`python v2/regression/run_regression.py --report ... --md v2/regression/RESULTS.md` → **20/20 PASS，约 21s**（完整 flag 命中：crypto `13`/`caesar`/`miniRSA`、misc 三题、traffic `PcapPoisoning`、Web SQLi/LFI；Pwn 三题决策→模板产物；其余 triage 事实基线通过，`reverse_cipher` 断言不误报）；Windows Rust 全量 `cargo test -- --test-threads=1` 37 unit + 26 invariants = 63 passed、前端 `vitest` 58 passed、`svelte-check` 0 errors / 24 warnings、`vite build`/`py_compile` 通过。
-- **状态**：保持 `2.0.0-rc1`，未重新打包 MSI/zip、未发新 Release；`v2` 分支待提交，未动 `main`。
+- **状态**：`2.0.0-rc2` 已统一版本并打包发布（见 §17.8）；`v2` 分支提交推送，未动 `main`。
+
+### 17.8 2.0.0-rc2 — 3 个真题修复、20 题回归集与完整打包发布
+- **版本统一**：前端、Tauri、Rust core、manifest 生成器/包脚本与单测断言统一 `2.0.0-rc2`，窗口标题/页面标题为 `CTFkit 2.0 rc2`；`manifest.v2.json` 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.0-rc2`**，14 包 `sha256` 全部回填非空。
+- **验证（Windows 本机，2026-12-31）**：真题回归 20/20 PASS（22.66s）；Rust 全量 **37 unit + 26 invariants = 63 passed / 0 failed**（invariants 122.99s）；前端 `vitest` **58 passed（6 files）**、`svelte-check` 0 errors / 24 warnings、`vite build` 成功；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc2 OK`。
+- **打包产物**：`releases_v2.0.0-rc2/CTFkit-2.0.0-rc2-x64.msi`（8,651,408 B，SHA-256 `32a845203819b8d8a5fb306741468e4038728bce009b01cc2435d624749cb368`）+ 14 个 `ctfkit-2.0.0-rc2-*.zip`（总 2,605,566 B）+ `SHA256SUMS.txt`；`package_sha256.json` 与 `manifest.v2.json` 一致回填。
+- **真机冒烟**：MSI 静默安装 exit 0（401 files / 30,024,701 B，安装至 `C:\Program Files\CTFkit 2.0`，与 1.13.4 并存）；安装目录 manifest 与仓库字节一致；启动安装版窗口标题 `CTFkit 2.0 rc2`、进程正常响应；用 release `ctfkit-core` 指向安装目录跑 miniRSA Plan 命中 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；静默卸载 exit 0，安装目录与 CTFkit 2.0 ARP 移除，1.13.4 保留。
+- **发布**：推送 `v2` 分支并发布 GitHub 预发布 `v2.0.0-rc2`（MSI + 14 zip + SHA256SUMS.txt）；未动 `main`。

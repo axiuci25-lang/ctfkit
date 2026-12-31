@@ -3,9 +3,24 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-rc1`
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
-- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
+- 当前版本：`2.0.0-rc2`
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2（当前） → 2.0.0 → 2.1.0-beta1`
+- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc2 已完成 Windows MSI + 14 个方向/离线包打包、安装/卸载冒烟并发布 `v2.0.0-rc2` GitHub 预发布（2026-12-31）**
+
+## 2026-12-31 · 2.0.0-rc2 节点（关键功能节点 + 3 个真题修复）：版本统一、20 题回归、完整打包发布
+
+### 本轮完成
+- **3 个真题修复**：miniRSA 参数提取 + Pollard rho 100,000 步预算（约 0.5s 解出 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`）；caesar `plan_source_flag` 密文回显过滤 + 保留 flag 外壳凯撒候选（`picoCTF{crossingtherubiconzaqjsscr}`）；reverse_cipher/rev_this 统一 flag 正则与 `secret_scan.py` 拒绝嵌套花括号伪 flag（`done` 无 flag）。回归集新增 3 题后为 **20 题 / 26 文件 / 5,395,998 B**。
+- **版本统一**：前端 `package.json` / `package-lock.json` / `mock.ts` / `TopBar` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`（窗口标题 `CTFkit 2.0 rc2`），Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`build_release_packages.py` 全部升级 `2.0.0-rc2`；manifest 重建为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条文件链 / 22 题型 / 14 包 / `2.0.0-rc2`**。
+- **打包产物**：`releases_v2.0.0-rc2/CTFkit-2.0.0-rc2-x64.msi`（8,651,408 B，SHA-256 `32a845203819b8d8a5fb306741468e4038728bce009b01cc2435d624749cb368`）+ 14 个 `ctfkit-2.0.0-rc2-*.zip`（总 2,605,566 B）+ `SHA256SUMS.txt`；14 包 SHA-256 回填 `package_sha256.json` 与 `manifest.v2.json`（0 空哈希）。
+- **真机冒烟（PC-20261228QECA）**：静默安装 MSI exit 0（401 files / 30,024,701 B，`C:\Program Files\CTFkit 2.0`，与 1.13.4 并存）；安装目录 manifest 与仓库字节一致（`a3020ceb…0c34f9`）；启动安装版窗口标题 `CTFkit 2.0 rc2` 且响应正常；release `ctfkit-core` 指向安装目录跑 miniRSA Plan 命中 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；静默卸载 exit 0，安装目录与 CTFkit 2.0 ARP 移除，1.13.4 保留。
+
+### 验证（Windows 本机，2026-12-31）
+- **真题回归**：20/20 PASS，asset 26 files / 5,395,998 B，22.66s。
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **37 unit + 26 invariants = 63 passed / 0 failed**（invariants 122.99s）。
+- **前端**：`npm test -- --run` → **58 passed（6 files）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- **Manifest/CLI**：`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc2 OK`；`ctfkit-core version` → `2.0.0-rc2`（未知 `--version` 参数时打印用法，使用 `version` 子命令）。
+- **发布**：`v2` 分支提交推送并发布 GitHub Release `v2.0.0-rc2`（预发布；MSI + 14 zip + SHA256SUMS.txt），未动 `main`。
 
 ## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：修复 3 个真题问题 + 回归集扩到 20 题
 

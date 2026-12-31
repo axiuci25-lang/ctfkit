@@ -2,7 +2,7 @@
  "schema": 2,
  "app": {
   "name": "CTFkit",
-  "version": "2.0.0-rc1",
+  "version": "2.0.0-rc2",
   "binary": "ctfkit"
  },
  "directions": [
@@ -119,11 +119,11 @@
    "tier": "core",
    "directions": [],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-core.zip",
+   "asset": "ctfkit-2.0.0-rc2-core.zip",
    "size_hint": "随安装包内置",
    "python_deps": [],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "6a2aa31f5acde3ea8587879bbfb74106f5789ef785123ca78def6cfa08d94da3"
+   "sha256": "c3660e372a88b010e391187ffb867e28528e01a161c7038c7a3b8ae65597747a"
   },
   {
    "id": "web",
@@ -134,10 +134,10 @@
     "web"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-web.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-web.zip",
    "size_hint": "~8MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "1f1919347e67dab1852b5f03bddd00d6455bb7d2440efdf2402ea6aa54b74524"
+   "sha256": "d0722ad65d0a623b932b64b216ed4b0354f8b0a0e30f1e3384b521f79af1eed3"
   },
   {
    "id": "pwn",
@@ -148,14 +148,14 @@
     "pwn"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-pwn.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-pwn.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "9f6064ab3cb63b0b9032af038003acb6ebf6ebd47f6e2ef8fc010cee5426b6a6"
+   "sha256": "a7ad0af4dd4ff40eb6ea55abdbef9be11e35bd0c78f675b91098fad779311f23"
   },
   {
    "id": "crypto",
@@ -166,14 +166,14 @@
     "crypto"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-crypto.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-crypto.zip",
    "size_hint": "~5MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "3570be635b60b48f575c8ce7789c8e31c9a2e2d28de70b2166be0c5949abbe37"
+   "sha256": "2a3229e50d3701acf0f21a98523e09193e432767583523ffee892adce8515f2c"
   },
   {
    "id": "reverse",
@@ -184,14 +184,14 @@
     "reverse"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-reverse.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-reverse.zip",
    "size_hint": "~7MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "52109e5bbb90279a95a86717b437d97ca9dd0dcd7bb249b2e8001bf4689e66c4"
+   "sha256": "33a4abc9c7073af59c277ebeed23512be9e687735b66391f5d262f9c8cfa5c83"
   },
   {
    "id": "misc",
@@ -202,13 +202,13 @@
     "misc"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-misc.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-misc.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "31796ee6bfc458346ad5eda7f59e9402b4aa32d648c8aefa79d8b126a4f38cae"
+   "sha256": "cdc309ec63418544e2a50b64923e3598e0680cb9bcc3be5b06e456c805018468"
   },
   {
    "id": "traffic",
@@ -219,10 +219,10 @@
     "traffic"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-traffic.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-traffic.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "d203af9386c7eba767b011fb42baf8b593b81dd58a5e62cf4ba18ae670066067"
+   "sha256": "1f40337cb3b8f641f3cdb2ea23352b6d4e52b35fe637d9ae9192229f41340533"
   },
   {
    "id": "ai-security",
@@ -233,10 +233,10 @@
     "ai-security"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.0.0-rc1-pack-ai-security.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-ai-security.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "7629b1262d02dc5f996b3e2f9bba1c3b2592c5c263362826b36ac659e7c89774"
+   "sha256": "e3397d5d4c1914066dc0404b138b896e0b7b2e09d3f0b76e2ff1e8c069ba1e81"
   },
   {
    "id": "academy",
@@ -248,10 +248,10 @@
     "lab"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-pack-academy.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-academy.zip",
    "size_hint": "~12MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "dd94e63303082a05df2d751ee2bb2e2b57030fb296df76fb9fe9a1d58397697f"
+   "sha256": "b71cb60e73e6e245410e9ea424c9cea4c54ece9558f7f074e45cd1943da5a96d"
   },
   {
    "id": "cloud",
@@ -262,10 +262,10 @@
     "cloud"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-pack-cloud.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-cloud.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "a302ad2424b3a9db568814aa0593e5ae83e45f724101f04396e0d3bc1786acc6"
+   "sha256": "e2bd91a653bedd27a648d6f33bd22d1592f941fc75157eca95a5f5f0b74d74ac"
   },
   {
    "id": "chain",
@@ -276,10 +276,10 @@
     "chain"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-pack-chain.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-chain.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "fccd5e0663bdc7a9bfb03aff3ebb75ee3dc88e96a802586b7f262b3ef52ba317"
+   "sha256": "3cdb5fc8a7e25151c24b9d7abfb18c0ef8edda27fb5744e9dd1cec80200ea036"
   },
   {
    "id": "mobile",
@@ -290,10 +290,10 @@
     "mobile"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-pack-mobile.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-mobile.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "e9fda89ee35b73f0ae50a377205ab4c2a4c6bda6b99a31e90018a69dfad5f351"
+   "sha256": "5cd88b8c9fe5cb6d6182a2e79edc6d51e880d3a035de86887e6f8ec94d7b7323"
   },
   {
    "id": "ops",
@@ -304,10 +304,10 @@
     "ops"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-pack-ops.zip",
+   "asset": "ctfkit-2.0.0-rc2-pack-ops.zip",
    "size_hint": "~3MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "f511538a0a4e4c8ae00e19ae1f19e1c24911c4cd46a42d8f8237836beb5ec28b"
+   "sha256": "ff448974315183b71e44c47ee70c842d8aa45ce8c11babd288bdb8e8294df796"
   },
   {
    "id": "full-offline",
@@ -318,10 +318,10 @@
     "*"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.0.0-rc1-offline-full.zip",
+   "asset": "ctfkit-2.0.0-rc2-offline-full.zip",
    "size_hint": "~90MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "d961a24515f087ccc171adc77ecd2e10f1e4a02443c1978b9b1d9b514c7bdc89"
+   "sha256": "4ca098a60aa5c3e21a9be74f8ff308647807039d4caa22f3bc8aa66be2205901"
   }
  ],
  "tools": [

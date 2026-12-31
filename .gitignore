@@ -22,3 +22,6 @@ v2/packaging/msi_resources/
 v2/app/src-tauri/target/
 v2/app/build/
 v2/app/node_modules/
+
+# release staging outputs
+releases_v2*/
