@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
+SHA_FILE = os.path.join(HERE, "package_sha256.json")
 VERSION = "2.0.0-rc1"
 
 
@@ -538,6 +539,11 @@ def main():
         assert isinstance(c["produces"], list), f"{tid} 缺 produces"
         assert isinstance(c["next"], list), f"{tid} 缺 next"
 
+    hashes = {}
+    if os.path.exists(SHA_FILE):
+        with open(SHA_FILE, encoding="utf-8") as f:
+            hashes = json.load(f).get("assets", {})
+
     out = {
         "schema": 2,
         "app": {"name": m["app"]["name"], "version": VERSION, "binary": m["app"].get("binary", "ctfkit")},
@@ -546,7 +552,7 @@ def main():
             {
                 **p,
                 "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-                "sha256": None,
+                "sha256": hashes.get(p["asset"]),
             }
             for p in PACKAGES
         ],

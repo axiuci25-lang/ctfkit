@@ -5,7 +5,27 @@
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
 - 当前版本：`2.0.0-rc1`
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
-- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未打包 MSI、未发 Release**
+- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
+
+## 2026-12-31 · 2.0.0-rc1 打包与 GitHub 预发布（预发布候选版 rc1，关键节点）
+
+### 本轮完成
+- **manifest SHA-256 回填**：`v2/manifest/build_manifest_v2.py` 新增可选哈希源 `v2/manifest/package_sha256.json`，生成时把 14 个包的 `sha256` 从 `null` 回填为附件哈希；`manifest-check` 通过（`schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`）。
+- **14 个发布包**：新增 `v2/packaging/build_release_packages.py`，按固定包映射收集文件生成确定性 zip（固定时间 `2026-12-31 00:00:00`、路径排序、deflate 9、内置 `pack.json`、不把 manifest 放进 zip）；产物在 `releases_v2.0.0-rc1/`：`core`（33 文件 / 176,564 B）、`pack-web`（72 / 248,591 B）、`pack-pwn`（40 / 100,906 B）、`pack-crypto`（20 / 58,406 B）、`pack-reverse`（54 / 216,502 B）、`pack-misc`（40 / 97,354 B）、`pack-traffic`（20 / 61,188 B）、`pack-ai-security`（20 / 52,234 B）、`pack-academy`（4 / 69,877 B）、`pack-cloud`（12 / 40,585 B）、`pack-chain`（16 / 38,251 B）、`pack-mobile`（16 / 40,537 B）、`pack-ops`（52 / 118,992 B）、`offline-full`（396 / 1,254,203 B）。全部 zip 的 SHA-256 与 manifest 一致、`testzip` 通过、路径安全（无 `..`/绝对路径/冒号），`full-offline` 覆盖全部 341 个工具入口。
+- **Windows MSI**：`tauri.conf.json` 更新 `productName: "CTFkit 2.0"`、`version: "2.0.0-rc1"`、`bundle.active: true`、`targets: ["msi"]`、`publisher: "axiuci"`、WiX `version: "2.0.0"` / `language: "zh-CN"` / `upgradeCode: "F5403F12-EFFE-4D4E-B6C9-7BF157222132"`；新增 `v2/packaging/stage_msi_resources.py` 暂存运行时资源到 gitignore 的 `v2/packaging/msi_resources/`（392 文件 / 4,349,539 B，排除 `scripts/**/docs` 历史乱码文件名避免 WiX 936 代码页 `LGHT0311`）；根 `.gitignore` 增加 staging、Tauri target 与 build/node_modules 规则。Tauri 自带 WiX 3.14.1 下载卡住时改由可用镜像 `https://gh-proxy.com/<github-url>` 手工下载并校验 SHA-256（`6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31`）放入 `%LOCALAPPDATA%\tauri\WixTools-3.14.1`。
+- **最终 MSI**：`releases_v2.0.0-rc1/CTFkit-2.0.0-rc1-x64.msi`（8,462,099 B，SHA-256 `b8984ab2bd8a0670cac026522bdbf31a399e3c2706adcdd3edd9016861ca9a53`）；另生成 `SHA256SUMS.txt` 覆盖 MSI + 14 个 zip。
+- **文档**：`v2/README.md` 新增「2.0.0-rc1 打包与发布」节并同步发布状态/已知限制/构建命令；`v2/docs/ARCHITECTURE.md` 同步 SHA-256 已回填与发布包说明；本文件补充真机冒烟记录。
+
+### 真机冒烟（PC-20261228QECA）
+- **安装**：最终 MSI 静默安装 `/qn /norestart` exit 0；ARP `DisplayName=CTFkit 2.0`、`DisplayVersion=2.0.0`、`Publisher=axiuci`、`InstallLocation=C:\Program Files\CTFkit 2.0\`、卸载 ProductCode `{87A7EB06-2B0F-4221-80E6-02C645197277}`；安装目录 395 文件 / 29,579,202 B，含 `ctfkit-app.exe`、`WebView2Loader.dll`、`recipes/`、`scripts/`、`v2/` 及卸载快捷方式；公共桌面 `CTFkit 2.0.lnk`、开始菜单 `CTFkit 2.0\CTFkit 2.0.lnk` 指向 `C:\Program Files\CTFkit 2.0\ctfkit-app.exe`；1.x 的 `CTFkit 1.13.4` ARP、安装目录、用户桌面快捷方式（指向原 `javaw.exe`）均保留。
+- **启动**：干净 PATH（系统目录 + Python313）从 `C:\Windows\System32` 启动已安装 `ctfkit-app.exe`，进程窗口标题 `CTFkit 2.0 rc1`；真实桌面截图为 `screenshots_rc1_msi/06_installed_app_wide_window.png`（1920×1090 物理 / 1280 CSS，完整 Plan 工作台）与 `screenshots_rc1_msi/05_installed_app_compact_window.png`（1280×770 物理 / 853 CSS，双行顶栏响应式）。
+- **安装目录资源端到端**：安装目录 manifest 与仓库/staging manifest 字节一致（SHA-256 `d1f6e897e88a5f10569acca409091317c6ffa5a7663210460a27b6b1b6a6c286`，14 包 SHA 全非空）；从安装目录启动 VulnLab 并以 `ctfkit-core --repo "C:\Program Files\CTFkit 2.0"` 跑 `xss`（17 事实，`web.flag=flag{s2_xss_cookie_heist}`，`plan_status=flag_found`）和 `sqli_err`（14 事实，`sqli.err_func=extractvalue`，`web.flag=flag{l4b_union_1s_e4sy}`，`plan_status=flag_found`），exit 0。
+- **离线包导入**：用安装目录 manifest + 发布 zip 对 6 个 ondemand 包（academy/cloud/chain/mobile/ops/full-offline）逐一 `install_from_file` → `installed=true, verified=true, source=offline` → 再 `remove_package` 全成功，缓存目录零残留（与 Tauri `package_import` 共用 core `packages.rs`）。
+- **卸载**：`msiexec /x {87A7EB06-2B0F-4221-80E6-02C645197277} /qn /norestart` exit 0；`C:\Program Files\CTFkit 2.0` 移除、ARP 项消失、公共桌面/开始菜单快捷方式消失；`CTFkit 1.13.4` ARP/目录/快捷方式保留；`%LOCALAPPDATA%\com.better.ctfkit\packages` 仍为空；应用/靶场进程已停止、8899 无监听。日志：`releases_v2.0.0-rc1/msi_install.log`、`msi_uninstall.log`；报告：`screenshots_rc1_msi/REPORT.md`。
+- **验证边界**：已安装 exe 无法通过 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 开 CDP（Tauri 覆盖 WebView2 参数），本机 `omni_device_use` 两次派发均 `DEADLINE_EXCEEDED: not_dispatched`，因此安装版未做 GUI 点击自动化；改为真实桌面截图 + 安装目录资源后端全链路验证。
+
+### 发布
+- 提交 `v2` 分支并推送；创建 GitHub 预发布 `v2.0.0-rc1`（Prerelease，标题注明「预发布候选版 rc1 / 关键节点」），上传 14 个 zip + `CTFkit-2.0.0-rc1-x64.msi` + `SHA256SUMS.txt`；未动 `main`。
 
 ## 2026-12-31 · 2.0.0-rc1（预发布节点：原生对话框 + `sqli_err` + `xss`）
 

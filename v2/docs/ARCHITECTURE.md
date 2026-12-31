@@ -112,7 +112,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `hash_hint` | hash←`sqli.hash` | `sqli.hash_type` | — |
 | `flag_hunt` | url/param/quote/comment/max-cols←`sqli.columns` | `sqli.flag_hunt_tables/values` | — |
 
-**插件包（`packages[]`，14 个）**：`core`（内置）+ `default`（web/pwn/crypto/reverse/misc/traffic/ai-security 七大方向，默认启用）+ `ondemand`（academy/cloud/chain/mobile/ops + `full-offline` 离线全量扩展包）；每个包带 `asset`、`url_template`（GitHub Releases 附件，支持 `{version}` / `{asset}` 占位）、`sha256`（发布时回填，开发节点可为 null）、`size_hint`。
+**插件包（`packages[]`，14 个）**：`core`（内置）+ `default`（web/pwn/crypto/reverse/misc/traffic/ai-security 七大方向，默认启用）+ `ondemand`（academy/cloud/chain/mobile/ops + `full-offline` 离线全量扩展包）；每个包带 `asset`、`url_template`（GitHub Releases 附件，支持 `{version}` / `{asset}` 占位）、`sha256`（rc1 发布时已由 `package_sha256.json` 回填全部 14 个附件哈希）、`size_hint`。
 
 **插件包管理（`core/src/packages.rs`）**：
 - 缓存目录 `<app_local_data_dir>/packages/`（可用环境变量 `CTFKIT_PACKAGE_DIR` 覆盖）：`<id>/` 解压内容 + `<id>.meta.json` 记录 `version/asset/sha256/verified/source/file_count/bytes/installed_at`。
@@ -120,8 +120,8 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `install_from_url()`：默认按 `url_template` 渲染 GitHub Releases 下载地址，也支持显式镜像 URL；通过系统 `curl`（参数数组、不经过 shell）下载到临时文件；校验 64 位 SHA-256（显式覆盖 > manifest 回填；都没有则拒绝安装），通过后安全解压到 staging 再原子替换旧目录。
 - `install_from_file()`：离线 zip 导入，走同一 SHA-256 校验 / 安全解压 / 落盘流程；`remove_package()` 只允许卸载 ondemand 包并清理目录与记录。
 - 安全：仅允许 http/https 且拒绝空白/引号/反斜杠/控制字符；zip 拒绝绝对路径、`..`、盘符冒号、符号链接，限制 20000 文件 / 1GiB 解压体积 / 512MiB 下载体积；校验失败或解压异常不破坏已安装旧版本。
-- 前端 `PluginPanel.svelte`：展示按需包状态（版本/来源/文件数/大小/SHA-256 前缀）、下载安装 / 更新 / 重新下载 / 卸载按钮，以及「离线包 / 镜像安装」卡片（目标包下拉 + 本地 zip 路径 + 自定义 URL + 手动 SHA-256）；`manifest.sha256` 未回填时下载按钮禁用并提示可用离线/镜像安装。
-- 当前 all 341 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。
+- 前端 `PluginPanel.svelte`：展示按需包状态（版本/来源/文件数/大小/SHA-256 前缀）、下载安装 / 更新 / 重新下载 / 卸载按钮，以及「离线包 / 镜像安装」卡片（目标包下拉 + 本地 zip 路径 + 自定义 URL + 手动 SHA-256）；rc1 `manifest.sha256` 已回填，一键下载可用；若未来包缺 SHA-256 仍禁用下载并提示可用离线/镜像安装。
+- 当前 all 341 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。rc1 已用安装目录 manifest + 发布 zip 对 6 个 ondemand 包逐一走 `install_from_file` → `remove_package` 冒烟通过。
 
 ## 5. Runner v2（`runner.rs`）
 
@@ -333,3 +333,13 @@ Plan {
 - `src/lib/components/layout.test.ts`（6，`@vitest-environment jsdom`）：TopBar（居中全局入口+纯图标+品牌版本+打开 palette）；CommandPalette（URL/附件解析+空查询命令）；PlanView（通用输入、14 项下拉与 custom-type 同屏、无 SQLi 专属大表单、hyp 评分/剪枝/优先级、单栏 timeline、展开/重跑、flag banner、DAG 抽屉节点边、全屏）；FactBoard（分组/缺失/添加）；ArtifactsPanel+SettingsDialog（Lucide 图标、appearance/budget/llm/solver 页签）；断点 1920/1366/853/759 + 页面 `.layout-*`/side-drawer/backdrop。
 - `vite.config.ts`：`defineConfig(({mode}) => ...)`；`mode==='test'` 时 `resolve.conditions=['browser']`，解决 Svelte 5 组件 mount 走 server 入口报错。
 - 结果：`svelte-check` 0 errors / 10 warnings（仅 `{@const}` deprecation）；`vitest 30 passed`；`vite build` 成功。
+
+## 15. rc1 打包与发布（2026-12-31）
+
+- **Manifest 哈希回填**：`manifest/build_manifest_v2.py` 读取可选 `manifest/package_sha256.json`（`version` + `assets` 映射），生成 `manifest.v2.json` 时把 14 个 `packages[].sha256` 从 `None` 回填为发布附件 SHA-256；不改包映射/工具定义。
+- **发布包生成（`v2/packaging/build_release_packages.py`）**：按固定的包 → 目录文件映射收集运行文件（core=`scripts/manifest.json,scripts/_dicts.py,scripts/dicts,v2/sidecar/ctfkit_sidecar.py,v2/tools/npu/npu_backend.py,v2/tools/solver/solver_iface.py,recipes,README.md,LICENSE`；web=`scripts/web,v2/tools/web`；pwn=`scripts/pwn,scripts/kernel`；crypto/reverse/misc/traffic/ai-security/academy/cloud/chain/mobile/ops 按各自脚本目录；misc 含 `scripts/forensics`；academy 含 `scripts/academy,scripts/web/lab`；ops=`scripts/automation`；full-offline=`scripts,v2/tools,v2/sidecar,recipes,README.md,LICENSE`）。生成确定性 zip（固定 `2026-12-31 00:00:00` 时间戳、路径排序、deflate 9），每个 zip 内置 `pack.json`；不把 `manifest.v2.json` 放进 zip（避免自哈希循环）。`--write-manifest-hashes` 写出 `package_sha256.json` 供 manifest 回填。
+- **MSI 资源暂存（`v2/packaging/stage_msi_resources.py`）**：把 `recipes`、`v2/sidecar`、`v2/tools`、`v2/manifest/manifest.v2.json`、`scripts`（排除任意 `docs` 子目录，规避历史乱码文件名在 WiX 936 代码页下的 `LGHT0311`）复制到 gitignore 的 `v2/packaging/msi_resources/`（392 文件）；`tauri.conf.json` 的 `bundle.resources` 指向该 staging 目录。
+- **MSI 配置**：Tauri `productName=CTFkit 2.0`、`version=2.0.0-rc1`、`identifier=com.better.ctfkit`、窗口标题 `CTFkit 2.0 rc1`、`bundle.active=true`、`targets=["msi"]`、`publisher=axiuci`、WiX `version=2.0.0` / `language=zh-CN` / `upgradeCode=F5403F12-EFFE-4D4E-B6C9-7BF157222132`；安装二进制 `ctfkit-app.exe`，安装目录 `C:\Program Files\CTFkit 2.0`（与 1.x 的 `%LOCALAPPDATA%\Programs\CTFkit` 并存）。
+- **产品包**：`releases_v2.0.0-rc1/CTFkit-2.0.0-rc1-x64.msi`（8,462,099 B，SHA-256 `b8984ab2bd8a0670cac026522bdbf31a399e3c2706adcdd3edd9016861ca9a53`）+ 14 个 `ctfkit-2.0.0-rc1-*.zip` + `SHA256SUMS.txt`；附件哈希同时写入 `manifest.v2.json` 与 `package_sha256.json`，随 `v2.0.0-rc1` GitHub 预发布。
+- **安装件验证路径**：核心 CLI/Plan 可用 `ctfkit-core --repo "<安装目录>"` 直接以安装目录的 manifest/sidecar/scripts/v2/tools 为根运行；安装目录与仓库 manifest 字节一致，rc1 真机已凭此跑通 `xss` / `sqli_err` 从安装目录资源命中 flag。已安装 exe 的 WebView2 会覆盖 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，无法用环境变量启 CDP，GUI 冒烟使用真实桌面截图 + 后端全链路。
+

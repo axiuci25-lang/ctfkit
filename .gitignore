@@ -16,3 +16,9 @@ lab_mistakes.json
 lab_flags.json
 tool_favorites.json
 tools/verify_timings.json
+
+# v2 build artifacts
+v2/packaging/msi_resources/
+v2/app/src-tauri/target/
+v2/app/build/
+v2/app/node_modules/

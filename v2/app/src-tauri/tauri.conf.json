@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CTFkit",
+  "productName": "CTFkit 2.0",
   "version": "2.0.0-rc1",
   "identifier": "com.better.ctfkit",
   "build": {
@@ -25,8 +25,26 @@
     }
   },
   "bundle": {
-    "active": false,
-    "targets": "all",
-    "icon": ["icons/icon.ico"]
+    "active": true,
+    "targets": ["msi"],
+    "icon": ["icons/icon.ico"],
+    "publisher": "axiuci",
+    "copyright": "Copyright © 2026 axiuci",
+    "shortDescription": "CTFkit 2.0 通用 CTF 作战台",
+    "longDescription": "CTFkit 2.0 rc1 — 通用 CTF 作战台（Plan / 手动做题 / 靶场）",
+    "resources": {
+      "../../../v2/packaging/msi_resources/scripts": "scripts",
+      "../../../v2/packaging/msi_resources/recipes": "recipes",
+      "../../../v2/packaging/msi_resources/v2/manifest/manifest.v2.json": "v2/manifest/manifest.v2.json",
+      "../../../v2/packaging/msi_resources/v2/sidecar": "v2/sidecar",
+      "../../../v2/packaging/msi_resources/v2/tools": "v2/tools"
+    },
+    "windows": {
+      "wix": {
+        "version": "2.0.0",
+        "upgradeCode": "F5403F12-EFFE-4D4E-B6C9-7BF157222132",
+        "language": "zh-CN"
+      }
+    }
   }
 }

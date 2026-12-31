@@ -4,13 +4,33 @@
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
-> **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）。版本号已统一到 `2.0.0-rc1`、manifest 重建为 **341 工具 / 29 契约 / 14 包**，并完成 Rust/前端全量回归与 Windows 真机版本校验；仍在 `v2` 分支，**未动 main、未打包 MSI、未发 GitHub Release**。详见下方「2.0.0-rc1」各节。
+> **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
+
+## 2.0.0-rc1 打包与发布（2026-12-31）
+
+- **manifest SHA-256 回填**：`v2/manifest/build_manifest_v2.py` 增加可选哈希源 `v2/manifest/package_sha256.json`（`{"version":"2.0.0-rc1","assets":{asset:sha256}}`），生成 `manifest.v2.json` 时自动把 14 个包的 `sha256` 从 `null` 回填为对应附件的 SHA-256；`cargo run --manifest-path v2/core/Cargo.toml -- manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
+- **确定性发布包**：新增 `v2/packaging/build_release_packages.py`，按 manifest 包映射收集运行文件生成确定性 zip（固定时间 `2026-12-31 00:00:00`、路径排序、deflate 9），每个 zip 内置 `pack.json`，不把 `manifest.v2.json` 放进 zip 以避免自哈希循环。`core` 1 个 + `default` 7 个（web/pwn/crypto/reverse/misc/traffic/ai-security）+ `ondemand` 6 个（academy/cloud/chain/mobile/ops/full-offline），共 14 包；`full-offline` 覆盖 manifest 全部 341 个工具入口（396 文件 / 1,254,203 B）。全部 zip 通过 SHA-256 与 manifest 一致性、`testzip`、路径安全（无 `..`/绝对路径/冒号）校验。
+- **Windows MSI**：`v2/app/src-tauri/tauri.conf.json` 设为 `productName: "CTFkit 2.0"`、`version: "2.0.0-rc1"`、`bundle.active: true`、`targets: ["msi"]`，WiX 3.14.1、`version: "2.0.0"`、`language: "zh-CN"`、`upgradeCode: "F5403F12-EFFE-4D4E-B6C9-7BF157222132"`；新增 `v2/packaging/stage_msi_resources.py` 把运行时资源暂存到 gitignore 的 `v2/packaging/msi_resources/`（392 files / 4,349,539 B，排除 `scripts/**/docs` 下历史乱码文件名，避免 WiX 代码页 936 `LGHT0311`）。最终安装包 `CTFkit-2.0.0-rc1-x64.msi`（8,462,099 B，SHA-256 `b8984ab2bd8a0670cac026522bdbf31a399e3c2706adcdd3edd9016861ca9a53`），安装到 `C:\Program Files\CTFkit 2.0`，与 1.x（`CTFkit 1.13.4`）并存互不破坏。
+- **真机冒烟（PC-20261228QECA）**：
+  - 静默安装 exit 0；ARP 显示 `CTFkit 2.0 / 2.0.0 / axiuci`，安装目录 395 files / 29,579,202 B，公共桌面与开始菜单快捷方式、卸载快捷方式齐全，1.x 快捷方式仍指向原 `javaw.exe`。
+  - 干净 PATH（仅系统目录 + Python313）启动安装版 `ctfkit-app.exe`，窗口标题 `CTFkit 2.0 rc1`，响应式布局与三入口正常（截图 `screenshots_rc1_msi/06_installed_app_wide_window.png`、`05_installed_app_compact_window.png`）。
+  - 安装目录 manifest 与仓库 manifest 字节一致（SHA-256 `d1f6e897…c286`），14 包 SHA-256 全部非空；以 `ctfkit-core --repo "C:\Program Files\CTFkit 2.0"` 从安装目录资源 + 安装目录 VulnLab 跑通 `xss`（17 事实，`flag{s2_xss_cookie_heist}`）与 `sqli_err`（14 事实，`flag{l4b_union_1s_e4sy}`），证明安装后的 scripts / sidecar / v2/tools 可独立运行。
+  - 用安装目录 manifest 与发布 zip 对 6 个按需包（academy/cloud/chain/mobile/ops/full-offline）逐一执行 `install_from_file` → 校验 installed+verified+offline → `remove_package`，全部成功且缓存零残留（与 Tauri `package_import` 共用同一 core 实现）。
+  - 静默卸载 exit 0：安装目录、ARP 项、公共桌面/开始菜单快捷方式全部移除；`CTFkit 1.13.4` ARP、1.x 安装目录与用户桌面快捷方式保留，`%LOCALAPPDATA%\com.better.ctfkit\packages` 保持空。
+- **发布产物**：GitHub Release `v2.0.0-rc1`（预发布）附 `CTFkit-2.0.0-rc1-x64.msi` + 14 个 `ctfkit-2.0.0-rc1-*.zip` + `SHA256SUMS.txt`；14 包完整哈希同时回填在 `v2/manifest/manifest.v2.json` 与 `v2/manifest/package_sha256.json`。复现命令：
+  ```powershell
+  py -3 v2\packaging\build_release_packages.py --out releases_v2.0.0-rc1 --write-manifest-hashes
+  py -3 v2\manifest\build_manifest_v2.py
+  py -3 v2\packaging\stage_msi_resources.py
+  cd v2\app; npm run tauri build -- --bundles msi
+  ```
+- **说明**：已安装 exe 无法用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 注入 CDP（Tauri 覆盖 WebView2 参数），本机 `omni_device_use` 派发超时，因此安装版 GUI 验证采用真实桌面截图 + 安装目录资源后端全链路（核心 CLI/Plan）；安装与卸载日志见 `releases_v2.0.0-rc1\msi_install.log`、`msi_uninstall.log`。
 
 ## 2.0.0-rc1 节点收尾 — 版本统一、文档与 Windows 真机校验
 
 - **版本统一**：前端 `package.json` / `package-lock.json` / `app.html` / `mock.ts` / `TopBar` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`，Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`npu_backend.py`、`ARCHITECTURE.md` 全部从 `2.0.0-canary3` 升级为 `2.0.0-rc1`；窗口标题与页面 `<title>` 统一为 `CTFkit 2.0 rc1`；`manifest.v2.json` 重新生成（341 工具 / 29 契约 / 14 包 / `2.0.0-rc1`，资产名 `ctfkit-2.0.0-rc1-*.zip`）。
 - **验证**：Windows Rust core `cargo test --lib` → **31 passed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（views 10 / layout 6 / settings 3 / logic 25）**、`svelte-check` **0 errors / 24 warnings**、`vite build` 成功；VM Rust core 全量 → **31 unit + 14 invariants = 45 passed / 0 failed**；Windows 真机（PC-20261228QECA）`manifest_info` 返回 `version=2.0.0-rc1`、`tool_count=341`、`packages=14`、页面品牌版本 `2.0.0-rc1`，进程窗口标题与页面标题均为 `CTFkit 2.0 rc1`；验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`，1420/8899/9222 端口已释放。详见 `screenshots_rc1_version/REPORT.md`。
-- **发布状态**：已提交并推送 `v2` 分支；未动 `main`、未打包 MSI、未发 Release（等待单独确认）。
+- **发布状态**：rc1 已完成版本统一并发布预发布（见上节「2.0.0-rc1 打包与发布」）；未动 `main`。
 
 ## rc1 变更（2.0.0-rc1）— 原生保存 / 打开对话框
 
@@ -24,7 +44,7 @@
   - 保存做题包：`zipDest` 为空时弹 `CTFkit · 保存做题包`，默认 `ctfkit-pack-20261231-135553.zip`、过滤器 `Zip 压缩包 (*.zip)`；保存 `pack_dialog_ok.zip`（13064 B，11 entries：`writeup.md`、`scripts/exp.py`、`.ctfkit/facts.json` 等），`zipDest` 回填保存路径并 toast 保存成功；手填路径 `typed_zip_ok.zip` 直接落盘不弹窗。
   - 插件离线包：插件面板点击「浏览离线 zip 文件」弹 `CTFkit · 选择离线包 zip`，过滤器 `离线包 Zip (*.zip)`；选定 `test_payloads\academy-payload.zip` 后 `#pkg-offline-path` 回填该路径。
   - 截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）；测试后已移除临时 CDP `additionalBrowserArgs` 并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
-- **rc1 剩余清单（未完成）**：旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（NoSQL / CRLF / HDR、auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
+- **rc1 后续范围（本节点已完成项）**：rc1 已完成 MSI 打包、14 个方向/离线全量包附件与 manifest SHA-256 回填，并发布 `v2.0.0-rc1` 预发布；仍留待后续版本的有代码签名/自动更新、旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（NoSQL / CRLF / HDR、auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集。
 
 ## rc1 变更（2.0.0-rc1）— 反射型 XSS 全自动链 `xss`
 
@@ -242,8 +262,12 @@ cd v2\app
 npm install
 $env:CTFKIT_REPO = (Resolve-Path ..\..).Path
 npm run tauri dev            # 开发运行（Vite 1420 + Tauri 2）
-# 或只构建前端 + Tauri 可执行（beta2 bundle.active=false，不产出 MSI）
+# 或只构建前端 + Tauri 可执行（--no-bundle 不产出安装包；正式安装包用下方 MSI 构建）
 npm run tauri build -- --no-bundle
+# rc1 正式 Windows MSI（先准备运行时资源 staging；WiX 3.14.1 缓存于 %LOCALAPPDATA%\tauri\WixTools-3.14.1）
+py -3 ..\packaging\stage_msi_resources.py
+npm run tauri build -- --bundles msi
+# 产物：v2\app\src-tauri\target\release\bundle\msi\CTFkit 2.0_2.0.0-rc1_x64_zh-CN.msi
 ```
 
 Linux（具备依赖时）：`sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf` 后 `cd v2/app && npm install && CTFKIT_REPO=$(realpath ../..) npm run tauri dev`。
@@ -292,15 +316,16 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 - 当前版本：**2.0.0-rc1**（预发布节点：原生保存 / 打开 / 文件夹对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` 全自动链；基于 canary3 的按需方向包 / 离线全量包下载、SHA-256 校验、本地缓存与离线导入，canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`。
-- 仅在关键节点打预发布标签并发布安装包；**本次 rc1 版本统一已提交并推送到 `v2` 分支，未动 main、未打包 MSI、未发 Release**。
+- 仅在关键节点打预发布标签并发布安装包；**rc1 已推送 `v2` 分支并发布 `v2.0.0-rc1` GitHub 预发布（Windows MSI + 14 个 zip + SHA256SUMS.txt），未动 main**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
+- 如需复现 rc1 发布件：`build_release_packages.py --write-manifest-hashes` → `build_manifest_v2.py` → `stage_msi_resources.py` → `npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。
 
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0-rc1` 并完成真机复验：版本窗口标题 `CTFkit 2.0 rc1`、`manifest_info`（`version=2.0.0-rc1 / tool_count=341 / packages=14`）与品牌版本一致；此前 canary3 插件面板（离线导入、URL 下载、SHA-256 拒绝、zip-slip 拒绝、内置包保护、卸载、重启持久化与缓存目录打开）以及 rc1 的原生对话框、`sqli_err`、`xss` 真机链路均已通过。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本，请使用新 clone 的 `v2\app\src-tauri\target\debug\ctfkit-app.exe`（debug 构建需配合 `v2\app` 下 `npm run dev` 的 1420 端口；本地会话目录附带的 `start_canary3.cmd` 可一键启动前端与程序，文件名沿用旧节点名）。
+- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0-rc1` 并完成真机复验：版本窗口标题 `CTFkit 2.0 rc1`、`manifest_info`（`version=2.0.0-rc1 / tool_count=341 / packages=14`）与品牌版本一致；此前 canary3 插件面板（离线导入、URL 下载、SHA-256 拒绝、zip-slip 拒绝、内置包保护、卸载、重启持久化与缓存目录打开）以及 rc1 的原生对话框、`sqli_err`、`xss` 真机链路均已通过。最终安装件也已完成安装 / 干净 PATH 启动 / 安装目录资源 XSS 与 sqli_err Plan / 6 个按需包离线导入卸载 / 静默卸载冒烟（详见「2.0.0-rc1 打包与发布」与 `screenshots_rc1_msi/REPORT.md`）。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本；开发调试可用 `beta5\ctfkit-beta5\v2\app\src-tauri\target\debug\ctfkit-app.exe`（配合 `v2\app` 的 `npm run dev` 1420 端口），日常使用请安装发布页的 MSI。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 rc1 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 341 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 341 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。
