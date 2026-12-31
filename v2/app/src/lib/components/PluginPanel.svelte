@@ -150,7 +150,7 @@
                 <button
                   class="btn btn-xs"
                   disabled={row.busy || !row.downloadReady}
-                  title={!row.downloadReady ? 'manifest 尚未回填 SHA-256 或缺少下载模板；可用下方离线包 / 镜像安装' : '重新下载并校验 SHA-256'}
+                  title={!row.downloadReady ? 'manifest 尚未回填 SHA-256 或缺少下载模板；重新下载暂不可用，可卸载后通过下方离线包 / 镜像安装更新' : '重新下载并校验 SHA-256'}
                   onclick={() => downloadPkg(row.p)}
                 >
                   <PackageOpen size={11} /> {row.busy ? '处理中…' : row.st.update_available ? '更新' : '重新下载'}
@@ -170,7 +170,11 @@
               {/if}
             </div>
             {#if !row.downloadReady}
-              <div class="field-hint plugin-hint">manifest 尚未回填 SHA-256（发布版可用）；可先在下方「离线包 / 镜像安装」手动提供校验值。</div>
+              {#if row.st?.installed}
+                <div class="field-hint plugin-hint">manifest 尚未回填 SHA-256，重新下载暂不可用；可卸载后通过下方「离线包 / 镜像安装」更新。</div>
+              {:else}
+                <div class="field-hint plugin-hint">manifest 尚未回填 SHA-256（发布版可用）；可先在下方「离线包 / 镜像安装」手动提供校验值。</div>
+              {/if}
             {/if}
           </div>
         {/each}

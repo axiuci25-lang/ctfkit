@@ -250,7 +250,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone 已同步 canary2 并完成真机复验；canary3 执行时 Windows 真机离线，未做真机复验；已通过 Windows GNU target `cargo check`（Tauri 命令层类型检查）。待设备上线后补插件包 UI 下载/离线导入/卸载真机复验。
+- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 canary3 并完成真机复验（插件面板、离线导入、URL 下载、SHA-256 拒绝、zip-slip 拒绝、内置包保护、卸载、重启持久化与缓存目录打开均通过；真机补验发现并修正了残留 canary2 版本字符串与安装后提示）。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本，请使用新 clone 的 `v2\app\src-tauri\target\debug\ctfkit-app.exe`（debug 构建需配合 `v2\app` 下 `npm run dev` 的 1420 端口；本地会话目录附带的 `start_canary3.cmd` 可一键启动前端与程序）。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。

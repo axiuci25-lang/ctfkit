@@ -26,7 +26,16 @@
 - **前端（VM）**：`npx vitest run` → **40 passed（4 files：views 6 / layout 6 / settings 3 / logic 25）**；`npx svelte-check --tsconfig ./tsconfig.json` → **0 errors / 24 warnings**；`npx vite build` 成功。
 - **Manifest**：`ctfkit-core --repo ../.. manifest-check` → `schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。
 - **Python 回归**：VulnLab 5 个测试文件 25 passed / 0 failed。
-- **Windows 构建检查**：Windows 真机 `PC-20261228QECA` 本次执行时离线（`DEVICE_OFFLINE`，重试仍离线），未做真机交互/截图复验。VM 安装 `x86_64-pc-windows-gnu` 目标后执行 `cargo check --target x86_64-pc-windows-gnu --manifest-path v2/app/src-tauri/Cargo.toml` 通过（`Finished dev profile`，exit 0）；资源编译用本地临时 stub windres 绕过（仅用于类型检查，未进入仓库）。Windows 真机上线后需补：插件面板下载/离线导入/卸载交互、缓存目录落盘与 `open_package_dir` 复验。
+- **Windows 构建检查（离线期间）**：VM 安装 `x86_64-pc-windows-gnu` 目标后执行 `cargo check --target x86_64-pc-windows-gnu --manifest-path v2/app/src-tauri/Cargo.toml` 通过（`Finished dev profile`，exit 0）；资源编译用本地临时 stub windres 绕过（仅用于类型检查，未进入仓库）。
+- **Windows 真机复验（PC-20261228QECA，2026-12-31 设备上线后补验）**：
+  - 同步：Windows 本地 clone `C:\Users\Administrator\ctfkit_v2_local\beta5\ctfkit-beta5` 原停在 canary1 且带未提交改动（已 `git stash` 备份），通过 VM 生成的 git bundle 快进到 canary3；`cargo build` 在 clone 自己的 `target` 中成功（仅 `.rsrc merge failure` 链接警告）。注意旧 clone `ctfkit_v2_local\ctfkit` 仍为 beta1；若沿用它的 target 目录，`find_repo_from(exe)` 会解析到旧 clone 的 beta1 manifest（已验证该现象），因此必须用当前 clone 的 `v2\app\src-tauri\target\debug\ctfkit-app.exe`。
+  - 插件面板：6 个按需包全部显示未安装、canary3 资源名与禁用下载提示；离线包 / 镜像安装卡片含目标包下拉、离线路径/SHA-256、自定义 URL/SHA-256 输入框与「导入离线包 / 从 URL 安装 / 打开缓存目录」。
+  - 离线导入：未填 SHA-256 被前端拦截并 toast 提示；错误 SHA-256 被后端拒绝（显示期望/实际 SHA）且缓存目录不创建；正确 SHA-256 导入 academy 成功，chip 变为「已安装」、`v2.0.0-canary3`、`离线导入 · 2 文件 · 64 B`、SHA-256 前缀，缓存 `%LOCALAPPDATA%\com.better.ctfkit\packages\academy` + `academy.meta.json` 落盘；重启程序后状态保持；卸载后目录与 meta 清理，chip 回到「未安装」。
+  - 安全：zip-slip 测试包被拒绝（`压缩包含不安全路径：../evil_escape.txt`），缓存外无 `evil_escape.txt`；内置包 `web` 经 `package_remove` 被拒绝（`web 随安装包内置，无需下载或卸载`）；非 http(s) URL 被拒绝（`下载地址只允许 http:// 或 https://`）。
+  - URL 下载：本地 HTTP 服务器提供 cloud zip，通过「从 URL 安装」+ 手动 SHA-256 安装成功，meta `source=download`，缓存 `cloud/cloud/{notes.txt,meta.json}` 落盘且无临时 zip 残留；toast「已安装…SHA-256 已校验」；卸载清理成功。
+  - 打开缓存目录：点击按钮与直接调用命令均打开 `%LOCALAPPDATA%\com.better.ctfkit\packages`（Shell 窗口 LocationURL 确认），测试后关闭窗口。
+  - 真机发现并收尾：窗口标题、页面 `<title>`、`package.json` 描述、Tauri `Cargo.toml` 描述、NPU 后端 docstring 仍残留 canary2 字符串，已统一改为 canary3；已安装卡的提示改为「重新下载暂不可用；可卸载后通过下方离线包/镜像安装更新」；真机验证时临时加的 CDP `additionalBrowserArgs` 已移除并重建干净 exe。
+  - 截图：`screenshots_canary3/`（`01_initial.png`、`02_plugin_panel_top.png`、`03_offline_installed.png`、`04_install_card_bottom.png` 等）。
 - **版本与发布**：提交并推送 `v2` 分支；未动 main、未打包 MSI、未发 Release。
 
 ## 2026-12-30 · 2.0.0-canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）
