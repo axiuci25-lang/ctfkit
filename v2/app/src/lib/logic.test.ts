@@ -38,6 +38,10 @@ describe('flag 提取与事实工具', () => {
       'FLAG{upper}'
     ]);
     expect(extractFlags('hello{world}')).toEqual([]);
+    expect(extractFlags('picoCTF{not_too_bad} sun{why_th3}')).toEqual([
+      'picoCTF{not_too_bad}',
+      'sun{why_th3}'
+    ]);
   });
 
   it('事实分类与缺失提示', () => {

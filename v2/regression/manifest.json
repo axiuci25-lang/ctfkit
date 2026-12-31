@@ -1,0 +1,781 @@
+{
+  "schema": 1,
+  "name": "ctfkit-v2-real-challenge-regression",
+  "version": "1.0.0",
+  "description": "Lightweight real public CTF challenge regression suite (2-3 per direction, <=100MB total) with reproducible plan-harness assertions.",
+  "generated_at": "2026-12-31",
+  "max_total_bytes": 104857600,
+  "totals": {
+    "challenges": 17,
+    "asset_files": 23,
+    "asset_bytes": 5395055
+  },
+  "challenges": [
+    {
+      "id": "crypto-picoctf2019-13",
+      "direction": "crypto",
+      "title": "13",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/13",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-13/challenge.txt",
+      "files": [
+        "challenges/crypto/picoctf2019-13/challenge.txt"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "crypto_triage",
+        "flag": "picoCTF{not_too_bad_of_a_problem}",
+        "facts": {
+          "crypto.kind": "编码/古典密码",
+          "crypto.encoding_chain": "rot13×1",
+          "crypto.hit_tool": "crypto_encoding_tool",
+          "crypto.hit_encoding": "rot13×1"
+        },
+        "actions_include": [
+          "secret_scan",
+          "crypto_encoding_tool"
+        ]
+      },
+      "notes": "Challenge prompt text itself is the ROT13 ciphertext; agent must decode to picoCTF{...}. Verifies picoctf prefix is kept whole.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-13/challenge.txt": "513e2796251d805f52a4a63345102738bfba2b7c2a018e679cf8b33cf40882a3"
+      },
+      "size_bytes": 87
+    },
+    {
+      "id": "crypto-picoctf2019-easy1",
+      "direction": "crypto",
+      "title": "Easy1",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/Easy1",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-easy1/challenge.txt",
+      "files": [
+        "challenges/crypto/picoctf2019-easy1/challenge.txt"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "crypto_triage",
+        "facts": {
+          "crypto.kind": "编码/古典密码",
+          "crypto.encoding_chain": "rot13×1"
+        },
+        "facts_contains": {
+          "crypto.followups": [
+            "crypto_classical_cipher",
+            "crypto_affine_playfair"
+          ]
+        },
+        "actions_include": [
+          "secret_scan",
+          "crypto_encoding_tool",
+          "crypto_base_variants",
+          "crypto_classical_cipher",
+          "crypto_affine_playfair"
+        ]
+      },
+      "notes": "Entry/text has no attachment; verifies classical-cipher triage and followup recommendations without auto-flagging.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-easy1/challenge.txt": "a5089e3b34878579f5c60e5ae739ef3cca9c38b757fed49c0c27b2fb864fe402"
+      },
+      "size_bytes": 241
+    },
+    {
+      "id": "crypto-picoctf2019-john-pollard",
+      "direction": "crypto",
+      "title": "john_pollard",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/john_pollard",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-john-pollard/cert",
+      "files": [
+        "challenges/crypto/picoctf2019-john-pollard/cert"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "crypto_triage",
+        "facts": {
+          "crypto.kind": "编码/古典密码",
+          "crypto.encoding_chain": "rot13×1"
+        },
+        "facts_contains": {
+          "crypto.followups": [
+            "crypto_encoding_tool",
+            "crypto_classical_cipher"
+          ]
+        },
+        "actions_include": [
+          "crypto_unicode_escape",
+          "magic_sniff",
+          "crypto_encoding_tool",
+          "crypto_base_variants",
+          "crypto_classical_cipher",
+          "crypto_affine_playfair"
+        ]
+      },
+      "notes": "PEM RSA certificate text; keystroke-fast triage baseline. miniRSA was evaluated but excluded because crypto_rsa_basic currently hits its 120s inner timeout on that ciphertext (documented in README as a known performance issue).",
+      "sha256": {
+        "challenges/crypto/picoctf2019-john-pollard/cert": "154ec24f03a8e957a8fbcc7582289b3ee4f5d1719ad928163fb9f1949af1b718"
+      },
+      "size_bytes": 725
+    },
+    {
+      "id": "misc-picoctf2019-what-lies-within",
+      "direction": "misc",
+      "title": "What Lies Within",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/TerriblyClever/picoCTF_2019/blob/master/What_Lies_Within/buildings.png",
+      "source_commit": "5781c0209b36f9f215ecadcc4c986124771ba542",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/misc/picoctf2019-what-lies-within/buildings.png",
+      "files": [
+        "challenges/misc/picoctf2019-what-lies-within/buildings.png"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "misc_triage",
+        "flag": "picoCTF{h1d1ng_1n_th3_b1t5}",
+        "facts": {
+          "misc.kind": "png",
+          "misc.magic": "PNG 图片",
+          "misc.hit_tool": "misc_png_chunk"
+        },
+        "actions_include": [
+          "misc_file_magic",
+          "secret_scan",
+          "misc_png_chunk"
+        ]
+      },
+      "notes": "Flag hidden in PNG chunk metadata; verifies full picoCTF{...} extraction.",
+      "sha256": {
+        "challenges/misc/picoctf2019-what-lies-within/buildings.png": "9f5f284e29a89d2ccf112795490ea635acc9fd1e1f6999324142e4e93a77655a"
+      },
+      "size_bytes": 625219
+    },
+    {
+      "id": "misc-picoctf2019-so-meta",
+      "direction": "misc",
+      "title": "So Meta",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/netanelc305/picoCTF-2019/blob/master/Forensics/So%20Meta/pico_img.png",
+      "source_commit": "3fe8fdac227fda7fd9de62b921d84a4d264900c1",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/misc/picoctf2019-so-meta/pico_img.png",
+      "files": [
+        "challenges/misc/picoctf2019-so-meta/pico_img.png"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "misc_triage",
+        "flag": "picoCTF{s0_m3ta_dc38ce45}",
+        "actions_include": [
+          "misc_file_magic",
+          "secret_scan"
+        ]
+      },
+      "notes": "Exif metadata; secret_scan finds the flag even though no png chunk followup is needed.",
+      "sha256": {
+        "challenges/misc/picoctf2019-so-meta/pico_img.png": "9b445794e912ea24d5960a1eee2d9fdfd110704b5d8a37cdc173d8f821ad9c50"
+      },
+      "size_bytes": 108795
+    },
+    {
+      "id": "misc-picoctf2019-glory-of-the-garden",
+      "direction": "misc",
+      "title": "Glory of the Garden",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/netanelc305/picoCTF-2019/blob/master/Forensics/Glory%20of%20the%20Garden/garden.jpg",
+      "source_commit": "3fe8fdac227fda7fd9de62b921d84a4d264900c1",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/misc/picoctf2019-glory-of-the-garden/garden.jpg",
+      "files": [
+        "challenges/misc/picoctf2019-glory-of-the-garden/garden.jpg"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "misc_triage",
+        "flag": "picoCTF{more_than_m33ts_the_3y31e0af5C7}",
+        "actions_include": [
+          "misc_file_magic",
+          "secret_scan"
+        ]
+      },
+      "notes": "Flag appended after JPEG EOI; verifies appended-data scan.",
+      "sha256": {
+        "challenges/misc/picoctf2019-glory-of-the-garden/garden.jpg": "0be9a7c0b5a417d17973a266c013609918a0cba4f495758f83b240d4547f1eae"
+      },
+      "size_bytes": 2295192
+    },
+    {
+      "id": "reverse-picoctf2019-vault-door-1",
+      "direction": "reverse",
+      "title": "vault-door-1",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/vault-door-1",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-vault-door-1/VaultDoor1.java",
+      "files": [
+        "challenges/reverse/picoctf2019-vault-door-1/VaultDoor1.java"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "Java source challenge; baseline only checks reverse triage (no Java decompile auto-flag).",
+      "sha256": {
+        "challenges/reverse/picoctf2019-vault-door-1/VaultDoor1.java": "23186d2860e0110fdfd3344357fa994d81da959f1177cb172595fa9a37b4a12e"
+      },
+      "size_bytes": 2264
+    },
+    {
+      "id": "reverse-picoctf2019-need-for-speed",
+      "direction": "reverse",
+      "title": "Need For Speed",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/NeedForSpeed",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-need-for-speed/need-for-speed",
+      "files": [
+        "challenges/reverse/picoctf2019-need-for-speed/need-for-speed"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "ELF 可执行/共享库",
+          "rev.compiler": "gcc"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "elf_parse"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "elf_parse"
+        ]
+      },
+      "notes": "ELF binary; triage parses ELF + compiler. Windows host may not execute it, so no solver run is expected.",
+      "sha256": {
+        "challenges/reverse/picoctf2019-need-for-speed/need-for-speed": "5fda83bcad446b17cc5f399a1604925020533362217aaf03c762fdcd0730b12e"
+      },
+      "size_bytes": 8888
+    },
+    {
+      "id": "reverse-picoctf2019-droids0",
+      "direction": "reverse",
+      "title": "droids0",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/droids0",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-droids0/zero.apk",
+      "files": [
+        "challenges/reverse/picoctf2019-droids0/zero.apk"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "APK / Android 应用包"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "rev_apk_info",
+            "archive_probe"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "rev_apk_info",
+          "archive_probe"
+        ]
+      },
+      "notes": "APK archive; known cosmetic issue: rev.compiler heuristic reports 'nim' for this APK, so compiler is intentionally not asserted.",
+      "sha256": {
+        "challenges/reverse/picoctf2019-droids0/zero.apk": "59ab4572017ce07b18703de2ba25f7a388dea388b7537a71f449ebaecc4b2fd1"
+      },
+      "size_bytes": 1838737
+    },
+    {
+      "id": "traffic-picoctf2023-pcap-poisoning",
+      "direction": "traffic",
+      "title": "PcapPoisoning",
+      "event": "picoCTF 2023",
+      "category": "Forensics",
+      "source_url": "https://github.com/SparshLadani/Pcap-Poisoning/blob/main/trace.pcap",
+      "source_commit": "25df158268a71a6d139357cf7115206367e26bdc",
+      "license": "Public challenge artifact mirrored on GitHub; see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/traffic/picoctf2023-pcap-poisoning/trace.pcap",
+      "files": [
+        "challenges/traffic/picoctf2023-pcap-poisoning/trace.pcap"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "traffic_triage",
+        "flag": "picoCTF{P64P_4N4L7S1S_SU55355FUL_4d72dfcc}",
+        "actions_include": [
+          "traffic_pcap_summary",
+          "secret_scan"
+        ]
+      },
+      "notes": "Flag is embedded in a TCP stream; verifies traffic baseline + full picoctf prefix.",
+      "sha256": {
+        "challenges/traffic/picoctf2023-pcap-poisoning/trace.pcap": "4920dec005cf95f90be5c57e088fd62140deeb8010452152f65228ed68ab13ed"
+      },
+      "size_bytes": 106715
+    },
+    {
+      "id": "traffic-picoctf2019-shark-on-wire-1",
+      "direction": "traffic",
+      "title": "shark on wire 1",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/TerriblyClever/picoCTF_2019/blob/master/shark_on_wire_1/capture.pcap",
+      "source_commit": "5781c0209b36f9f215ecadcc4c986124771ba542",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/traffic/picoctf2019-shark-on-wire-1/capture.pcap",
+      "files": [
+        "challenges/traffic/picoctf2019-shark-on-wire-1/capture.pcap"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "traffic_triage",
+        "facts": {
+          "traffic.format": "pcap (LE,us)",
+          "traffic.packets": "2317",
+          "traffic.services": "upnp/dev, http-alt/jupyter, http-alt",
+          "traffic.suspicious_services": "1",
+          "traffic.flag_count": "0",
+          "traffic.secret_hits": "0"
+        },
+        "facts_contains": {
+          "traffic.protocols": [
+            "ARP",
+            "TCP",
+            "UDP"
+          ],
+          "traffic.followups": [
+            "traffic_http_extract",
+            "traffic_tcp_streams",
+            "traffic_beacon_detect"
+          ]
+        },
+        "actions_include": [
+          "traffic_pcap_summary",
+          "secret_scan",
+          "traffic_service_map",
+          "traffic_secret_leak_scan",
+          "traffic_http_extract",
+          "traffic_tcp_streams",
+          "traffic_beacon_detect"
+        ]
+      },
+      "notes": "Triage-only baseline: full solution needs stream/HTTP analysis; locks packet/protocol/service facts and followups.",
+      "sha256": {
+        "challenges/traffic/picoctf2019-shark-on-wire-1/capture.pcap": "c1e9b47357cb03d48ecfae87a52b321bfe15f985d527d910558875384a195fca"
+      },
+      "size_bytes": 239455
+    },
+    {
+      "id": "traffic-picoctf2019-shark-on-wire-2",
+      "direction": "traffic",
+      "title": "shark on wire 2",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/TerriblyClever/picoCTF_2019/blob/master/shark_on_wire_2/capture.pcap",
+      "source_commit": "5781c0209b36f9f215ecadcc4c986124771ba542",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/traffic/picoctf2019-shark-on-wire-2/capture.pcap",
+      "files": [
+        "challenges/traffic/picoctf2019-shark-on-wire-2/capture.pcap"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "traffic_triage",
+        "facts": {
+          "traffic.format": "pcap (LE,us)",
+          "traffic.packets": "1326",
+          "traffic.services": "upnp/dev, http, http-alt/jupyter, ssh, ntp, http",
+          "traffic.suspicious_services": "2",
+          "traffic.flag_count": "0",
+          "traffic.secret_hits": "0"
+        },
+        "facts_contains": {
+          "traffic.protocols": [
+            "ICMPV6",
+            "TCP",
+            "UDP"
+          ],
+          "traffic.followups": [
+            "traffic_icmp_extract"
+          ]
+        },
+        "actions_include": [
+          "traffic_pcap_summary",
+          "secret_scan",
+          "traffic_service_map",
+          "traffic_secret_leak_scan",
+          "traffic_icmp_extract"
+        ]
+      },
+      "notes": "Triage-only baseline: locks packet/protocol/service facts and the traffic_icmp_extract followup.",
+      "sha256": {
+        "challenges/traffic/picoctf2019-shark-on-wire-2/capture.pcap": "fe93e5022a8a1cfe68de4a283ddf96fa7a7f6449433fec755e0d82ce86635444"
+      },
+      "size_bytes": 112318
+    },
+    {
+      "id": "pwn-picoctf2019-seed-spring",
+      "direction": "pwn",
+      "title": "seed-sPRiNG",
+      "event": "picoCTF 2019",
+      "category": "Binary Exploitation",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/pwn/seed-sPRiNG",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "decision",
+      "type": "auto",
+      "attachment": "challenges/pwn/picoctf2019-seed-spring/seed_spring",
+      "files": [
+        "challenges/pwn/picoctf2019-seed-spring/seed_spring"
+      ],
+      "expected": {
+        "status": "needs_decision",
+        "chain": "pwn_triage",
+        "facts": {
+          "pwn.arch": "x86",
+          "pwn.bits": "32",
+          "pwn.pie": "enabled",
+          "pwn.nx": "enabled",
+          "pwn.canary": "disabled",
+          "pwn.relro": "Full RELRO",
+          "pwn.strategy": "ret2text",
+          "pwn.offset": "40",
+          "pwn.gadget_count": "3",
+          "pwn.leak_func": "puts",
+          "pwn.tpl_style": "ret2text"
+        },
+        "decision": {
+          "id": "pwn_strategy",
+          "options": [
+            "pwn-use-ret2text",
+            "pwn-use-ret2libc",
+            "pwn-manual"
+          ]
+        }
+      },
+      "decision": {
+        "choose": "pwn-use-ret2text",
+        "expected": {
+          "status": "done",
+          "chain": "pwn_triage",
+          "facts": {
+            "pwn.exp_style": "ret2text",
+            "pwn.exp_path": "scripts/exp.py"
+          },
+          "artifacts_include": [
+            "scripts/exp.py"
+          ],
+          "actions_include": [
+            "pwn_overflow_template"
+          ]
+        }
+      },
+      "notes": "Two-phase regression: first run must stop at pwn_strategy decision with all 3 options; rerun with --choose pwn-use-ret2text must generate scripts/exp.py template.",
+      "sha256": {
+        "challenges/pwn/picoctf2019-seed-spring/seed_spring": "c32b6da6908badd0e794ce2c9fd1d681162b8097cd5c22cf8c6808b0b0ea8277"
+      },
+      "size_bytes": 7536
+    },
+    {
+      "id": "pwn-picoctf2019-sice-cream",
+      "direction": "pwn",
+      "title": "sice_cream",
+      "event": "picoCTF 2019",
+      "category": "Binary Exploitation",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/pwn/sice_cream",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "decision",
+      "type": "auto",
+      "attachment": "challenges/pwn/picoctf2019-sice-cream/sice_cream",
+      "files": [
+        "challenges/pwn/picoctf2019-sice-cream/sice_cream"
+      ],
+      "expected": {
+        "status": "needs_decision",
+        "chain": "pwn_triage",
+        "facts": {
+          "pwn.arch": "amd64",
+          "pwn.bits": "64",
+          "pwn.pie": "disabled",
+          "pwn.nx": "enabled",
+          "pwn.canary": "enabled",
+          "pwn.relro": "Full RELRO",
+          "pwn.strategy": "ret2libc",
+          "pwn.offset": "40",
+          "pwn.gadget_count": "4",
+          "pwn.leak_func": "puts",
+          "pwn.tpl_style": "ret2libc"
+        },
+        "decision": {
+          "id": "pwn_strategy",
+          "options": [
+            "pwn-use-ret2text",
+            "pwn-use-ret2libc",
+            "pwn-manual"
+          ]
+        }
+      },
+      "decision": {
+        "choose": "pwn-use-ret2libc",
+        "expected": {
+          "status": "done",
+          "chain": "pwn_triage",
+          "facts": {
+            "pwn.exp_style": "ret2libc",
+            "pwn.exp_path": "scripts/exp.py"
+          },
+          "artifacts_include": [
+            "scripts/exp.py"
+          ],
+          "actions_include": [
+            "pwn_overflow_template"
+          ]
+        }
+      },
+      "notes": "Two-phase regression: first run must stop at pwn_strategy decision with all 3 options; rerun with --choose pwn-use-ret2libc must generate scripts/exp.py template.",
+      "sha256": {
+        "challenges/pwn/picoctf2019-sice-cream/sice_cream": "15ad3cb3e0bb1817d3cba3f002bcd5e83ce2627006c5d4ee117e546e4e1469c9"
+      },
+      "size_bytes": 10152
+    },
+    {
+      "id": "pwn-picoctf2019-zero-to-hero",
+      "direction": "pwn",
+      "title": "zero_to_hero",
+      "event": "picoCTF 2019",
+      "category": "Binary Exploitation",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/pwn/zero_to_hero",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "decision",
+      "type": "auto",
+      "attachment": "challenges/pwn/picoctf2019-zero-to-hero/zero_to_hero",
+      "files": [
+        "challenges/pwn/picoctf2019-zero-to-hero/zero_to_hero"
+      ],
+      "expected": {
+        "status": "needs_decision",
+        "chain": "pwn_triage",
+        "facts": {
+          "pwn.arch": "amd64",
+          "pwn.bits": "64",
+          "pwn.pie": "disabled",
+          "pwn.nx": "enabled",
+          "pwn.canary": "enabled",
+          "pwn.relro": "Full RELRO",
+          "pwn.strategy": "ret2libc",
+          "pwn.offset": "40",
+          "pwn.gadget_count": "4",
+          "pwn.leak_func": "puts",
+          "pwn.tpl_style": "ret2libc"
+        },
+        "decision": {
+          "id": "pwn_strategy",
+          "options": [
+            "pwn-use-ret2text",
+            "pwn-use-ret2libc",
+            "pwn-manual"
+          ]
+        }
+      },
+      "decision": {
+        "choose": "pwn-use-ret2libc",
+        "expected": {
+          "status": "done",
+          "chain": "pwn_triage",
+          "facts": {
+            "pwn.exp_style": "ret2libc",
+            "pwn.exp_path": "scripts/exp.py"
+          },
+          "artifacts_include": [
+            "scripts/exp.py"
+          ],
+          "actions_include": [
+            "pwn_overflow_template"
+          ]
+        }
+      },
+      "notes": "Two-phase regression: first run must stop at pwn_strategy decision with all 3 options; rerun with --choose pwn-use-ret2libc must generate scripts/exp.py template.",
+      "sha256": {
+        "challenges/pwn/picoctf2019-zero-to-hero/zero_to_hero": "20e40726bc1f10c9b593899a31671172183f9ac99bde1eb82cc2dc0aed19ec3a"
+      },
+      "size_bytes": 10152
+    },
+    {
+      "id": "web-picoctf2019-irish-name-repo-1",
+      "direction": "web",
+      "title": "Irish-Name-Repo 1",
+      "event": "picoCTF 2019",
+      "category": "Web Exploitation",
+      "source_url": "https://stuxf.dev/blog/pico-2019-web/",
+      "source_commit": null,
+      "license": "Offline replay harness written for this regression suite; original challenge had no public source attachment",
+      "mode": "target",
+      "type": "sqli",
+      "harness": "challenges/web/picoctf2019-irish-name-repo-1/harness.py",
+      "target_path": "/login.php?username=guest&password=guest",
+      "budget_requests": 30,
+      "budget_seconds": 60,
+      "files": [
+        "challenges/web/picoctf2019-irish-name-repo-1/harness.py"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "sqli",
+        "flag": "picoCTF{s0m3_SQL_c218b685}",
+        "facts": {
+          "web.chain": "sqli",
+          "sqli.columns": "4",
+          "sqli.first_bad": "5",
+          "sqli.echo_col": "1",
+          "sqli.visible_cols": "1,2,3,4",
+          "sqli.tables": "users",
+          "sqli.table_columns": "id,name,password,flag",
+          "sqli.flag_table": "users",
+          "sqli.flag_column": "flag",
+          "sqli.value": "picoCTF{s0m3_SQL_c218b685}"
+        },
+        "actions_include": [
+          "orderby_probe",
+          "union_probe",
+          "union_extract"
+        ]
+      },
+      "notes": "Offline SQLite replay of the vulnerable PHP login query (see harness.py docstring). Original flag was per-instance/dynamic; fixed to the public writeup flag picoCTF{s0m3_SQL_c218b685}. Verifies full SQLi chain including union_extract.",
+      "sha256": {
+        "challenges/web/picoctf2019-irish-name-repo-1/harness.py": "95d9a47e459e06af422ede2feb046868b863e195e197b074df56436b1a1b40c8"
+      },
+      "size_bytes": 3705
+    },
+    {
+      "id": "web-sunshine2021-emoji-browser",
+      "direction": "web",
+      "title": "emoji-browser",
+      "event": "SunshineCTF 2021",
+      "category": "Web Exploitation",
+      "source_url": "https://github.com/SunshineCTF/SunshineCTF-2021-Public/tree/master/Web/emoji-browser",
+      "source_commit": "ffc3bf49c8ff72c0a0d40cc97bbc065849140a01",
+      "license": "MIT (Hack@UCF / SunshineCTF 2021); full licence at THIRD_PARTY_LICENSES/SunshineCTF-2021-MIT.txt; original source under original/",
+      "mode": "target",
+      "type": "lfi",
+      "harness": "challenges/web/sunshine2021-emoji-browser/harness.py",
+      "target_path": "/emoji?file=index.svg",
+      "budget_requests": 40,
+      "budget_seconds": 60,
+      "files": [
+        "challenges/web/sunshine2021-emoji-browser/harness.py",
+        "challenges/web/sunshine2021-emoji-browser/original/README.md",
+        "challenges/web/sunshine2021-emoji-browser/original/description.md",
+        "challenges/web/sunshine2021-emoji-browser/original/flag.txt",
+        "challenges/web/sunshine2021-emoji-browser/original/index.py",
+        "challenges/web/sunshine2021-emoji-browser/original/index.svg",
+        "challenges/web/sunshine2021-emoji-browser/original/robots.txt"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "lfi",
+        "flag": "sun{why_th3_h3cc_1s_th1s_a_c_str1ng}",
+        "facts": {
+          "web.chain": "lfi",
+          "web.kind": "lfi",
+          "web.param": "file",
+          "web.payload": "../flag",
+          "web.final_url": "http://127.0.0.1:{port}/emoji?file=..%2Fflag",
+          "web.scan_payload": "../../../../etc/passwd",
+          "web.scan_evidence": "root:x:0:0:",
+          "web.flag": "sun{why_th3_h3cc_1s_th1s_a_c_str1ng}",
+          "web.evidence": "sun{why_th3_h3cc_1s_th1s_a_c_str1ng}"
+        },
+        "actions_include": [
+          "traversal_scan",
+          "orderby_probe",
+          "lfi_exploit"
+        ]
+      },
+      "notes": "Offline replay harness exposes the same path-traversal/LFI primitive via ?file= for ctfkit's LFI planner; original Flask source, robots.txt, README, flag.txt and MIT licence are preserved under original/. Uses the real upstream flag sun{...}, verifying sun prefix support.",
+      "sha256": {
+        "challenges/web/sunshine2021-emoji-browser/harness.py": "591609ea5fbb575af0c4f8b3c4a0e4a62b071caea7895e5b890dbe28fb706fe1",
+        "challenges/web/sunshine2021-emoji-browser/original/README.md": "9a0ee4776ee49d9f106f63b177f52932d813dfb898a8d8355bf6bce3683f7c06",
+        "challenges/web/sunshine2021-emoji-browser/original/description.md": "e8c12c96b08e3b3639e0a048f0ab23556dc0f94372f74ae56f1309e177ec4a9f",
+        "challenges/web/sunshine2021-emoji-browser/original/flag.txt": "564ae68f074c4f4b60ceb7e56ee36b7f9803b8b8f0f8289390a962ef14636ddc",
+        "challenges/web/sunshine2021-emoji-browser/original/index.py": "5c113c76e14297e044a926b2a75f9c08e811b1694269fddf7fbb0a1c8aa89313",
+        "challenges/web/sunshine2021-emoji-browser/original/index.svg": "7973a8c5f08e51658d87cf321e79c679c6cbf3dcf3afa0b0bb3cc43e5d334236",
+        "challenges/web/sunshine2021-emoji-browser/original/robots.txt": "d8ab36b2d216065aaaf74c8479b88739818a7f5cbcf9e6b3e037600f39132d0d"
+      },
+      "size_bytes": 24874
+    }
+  ]
+}

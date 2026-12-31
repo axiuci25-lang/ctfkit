@@ -9,7 +9,7 @@ fn flag_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}",
+            r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}",
         )
         .expect("valid flag regex")
     })
@@ -44,5 +44,18 @@ mod tests {
             vec!["flag{l4b_union_1s_e4sy}", "FLAG{upper_case}", "ctfhub{abc123}"]
         );
         assert!(!is_flag("hello{world}"));
+    }
+
+    #[test]
+    fn keeps_full_prefixed_ctf_flags() {
+        let t = "picoCTF{not_too_bad_of_a_problem} sun{why_th3_h3cc_1s_th1s_a_c_str1ng} flag{ok}";
+        assert_eq!(
+            extract_flags(t),
+            vec![
+                "picoCTF{not_too_bad_of_a_problem}",
+                "sun{why_th3_h3cc_1s_th1s_a_c_str1ng}",
+                "flag{ok}"
+            ]
+        );
     }
 }

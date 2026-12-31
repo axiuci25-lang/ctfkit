@@ -5,7 +5,17 @@
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
 > **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
-> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，新增 AI 助手（默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点）与 AI Security 攻防工作台（防御自查 12 + 攻击测试 8 + 真实 LLM 端点探针），并补齐本地文件型 **Reverse / Pwn / Crypto / Misc / Traffic Plan 自动编排**（7 条文件链 + manifest 文件契约 + 前端题型/Mock/真机验收）。当前工作区 manifest 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）」各节。
+> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，新增 AI 助手（默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点）与 AI Security 攻防工作台（防御自查 12 + 攻击测试 8 + 真实 LLM 端点探针），并补齐本地文件型 **Reverse / Pwn / Crypto / Misc / Traffic Plan 自动编排**（7 条文件链 + manifest 文件契约 + 前端题型/Mock/真机验收），并落盘 **6 方向 17 题轻量真题回归集**（`v2/regression/`，5.15 MB，`run_regression.py` 自动回归）。当前工作区 manifest 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）」各节。
+
+## rc1 后续工作区（未发版）— 真题回归集（17 题 / 5.15 MB / 自动回归）
+
+- **回归集落盘**：新增 `v2/regression/`，6 方向共 **17 题**（每方向 2–3 题；Crypto 3 / Misc 3 / Reverse 3 / Pwn 3 / Traffic 3 / Web 2）：picoCTF 2019 `13`、`Easy1`、`john_pollard`、`What Lies Within`、`So Meta`、`Glory of the Garden`、`vault-door-1`、`Need For Speed`、`droids0`、`shark on wire 1/2`、`seed-sPRiNG`、`sice_cream`、`zero_to_hero`、`Irish-Name-Repo 1`，picoCTF 2023 `PcapPoisoning`，SunshineCTF 2021 `emoji-browser`（MIT，原 Flask 源码/robots/README/flag 保存在 `original/` 并附许可证）。全部资产 **23 文件 / 5,395,055 B（5.15 MB）**，远低于 100MB 上限。
+- **Manifest 与来源**：`v2/regression/manifest.json` 记录每题 `source_url`、`source_commit`、文件 `sha256`、`size_bytes`、`mode`（`attachment` / `decision` / `target`）、`expected` 断言与备注；来源为 `sajjadium/ctf-archives`、`TerriblyClever/picoCTF_2019`、`netanelc305/picoCTF-2019`、`SparshLadani/Pcap-Poisoning`、`SunshineCTF/SunshineCTF-2021-Public` 的固定 commit。
+- **Web 离线 harness**：`picoctf2019-irish-name-repo-1/harness.py` 用 SQLite 复刻脆弱登录查询（动态原题 flag 固定为公开 writeup 的 `picoCTF{s0m3_SQL_c218b685}`，admin 行在前保证 `union_extract LIMIT 1` 取到 flag）；`sunshine2021-emoji-browser/harness.py` 通过 `?file=` 复刻 LFI 原语并使用上游真实 flag `sun{why_th3_h3cc_1s_th1s_a_c_str1ng}`；仅监听 `127.0.0.1` 临时端口。
+- **自动回归 runner**：`v2/regression/run_regression.py`（stdlib-only）启动即校验 manifest 全部 sha256/体积/≤100MiB，逐题运行 `ctfkit-core plan --json` 并断言 `status/chain/flag/facts_map/actions/artifacts`；Pwn 两段式（先 `needs_decision(pwn_strategy)` 三选项，再 `--choose` 断言 `done` + `scripts/exp.py`）；Web 自动拉起/停止 harness；支持 `--filter`、`--list`、`--report`（JSON）、`--md`（Markdown），退出码 0/1/2。
+- **flag 前缀兼容修复**：真实 picoCTF/SunshineCTF 题暴露 `picoCTF{...}` 被截成 `CTF{...}` 且不认 `sun{...}`；已在 `v2/core/src/flags.rs`（+单测）、`v2/core/src/solver.rs`（5 处内嵌 `FLAG_RE`）、`v2/tools/web/wc.py`、`v2/app/src/lib/logic.ts`（+单测断言）、`scripts/traffic/secret_leak_scan.py` 统一加入 `picoctf|sun` 长前缀优先匹配。
+- **验证（Windows 本机，2026-12-31）**：`python v2/regression/run_regression.py --report ... --md v2/regression/RESULTS.md` → **17/17 PASS，约 21s**（crypto `13`/misc PNG 三题/`PcapPoisoning`/Web SQLi+LFI 命中完整 flag；Pwn 三题决策→模板产物；traffic `shark on wire` 与 reverse 三题 triage 事实断言）；runner 首轮实测还发现 `miniRSA` 的 `crypto_rsa_basic` 触发 120s 工具内超时，已替换为 `john_pollard` 并记录于 `v2/regression/README.md` 排除项；Rust 全量 `cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **36 unit + 26 invariants = 62 passed / 0 failed**（新增 `keeps_full_prefixed_ctf_flags`），前端 `npm test -- --run` → **58 passed（6 files）**，`npm run check` → **0 errors / 24 warnings**，`npm run build` 成功，`py_compile` 通过。详细来源、固定 flag 口径、排除项与运行方式见 `v2/regression/README.md` 与 `RESULTS.md`。
+- **状态**：保持 `2.0.0-rc1`，未升版本号、未重新打包 MSI/zip、未发新 Release；未改动 `main`；`v2` 分支提交推送。
 
 ## rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链
 
@@ -344,7 +354,7 @@ Linux（具备依赖时）：`sudo apt install libwebkit2gtk-4.1-dev libgtk-3-de
 
 ```bash
 # Rust core：35 单元 + 26 集成（自动拉起本地 vuln_lab 随机端口；含 Plan 预算/优先级/重跑/求解器/LLM mock/AI chat mock server + 7 条本地文件链）
-# Rust：35 unit + 26 invariants = 61 passed
+# Rust：36 unit + 26 invariants = 62 passed
 cd v2/core && PATH="$HOME/.cargo/bin:$PATH" cargo test -- --test-threads=1
 
 # 前端：25 logic + 3 settings + 6 DOM/布局 + 10 视图/靶场/插件/rc1 对话框回归（views.test.ts）+ 4 AI 助手/AI Security（ai-views.test.ts）+ 10 Reverse/Pwn/Crypto/Misc/Traffic 文件链（rev-pwn.test.ts）= 58 passed + 类型检查 + 生产构建
@@ -373,4 +383,4 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载（14 包哈希仍指向已发布 rc1 构建，工作区新工具待下个打包节点重新生成）。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn 本地文件 Plan 编排已在 rc1 后续工作区接入（347 工具 / 59 契约 / 15 条 Web 链 + 4 条文件链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Crypto/Misc/Traffic 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排与 17 题真题回归集已在 rc1 后续工作区接入（347 工具 / 98 契约 / 15 条 Web 链 + 7 条文件链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。

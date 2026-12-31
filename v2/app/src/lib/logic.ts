@@ -2,7 +2,7 @@
 import type { Plan, PlanNode, PlanEdge, WebChain } from './types';
 
 export const FLAG_RE =
-  /(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}/gi;
+  /(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}/gi;
 
 /** 提取文本中的 flag（去重，保持出现顺序），与 Rust core 的正则语义保持一致 */
 export function extractFlags(text: string): string[] {

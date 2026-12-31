@@ -24,7 +24,7 @@ import sys
 import urllib.parse
 
 PATTERNS = [
-    ("flag", re.compile(rb"(?:flag|ctf|CTF|FLAG)[A-Za-z0-9_]*\{[^}\r\n]{1,120}\}")),
+    ("flag", re.compile(rb"(?i)(?:picoctf|sun|flag|ctf)[A-Za-z0-9_]*\{[^}\r\n]{1,120}\}")),
     ("basic", re.compile(rb"Authorization:\s*Basic\s+([A-Za-z0-9+/=]{4,})", re.I)),
     ("bearer", re.compile(rb"Authorization:\s*Bearer\s+([A-Za-z0-9._\-+/=]{6,})", re.I)),
     ("password", re.compile(rb"(?:password|passwd|pwd)=([^&\s\r\n]{1,80})", re.I)),

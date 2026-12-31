@@ -2052,7 +2052,7 @@ COLS = {cols}
 POS = {pos}
 TABLE = {table:?}
 COLUMN = {column:?}
-FLAG_RE = re.compile(r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub){{[^}}\r\n]{{1,200}}}}")
+FLAG_RE = re.compile(r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub){{[^}}\r\n]{{1,200}}}}")
 
 
 def build_inject_url(table=TABLE, column=COLUMN, sql=None):
@@ -2203,7 +2203,7 @@ COMMENT = __COMMENT__
 SQL = __SQL__
 TRUE_COND = __TRUE__
 FALSE_COND = __FALSE__
-FLAG_RE = re.compile(r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
+FLAG_RE = re.compile(r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
 
 
 def inject(cond):
@@ -2335,7 +2335,7 @@ COMMENT = __COMMENT__
 SQL = __SQL__
 SLEEP_TEXT = __SLEEP__
 THRESHOLD = __THRESHOLD__
-FLAG_RE = re.compile(r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
+FLAG_RE = re.compile(r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
 
 
 def inject(payload):
@@ -2462,7 +2462,7 @@ SQL = __SQL__
 FUNC = __FUNC__
 SLICE = 30
 MAX_CHARS = 600
-FLAG_RE = re.compile(r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
+FLAG_RE = re.compile(r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
 TEMPLATES = {
     "extractvalue": "extractvalue(1,concat(0x7e,({sub})))",
     "updatexml": "updatexml(1,concat(0x7e,({sub})),1)",
@@ -2570,7 +2570,7 @@ import urllib.error
 import urllib.request
 
 STEPS = __STEPS__
-FLAG_RE = re.compile(r"(?i)(?:flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
+FLAG_RE = re.compile(r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

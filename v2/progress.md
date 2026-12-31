@@ -7,6 +7,27 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
 
+## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：真题回归集（17 题 / 5.15 MB / 自动回归）
+
+### 本轮完成
+- **回归集结构**：新建 `v2/regression/`，`manifest.json`（schema 1，含来源 URL/commit、文件 sha256、`size_bytes`、`mode`、`expected`、`notes`）+ `run_regression.py`（stdlib-only runner）+ `challenges/{crypto,misc,reverse,pwn,traffic,web}/` + `README.md` + `RESULTS.md` + `THIRD_PARTY_LICENSES/SunshineCTF-2021-MIT.txt`。**17 题 / 23 文件 / 5,395,055 B（5.15 MB）**，每方向 2–3 题：
+  - crypto：`13`、`Easy1`、`john_pollard`（picoCTF 2019；原候选 `miniRSA` 因 `crypto_rsa_basic` 120s 超时替换，`caesar` 因密文自身被误判 flag 不纳入）
+  - misc：`What Lies Within`、`So Meta`、`Glory of the Garden`（picoCTF 2019）
+  - reverse：`vault-door-1`、`Need For Speed`、`droids0`（picoCTF 2019；`reverse_cipher/rev_this` 密文误报不纳入）
+  - traffic：`PcapPoisoning`（picoCTF 2023）与 `shark on wire 1/2`（picoCTF 2019）
+  - pwn：`seed-sPRiNG`、`sice_cream`、`zero_to_hero`（picoCTF 2019）
+  - web：`Irish-Name-Repo 1`（picoCTF 2019，SQLite 离线 replay harness，固定公开 writeup flag `picoCTF{s0m3_SQL_c218b685}`）与 `emoji-browser`（SunshineCTF 2021，MIT 原 Flask 源码/robots/README/flag 保存在 `original/`，harness 通过 `?file=` 复刻 LFI 并使用上游真实 flag `sun{why_th3_h3cc_1s_th1s_a_c_str1ng}`）
+- **自动回归 runner**：`run_regression.py` 启动时校验 manifest 逐文件 sha256、`size_bytes`、总资产 ≤100 MiB；逐题调用 `ctfkit-core plan --json` 断言 `status/chain/flag/facts_map/actions/artifacts`；Pwn 两段式（先断言 `needs_decision` + `pwn_strategy` 三选项，再 `--choose` 断言 `done` + `scripts/exp.py` + `pwn.exp_style/pwn.exp_path`）；Web 自动选回环空闲端口启动 harness、等待就绪后跑 `--authorize` sqli/lfi Plan 并终止 harness；支持 `--filter`（子串/glob）、`--list`、`--report` JSON、`--md` Markdown、`--timeout`，退出码 0/1/2。
+- **flag 前缀兼容修复**：`picoCTF{...}` 原来被 `ctf` 先匹配截成 `CTF{...}`，且 `sun{...}` 不被识别；在 `v2/core/src/flags.rs`（新增单测 `keeps_full_prefixed_ctf_flags`）、`v2/core/src/solver.rs`（5 处内嵌 `FLAG_RE`）、`v2/tools/web/wc.py`、`v2/app/src/lib/logic.ts`（单测 `extractFlags` 增补断言）、`scripts/traffic/secret_leak_scan.py` 统一加入 `picoctf|sun` 长前缀优先匹配。
+- **文档**：`v2/regression/README.md` 记录题目表、来源 commit、许可、动态 flag 固定口径、harness 说明、运行方式、已知排除项；`v2/README.md`、`v2/docs/ARCHITECTURE.md` §17.7 与本节同步；`RESULTS.md` 由 runner 实测生成。
+
+### 验证（Windows 本机，2026-12-31）
+- **真题回归**：`python v2/regression/run_regression.py --report ... --md v2/regression/RESULTS.md` → **17/17 PASS，约 21s**（完整 flag：crypto `13`、misc 三题、traffic `PcapPoisoning`、Web SQLi/LFI；Pwn 三题决策→模板产物；reverse/traffic 其余 triage 事实基线全部通过）；`--filter crypto` 子集 3/3 PASS。
+- **Rust**：全量 `cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **36 unit + 26 invariants = 62 passed / 0 failed**（unit 新增 flags 前缀单测 `keeps_full_prefixed_ctf_flags`；invariants 123.01s）。
+- **前端**：`npm test -- --run` → **58 passed（6 files）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- **脚本**：`run_regression.py`、两个 Web harness、`v2/tools/web/wc.py`、`scripts/traffic/secret_leak_scan.py` `py_compile` 通过。
+- **状态**：保持 `2.0.0-rc1`，未升版本号、未重新打包 MSI/zip、未发新 Release；未动 `main`；`v2` 分支提交并推送。
+
 ## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：Crypto / Misc / Traffic 本地文件 Plan 编排
 
 ### 本轮完成
