@@ -61,6 +61,22 @@ export const FACT_HINTS: Record<string, string> = {
   'web.flag': '利用阶段取到的 flag',
   'web.final_url': '可复现的最后一步请求 URL',
   'web.uploaded_url': '上传后的文件访问地址',
+  'target.file': '本地题目文件路径（Reverse/Pwn 文件模式，由目标输入或附件路径兜底）',
+  'rev.kind': 'Reverse 静态分流识别出的载体类型（如 Python 字节码 PYC / ELF / PE / 图片）',
+  'rev.compiler': 'rev_compiler_id 识别出的编译器 / 加壳特征',
+  'rev.followups': 'Reverse 已执行的后续静态分析工具列表',
+  'pwn.arch': 'ELF 架构（amd64 / i386 / …）',
+  'pwn.protections': '保护检查摘要（PIE / Canary / NX / RELRO / 架构）',
+  'pwn.strategy': 'Pwn 推荐利用路线（ret2text / ret2libc）',
+  'pwn.rationale': 'Pwn 路线推荐理由（NX / canary / gadgets 覆盖）',
+  'pwn.leak_func': '建议用于泄露 libc 的函数（puts / printf / write）',
+  'pwn.gadgets': 'pwn_rop_find 找到的 gadgets 摘要',
+  'pwn.rop_verdict': 'pwn_rop_planner 的 ROP 链规划结论（plannable / partial 等）',
+  'pwn.exp_path': '生成的利用模板路径（scripts/exp.py）',
+  'pwn.exp_style': '生成模板的利用路线（ret2text / ret2libc）',
+  'pwn.tpl_style': '模板工具使用路线，可在事实黑板手动改后重生成',
+  'pwn.tpl_arch': '模板架构（amd64 / i386）',
+  'pwn.offset': '溢出偏移（默认 40，可在事实黑板改）',
   flag: '命中 flag 后自动写入，可手动修正'
 };
 
@@ -184,8 +200,46 @@ export const WEB_CHAINS: WebChainInfo[] = [
   }
 ];
 
+/** Reverse / Pwn 本地文件链（与 Rust Plan 引擎文件模式一致；无 URL，靠附件/本地路径触发） */
+export const FILE_CHAINS: WebChainInfo[] = [
+  {
+    id: 'reverse_flag_hunt', label: 'Reverse · 敏感串 / flag 猎取', short: 'REV-FLAG',
+    hint: 'secret_scan 扫描内嵌 flag/敏感串 → strings_scan 按关键字兜底；命中即结束',
+    labUrl: '',
+    steps: ['secret_scan', 'strings_scan'],
+    optionsPlaceholder: '本地文件链：目标填本地路径，或在附件路径选择文件', sqlLike: false
+  },
+  {
+    id: 'reverse_format', label: 'Reverse · 文件格式识别与静态分流', short: 'REV',
+    hint: 'magic_sniff + 扩展名识别载体 → rev_compiler_id → 按格式分流 rev_pyc_info / elf_parse / pe_parse / stego_check / archive_probe 等',
+    labUrl: '',
+    steps: ['magic_sniff', 'rev_compiler_id', '按格式分流 follow-up', 'flag 命中或 Done'],
+    optionsPlaceholder: '本地文件链：目标填本地路径，或在附件路径选择文件', sqlLike: false
+  },
+  {
+    id: 'reverse_pack', label: 'Reverse · 编译器 / 壳与熵值', short: 'PACK',
+    hint: 'rev_compiler_id 识别编译器/壳 → entropy_map 定位压缩加密段；UPX 自动补 upx_helper',
+    labUrl: '',
+    steps: ['rev_compiler_id', 'entropy_map', 'upx_helper（UPX 时）'],
+    optionsPlaceholder: '本地文件链：目标填本地路径，或在附件路径选择文件', sqlLike: false
+  },
+  {
+    id: 'pwn_triage', label: 'Pwn · 保护检查 / 泄露 / ROP 编排', short: 'PWN',
+    hint: 'pwn_elf_checksec → secret_scan → got 符号 → ROP gadgets → 泄露/ROP 规划 → 选路线生成 scripts/exp.py',
+    labUrl: '',
+    steps: ['pwn_elf_checksec', 'secret_scan', 'pwn_elf_got_symbols', 'pwn_rop_find', 'pwn_pie_leak_plan', 'pwn_rop_planner', 'pwn_strategy → pwn_overflow_template'],
+    optionsPlaceholder: '本地 ELF 链：目标填本地路径，或在附件路径选择 ELF 文件', sqlLike: false
+  }
+];
+
+export const ALL_CHAINS: WebChainInfo[] = [...WEB_CHAINS, ...FILE_CHAINS];
+
+export function isFileChain(id: string): boolean {
+  return FILE_CHAINS.some((c) => c.id === id);
+}
+
 export function chainInfo(id: string): WebChainInfo {
-  return WEB_CHAINS.find((c) => c.id === id) ?? WEB_CHAINS[0];
+  return ALL_CHAINS.find((c) => c.id === id) ?? WEB_CHAINS[0];
 }
 
 /** 切换链时，如果 URL 为空或仍是任一链的默认靶场地址，就自动换成新链的本地靶场地址 */
@@ -216,6 +270,12 @@ export function expectedFactsForChain(chain: string): string[] {
   if (chain === 'sqli_time') return ['target.url', 'target.param', 'sqli.time_value', 'flag'];
   if (chain === 'sqli_err') return ['target.url', 'target.param', 'sqli.err_func', 'sqli.err_value', 'flag'];
   if (chain === 'sqli') return SQLI_EXPECTED_FACTS;
+  if (chain === 'reverse_flag_hunt') return ['target.file', 'flag'];
+  if (chain === 'reverse_format') return ['target.file', 'rev.kind', 'rev.compiler', 'rev.followups'];
+  if (chain === 'reverse_pack') return ['target.file', 'rev.compiler', 'rev.followups'];
+  if (chain === 'pwn_triage') {
+    return ['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path'];
+  }
   const info = chainInfo(chain);
   if (info.id === chain) return ['target.url', 'web.evidence', 'flag'];
   return SQLI_EXPECTED_FACTS;
@@ -290,16 +350,24 @@ export function filterCommands<T extends { title: string; keywords: string }>(it
 
 // ---------------- beta2 Plan 视图辅助（纯函数，可单测） ----------------
 
+const LOCAL_FILE_EXT_RE =
+  /\.(zip|tar|gz|tgz|7z|rar|pcap|pcapng|py|pyc|pyo|js|ts|txt|md|json|xml|html|apk|so|dll|dylib|macho|bin|elf|exe|out|o|wasm|class|dex|jar|png|jpe?g|gif|bmp|pdf|docx?|xlsx?)$/i;
+
+/** 本地文件路径判断（与 Rust looks_like_file_path 对齐，用于跳过 URL 校验/授权） */
+export function looksLikeLocalFilePath(raw: string): boolean {
+  const t = (raw || '').trim();
+  if (!t || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return false;
+  if (/^(?:[a-zA-Z]:[\\/]|\/|~\/|\.\.?[\\/])/.test(t)) return true;
+  if (LOCAL_FILE_EXT_RE.test(t)) return true;
+  return t.includes('\\') || t.startsWith('\\\\');
+}
+
 /** 顶栏全局输入解析：URL / 附件路径 / 题目描述 自动分流 */
 export function parseGlobalInput(text: string): { target?: string; attachment?: string; description?: string } {
   const t = (text || '').trim();
   if (!t) return {};
   if (/^https?:\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return { target: t };
-  const looksPath =
-    /^(?:[a-zA-Z]:\\|\/|~\/|\.\.?\/)/.test(t) ||
-    /\.(zip|tar|gz|tgz|7z|rar|pcap|pcapng|py|js|ts|txt|md|json|xml|html|apk|so|bin|elf|exe|pdf|docx?|xlsx?)$/i.test(t) ||
-    t.includes('\\');
-  if (looksPath) return { attachment: t };
+  if (looksLikeLocalFilePath(t)) return { attachment: t };
   return { description: t };
 }
 
@@ -320,21 +388,23 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'noalnum', label: '无字母数字 RCE', hint: '~ 位运算绕过' },
   { id: 'nosql', label: 'NoSQL · 操作符注入', hint: '$regex/$ne/$gt 操作符绕过' },
   { id: 'crlf', label: 'CRLF · 响应头注入', hint: '%0d%0a 换行写响应头' },
-  { id: 'hdr', label: 'HDR · LDAP/XPath', hint: 'LDAP 通配/闭合或 XPath 永真绕过' }
+  { id: 'hdr', label: 'HDR · LDAP/XPath', hint: 'LDAP 通配/闭合或 XPath 永真绕过' },
+  { id: 'reverse', label: 'Reverse · 本地文件逆向', hint: '本地 ELF/PE/PYC/WASM/APK/ZIP/图片静态分流；flag 猎取 / 编译器与壳识别（目标填本地路径或选附件）' },
+  { id: 'pwn', label: 'Pwn · 本地 ELF 编排', hint: 'checksec → 泄露函数 / ROP gadgets → 选择路线生成 scripts/exp.py 模板' }
 ];
 
 export function planChainLabel(chain: string): string {
-  return WEB_CHAINS.find((c) => c.id === chain)?.label ?? chain ?? '-';
+  return ALL_CHAINS.find((c) => c.id === chain)?.label ?? chain ?? '-';
 }
 
 export function planChainShort(chain: string): string {
-  return WEB_CHAINS.find((c) => c.id === chain)?.short ?? (chain || '-').toUpperCase();
+  return ALL_CHAINS.find((c) => c.id === chain)?.short ?? (chain || '-').toUpperCase();
 }
 
 export function planStatusLabel(status: string): string {
   const map: Record<string, string> = {
     draft: '草稿', running: '运行中', needs_decision: '待选择', needs_auth: '待授权',
-    flag_found: '已命中 flag', budget_exhausted: '预算耗尽', failed: '失败', done: '已停止'
+    flag_found: '已命中 flag', budget_exhausted: '预算耗尽', failed: '失败', done: '已完成'
   };
   return map[status] ?? status;
 }
@@ -408,8 +478,14 @@ export function selectKeyFacts(
   const priority = [
     'flag',
     'web.flag',
+    'pwn.exp_path',
+    'pwn.strategy',
+    'rev.kind',
     'web.chain',
     'target.url',
+    'target.file',
+    'pwn.protections',
+    'pwn.arch',
     'target.param',
     'web.payload',
     'web.param',

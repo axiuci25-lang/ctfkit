@@ -276,7 +276,7 @@ describe('beta2 通用 Plan 视图辅助', () => {
 
   it('题型选项、链标签与状态标签', () => {
     expect(PLAN_TYPE_OPTIONS[0].id).toBe('auto');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(17);
+    expect(PLAN_TYPE_OPTIONS.length).toBe(19);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'xss' && o.label === 'XSS')).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'nosql' && o.label.includes('NoSQL'))).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'crlf' && o.label.includes('CRLF'))).toBe(true);

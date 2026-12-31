@@ -175,13 +175,15 @@
                 <span class="progress-dot"></span>下一步 · {nextStep.title}
               {:else if plan.status === 'flag_found'}
                 <span class="progress-dot done"></span>全部步骤完成
+              {:else if plan.status === 'done'}
+                <span class="progress-dot done"></span>流程已完成
               {:else}
                 <span class="progress-dot"></span>{planStatusLabel(plan.status)}
               {/if}
             </div>
           </div>
           <div class="row result-hero-actions">
-            {#if plan.status !== 'flag_found' && plan.status !== 'failed'}
+            {#if plan.status === 'running' || plan.status === 'needs_auth' || plan.status === 'budget_exhausted'}
               <button class="btn btn-sm btn-primary" onclick={() => app.resumePlan()} disabled={app.busy}><Play size={12} /> 继续执行</button>
             {/if}
             <button class="btn btn-sm" class:btn-ghost={!editOpen} onclick={() => (editOpen = !editOpen)} aria-expanded={editOpen}>
@@ -190,14 +192,14 @@
           </div>
         </div>
 
-        {#if plan.flag || app.flags.length}
+        {#if plan.flag || (plan.status === 'flag_found' && app.flags.length)}
           <div class="flag-banner" role="status">
             <Flag size={18} />
             <div class="flag-copy">
               <span class="flag-label">已命中 flag</span>
-              <span class="flag-text">{plan.flag ?? app.flags[0]}</span>
+              <span class="flag-text">{plan.flag ?? app.flags[app.flags.length - 1]}</span>
             </div>
-            <button class="btn btn-sm" onclick={() => { navigator.clipboard?.writeText(plan.flag ?? app.flags[0] ?? ''); app.toast('ok', '已复制 flag'); }}>复制</button>
+            <button class="btn btn-sm" onclick={() => { navigator.clipboard?.writeText(plan.flag ?? app.flags[app.flags.length - 1] ?? ''); app.toast('ok', '已复制 flag'); }}>复制</button>
           </div>
         {:else}
           <div class="result-message">{plan.message || planStatusLabel(plan.status)}</div>
@@ -263,17 +265,17 @@
         </div>
         <div class="plan-inputs">
           <div class="field">
-            <label for="plan-target"><Target size={12} /> 目标 URL</label>
-            <input id="plan-target" class="input" type="text" placeholder="http://127.0.0.1:8899/vuln/get?id=1" bind:value={app.planTarget} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
+            <label for="plan-target"><Target size={12} /> 目标 URL / 本地文件</label>
+            <input id="plan-target" class="input" type="text" placeholder="http://127.0.0.1:8899/vuln/get?id=1 或 C:\ctf\chall.elf" bind:value={app.planTarget} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
           </div>
           <div class="field">
-            <label for="plan-attachment"><Paperclip size={12} /> 附件路径</label>
-            <input id="plan-attachment" class="input" type="text" placeholder="可选：pcap / zip / 源码路径" bind:value={app.planAttachment} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
+            <label for="plan-attachment"><Paperclip size={12} /> 附件 / 本地文件路径</label>
+            <input id="plan-attachment" class="input" type="text" placeholder="可选：ELF / PYC / APK / zip / pcap 路径（Reverse/Pwn 离线文件）" bind:value={app.planAttachment} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
           </div>
           <div class="field field-full">
             <label for="plan-type">题型</label>
             <div class="plan-toolbar">
-              <select id="plan-type" class="select" bind:value={app.planType} onchange={() => (app.planCustomType = '')} aria-label="选择题型预设">
+              <select id="plan-type" class="select" bind:value={app.planType} onchange={() => app.setPlanType(app.planType)} aria-label="选择题型预设">
                 {#each PLAN_TYPE_OPTIONS as opt (opt.id)}
                   <option value={opt.id}>{opt.label}</option>
                 {/each}
@@ -301,7 +303,7 @@
       <div class="empty-state plan-empty">
         <Sparkles size={22} />
         <strong>还没有 Plan</strong>
-        <span>填写目标 URL 后点「生成 Plan」；也可按 Ctrl+K 从任意位置输入目标或题目描述。</span>
+        <span>填写目标 URL 或本地文件路径（ELF/PYC/APK 等）后点「生成 Plan」；也可按 Ctrl+K 从任意位置输入目标、文件路径或题目描述。</span>
       </div>
     {:else}
       <!-- 单栏时间线步骤卡（Codex transcript 风格，默认优先） -->

@@ -1,0 +1,993 @@
+//! Reverse / Pwn 本地文件编排（Plan 引擎文件模式）。
+//!
+//! - Reverse：secret_scan / magic_sniff / rev_compiler_id 作为并行候选 probe；
+//!   按魔数 + 扩展名静态分流到 rev_pyc_info / elf_parse / pe_parse / stego_check / archive_probe 等；
+//!   命中 flag 立即结束，否则 Done（可回溯 Pwn 候选或手动换题型）。
+//! - Pwn：pwn_elf_checksec → secret_scan → pwn_elf_got_symbols → pwn_rop_find →
+//!   pwn_pie_leak_plan / pwn_rop_planner → pwn_strategy 决策（推荐路线/备选/手动）→
+//!   pwn_overflow_template 生成 scripts/exp.py（ret2text / ret2libc）。
+
+use crate::plan::{NodeStatus, PlanEdge, PlanNode, PlanStatus};
+use crate::runner::RunRecord;
+use crate::solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::fs;
+
+fn txt(v: &Value, key: &str, fallback: &str) -> String {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn parse_magic_judge(stdout: &str) -> String {
+    for line in stdout.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("判定") {
+            let v = rest
+                .trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '：')
+                .trim();
+            if !v.is_empty() {
+                return v.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn ext_of(path: &str) -> String {
+    std::path::Path::new(path)
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy().to_ascii_lowercase()))
+        .unwrap_or_default()
+}
+
+fn classify_reverse_kind(judge: &str, file: &str) -> (String, &'static str) {
+    let j = judge.to_ascii_lowercase();
+    let ext = ext_of(file);
+    // 1) 魔数判定优先
+    if j.contains("elf") {
+        return ("ELF 可执行/共享库".into(), "elf");
+    }
+    if j.contains("pe / dos") || j.contains("pe32") || j.contains("mz") || (j.contains("pe") && j.contains("可执行")) {
+        return ("PE / Windows 可执行".into(), "pe");
+    }
+    if j.contains("java") || j.contains("class") {
+        return ("Java class 字节码".into(), "java");
+    }
+    if j.contains("zip") {
+        if ext == ".apk" || j.contains("apk") || j.contains("android") {
+            return ("APK / Android 应用包".into(), "apk");
+        }
+        return ("ZIP 容器（zip/jar/apk/office）".into(), "zip");
+    }
+    if j.contains("png") {
+        return ("PNG 图片".into(), "image");
+    }
+    if j.contains("jpeg") || j.contains("jpg") {
+        return ("JPEG 图片".into(), "image");
+    }
+    if j.contains("gif") || j.contains("bmp") || j.contains("webp") {
+        return ("图片载体".into(), "image");
+    }
+    if j.contains("pdf") {
+        return ("PDF 文档".into(), "zip-like");
+    }
+    if j.contains("wasm") || j.contains("webassembly") {
+        return ("WebAssembly 模块".into(), "wasm");
+    }
+    if j.contains("mach") {
+        return ("Mach-O（macOS/iOS）".into(), "macho");
+    }
+    if j.contains("dex") || j.contains("dalvik") {
+        return ("DEX（Android Dalvik）".into(), "dex");
+    }
+    // 2) 扩展名兜底（magic_sniff 旧表未收录 .pyc/.wasm/.dex/.macho 等新魔数）
+    match ext.as_str() {
+        ".pyc" | ".pyo" => ("Python 字节码 PYC".into(), "pyc"),
+        ".wasm" => ("WebAssembly 模块".into(), "wasm"),
+        ".class" => ("Java class 字节码".into(), "java"),
+        ".dex" => ("DEX（Android Dalvik）".into(), "dex"),
+        ".apk" => ("APK / Android 应用包".into(), "apk"),
+        ".dylib" | ".macho" => ("Mach-O（macOS/iOS）".into(), "macho"),
+        ".elf" | ".so" | ".exe" | ".out" | ".o" => {
+            if ext == ".exe" {
+                ("PE / Windows 可执行（按扩展名）".into(), "pe")
+            } else {
+                ("ELF 可执行/共享库（按扩展名）".into(), "elf")
+            }
+        }
+        ".py" | ".txt" | ".md" | ".json" | ".xml" | ".html" | ".js" | ".php" | ".c" | ".cpp" | ".rs" => {
+            ("文本 / 源码".into(), "text")
+        }
+        ".zip" | ".jar" | ".docx" | ".xlsx" => ("ZIP 容器（按扩展名）".into(), "zip"),
+        ".png" | ".jpg" | ".jpeg" | ".gif" | ".bmp" | ".webp" => ("图片载体（按扩展名）".into(), "image"),
+        _ => {
+            if j.is_empty() || judge.contains("未命中") || j.contains("未知") {
+                ("未知格式（按熵值/字符串继续）".into(), "unknown")
+            } else {
+                (judge.to_string(), "unknown")
+            }
+        }
+    }
+}
+
+impl Session {
+    fn rp_target_file(&self) -> Option<String> {
+        self.ws
+            .facts
+            .get("target.file")
+            .map(|s| s.to_string())
+            .or_else(|| {
+                self.ws
+                    .plan
+                    .as_ref()
+                    .map(|p| p.input.target.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+    }
+
+    fn rp_append_step(&mut self, tool: &str, title: &str, args: &Map<String, Value>) {
+        let Some(plan) = self.ws.plan.as_mut() else { return };
+        let hyp = plan.active_hypothesis.clone().unwrap_or_default();
+        let prev = plan
+            .nodes
+            .iter()
+            .rev()
+            .find(|n| n.hypothesis_id.as_deref() == Some(hyp.as_str()))
+            .map(|n| n.id.clone())
+            .unwrap_or_else(|| "n-root".into());
+        let idx = plan
+            .nodes
+            .iter()
+            .filter(|n| n.hypothesis_id.as_deref() == Some(hyp.as_str()) && n.kind == "step")
+            .count()
+            + 1;
+        let id = format!("n-{}-step-{}", hyp, idx);
+        if plan.nodes.iter().any(|n| n.id == id) {
+            return;
+        }
+        plan.nodes.push(PlanNode {
+            id: id.clone(),
+            title: title.to_string(),
+            tool: Some(tool.to_string()),
+            hypothesis_id: Some(hyp.clone()),
+            kind: "step".into(),
+            status: NodeStatus::Pending,
+            depends_on: vec![prev.clone()],
+            overrides: args.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            action_id: None,
+            score: None,
+            confidence: 0.0,
+            cost: 1.0,
+            evidence: vec![],
+            prune_reason: None,
+            note: None,
+            attempts: 0,
+        });
+        plan.edges.push(PlanEdge {
+            id: format!("e-step-{}-{}", plan.edges.len() + 1, idx),
+            from: prev,
+            to: id,
+            kind: "dependency".into(),
+            label: Some("下一步".into()),
+        });
+    }
+
+    fn rp_do(
+        &mut self,
+        tool: &str,
+        title: &str,
+        args: Map<String, Value>,
+    ) -> Result<RunRecord, SqliOutcome> {
+        self.rp_append_step(tool, title, &args);
+        self.run_step(tool, args)
+    }
+
+    fn rp_flag_of(&self, rec: &RunRecord, before: usize) -> Option<String> {
+        if let Some(f) = &rec.flag {
+            return Some(f.clone());
+        }
+        let mut text = rec.stdout.clone();
+        if let Some(j) = &rec.json {
+            text.push('\n');
+            text.push_str(&j.to_string());
+        }
+        if let Some(f) = crate::flags::extract_flags(&text).into_iter().last() {
+            return Some(f);
+        }
+        if self.ws.flags.len() > before {
+            return self.ws.flags.last().cloned();
+        }
+        None
+    }
+
+    fn rp_register_flag(&mut self, flag: &str) {
+        if !self.ws.flags.iter().any(|f| f == flag) {
+            self.ws.flags.push(flag.to_string());
+        }
+        self.ws.facts.set("flag", flag, "plan");
+    }
+
+    fn rp_latest_json(&self, tool: &str) -> Option<Value> {
+        let base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        self.ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= base)
+            .map(|(_, a)| a)
+            .rev()
+            .find(|a| a.tool == tool)
+            .and_then(|a| a.json.clone())
+    }
+
+    fn rp_latest_stdout(&self, tool: &str) -> String {
+        let base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        self.ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= base)
+            .map(|(_, a)| a)
+            .rev()
+            .find(|a| a.tool == tool)
+            .map(|a| a.stdout.clone())
+            .unwrap_or_default()
+    }
+
+    fn rp_set_followups(&mut self, tools: &[String]) {
+        self.ws.facts.set("rev.followups", tools.join(", "), "plan");
+    }
+
+    // ------------------------------------------------------------------
+    // Reverse 链
+    // ------------------------------------------------------------------
+
+    pub(crate) fn stage_reverse_chain(&mut self, chain: &str) -> SqliOutcome {
+        if self.rp_target_file().is_none() {
+            return SqliOutcome::Failed { message: "Reverse 编排缺少本地文件目标（target.file）".into() };
+        }
+        match chain {
+            "reverse_flag_hunt" => self.stage_reverse_flag_hunt(),
+            "reverse_pack" => self.stage_reverse_pack(),
+            "reverse_format" => self.stage_reverse_format(),
+            other => SqliOutcome::Failed { message: format!("未知 Reverse 链：{other}") },
+        }
+    }
+
+    fn stage_reverse_flag_hunt(&mut self) -> SqliOutcome {
+        let mut ran: Vec<String> = vec!["secret_scan".into()];
+        // 探测阶段 secret_scan 已命中：直接认本 Plan 新增动作里的 flag（同一 flag 字符串可能已在历史 flags 中，不能靠数量差）
+        let action_base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        let probed_hit = self
+            .ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= action_base)
+            .rev()
+            .find_map(|(_, a)| a.flag.clone());
+        if let Some(flag) = probed_hit {
+            self.rp_register_flag(&flag);
+            self.rp_set_followups(&ran);
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "Reverse：secret_scan 命中嵌入的 flag/敏感串".into(),
+            };
+        }
+        // probe secret_scan 未命中时再跑 strings_scan 按 flag 关键字兜底
+        let before = self.ws.flags.len();
+        let res = self.rp_do(
+            "strings_scan",
+            "strings 扫描 flag 关键字",
+            Map::from_iter([("grep".to_string(), Value::String("flag".into()))]),
+        );
+        match res {
+            Ok(rec) => {
+                ran.push("strings_scan".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before) {
+                    self.rp_register_flag(&flag);
+                    self.rp_set_followups(&ran);
+                    let _ = self.ws.save_state();
+                    return SqliOutcome::FlagFound {
+                        flag,
+                        message: "Reverse：strings_scan 命中 flag".into(),
+                    };
+                }
+            }
+            Err(out) => return out,
+        }
+        self.rp_set_followups(&ran);
+        let _ = self.ws.save_state();
+        SqliOutcome::Done {
+            message: "Reverse：secret_scan / strings_scan 未直接命中 flag；可切 reverse_format 做静态分流或查看步骤输出".into(),
+        }
+    }
+
+    fn stage_reverse_pack(&mut self) -> SqliOutcome {
+        let mut ran: Vec<String> = vec!["rev_compiler_id".into()];
+        let compiler_json = self.rp_latest_json("rev_compiler_id");
+        let compiler_stdout = self.rp_latest_stdout("rev_compiler_id");
+        let primary = compiler_json
+            .as_ref()
+            .and_then(|j| j.get("primary"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let mut compiler = if primary.is_empty() {
+            "未识别（无匹配编译器/壳签名）".to_string()
+        } else {
+            primary
+        };
+        if compiler_stdout.to_ascii_lowercase().contains("upx") {
+            compiler = "UPX 加壳".into();
+        }
+        let before = self.ws.flags.len();
+        let res = self.rp_do("entropy_map", "计算文件熵值分布（定位压缩/加密段）", Map::new());
+        match res {
+            Ok(rec) => {
+                ran.push("entropy_map".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before) {
+                    self.ws.facts.set("rev.compiler", &compiler, "plan");
+                    self.rp_register_flag(&flag);
+                    self.rp_set_followups(&ran);
+                    let _ = self.ws.save_state();
+                    return SqliOutcome::FlagFound {
+                        flag,
+                        message: "Reverse：entropy_map 输出命中 flag".into(),
+                    };
+                }
+            }
+            Err(out) => return out,
+        }
+        let is_upx = self.rp_latest_stdout("rev_compiler_id").to_ascii_lowercase().contains("upx")
+            || self.rp_latest_stdout("entropy_map").to_ascii_lowercase().contains("upx");
+        if is_upx {
+            let before = self.ws.flags.len();
+            match self.rp_do("upx_helper", "UPX 加壳识别与脱壳提示", Map::new()) {
+                Ok(rec) => {
+                    ran.push("upx_helper".into());
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        self.ws.facts.set("rev.compiler", &compiler, "plan");
+                        self.rp_set_followups(&ran);
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: "Reverse：upx_helper 输出命中 flag".into(),
+                        };
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+        self.ws.facts.set("rev.kind", "加壳/编译器识别", "plan");
+        self.ws.facts.set("rev.compiler", &compiler, "plan");
+        self.rp_set_followups(&ran);
+        let _ = self.ws.save_state();
+        SqliOutcome::Done {
+            message: format!(
+                "Reverse 加壳/编译器识别完成：{}；已运行 {} 个后续工具，可查看步骤输出或切 reverse_format 继续",
+                compiler,
+                ran.len()
+            ),
+        }
+    }
+
+    fn stage_reverse_format(&mut self) -> SqliOutcome {
+        let file = self.rp_target_file().unwrap_or_default();
+        let judge = parse_magic_judge(&self.rp_latest_stdout("magic_sniff"));
+        let (kind, family) = classify_reverse_kind(&judge, &file);
+        let mut ran: Vec<String> = vec!["magic_sniff".into()];
+
+        // 先识别编译器/壳（rev_compiler_id 自带 JSON）
+        let before = self.ws.flags.len();
+        let mut compiler = String::new();
+        match self.rp_do("rev_compiler_id", "识别编译器 / 加壳特征", Map::new()) {
+            Ok(rec) => {
+                ran.push("rev_compiler_id".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before) {
+                    self.rp_register_flag(&flag);
+                    self.ws.facts.set("rev.kind", &kind, "plan");
+                    self.rp_set_followups(&ran);
+                    let _ = self.ws.save_state();
+                    return SqliOutcome::FlagFound {
+                        flag,
+                        message: "Reverse：rev_compiler_id 输出命中 flag".into(),
+                    };
+                }
+                if let Some(j) = &rec.json {
+                    if let Some(p) = j.get("primary").and_then(|v| v.as_str()) {
+                        compiler = p.to_string();
+                    }
+                }
+                if compiler.is_empty() && rec.stdout.to_ascii_lowercase().contains("upx") {
+                    compiler = "UPX 加壳".into();
+                }
+            }
+            Err(out) => return out,
+        }
+
+        // 扩展名/魔数分流 follow-up 列表
+        let mut followups: Vec<(&'static str, &'static str)> = Vec::new();
+        match family {
+            "elf" => followups.push(("elf_parse", "解析 ELF 节区 / 符号表线索")),
+            "pe" => {
+                followups.push(("pe_parse", "解析 PE 头 / 导入表线索"));
+                followups.push(("packer_id", "检测 PE 加壳器（UPX 等）"));
+            }
+            "pyc" => followups.push(("rev_pyc_info", "解析 PYC 常量池 / 字节码线索")),
+            "wasm" => followups.push(("rev_wasm_info", "解析 WebAssembly 导出/导入/字符串")),
+            "java" => followups.push(("rev_java_class", "解析 Java class 常量池")),
+            "dex" => followups.push(("rev_dex_info", "解析 DEX 类/方法/字符串")),
+            "macho" => followups.push(("rev_macho_info", "解析 Mach-O 段/符号/字符串")),
+            "apk" => {
+                followups.push(("rev_apk_info", "解析 APK 清单 / 组件 / 权限"));
+                followups.push(("archive_probe", "列出 APK/ZIP 归档条目与可疑文件"));
+            }
+            "zip" | "zip-like" => followups.push(("archive_probe", "列出归档条目 / 递归解包建议")),
+            "image" => followups.push(("stego_check", "图片隐写快速检查（附加数据/EOF）")),
+            "text" => {
+                followups.push(("strings_scan", "提取 flag 关键字字符串"));
+                followups.push(("entropy_map", "分析文本/容器熵值分布"));
+            }
+            _ => followups.push(("entropy_map", "计算文件熵值分布（定位压缩/加密段）")),
+        }
+        if compiler.to_ascii_lowercase().contains("upx") && !followups.iter().any(|(t, _)| *t == "upx_helper") {
+            followups.push(("upx_helper", "UPX 加壳识别与脱壳提示"));
+        }
+
+        for (tool, title) in followups {
+            let before = self.ws.flags.len();
+            let args = if tool == "strings_scan" {
+                Map::from_iter([("grep".to_string(), Value::String("flag".into()))])
+            } else {
+                Map::new()
+            };
+            match self.rp_do(tool, title, args) {
+                Ok(rec) => {
+                    ran.push(tool.to_string());
+                    if tool == "packer_id" && rec.stdout.to_ascii_lowercase().contains("upx") {
+                        if compiler.is_empty() {
+                            compiler = "UPX 加壳".into();
+                        }
+                        if !ran.iter().any(|t| t == "upx_helper") {
+                            let before2 = self.ws.flags.len();
+                            match self.rp_do("upx_helper", "UPX 加壳识别与脱壳提示", Map::new()) {
+                                Ok(rec2) => {
+                                    ran.push("upx_helper".into());
+                                    if let Some(flag) = self.rp_flag_of(&rec2, before2) {
+                                        self.rp_register_flag(&flag);
+                                        self.ws.facts.set("rev.kind", &kind, "plan");
+                                        self.rp_set_followups(&ran);
+                                        let _ = self.ws.save_state();
+                                        return SqliOutcome::FlagFound {
+                                            flag,
+                                            message: "Reverse：upx_helper 输出命中 flag".into(),
+                                        };
+                                    }
+                                }
+                                Err(out) => return out,
+                            }
+                        }
+                    }
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        self.ws.facts.set("rev.kind", &kind, "plan");
+                        if !compiler.is_empty() {
+                            self.ws.facts.set("rev.compiler", &compiler, "plan");
+                        }
+                        self.rp_set_followups(&ran);
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: format!("Reverse：{tool} 输出命中 flag（{}）", kind),
+                        };
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+
+        self.ws.facts.set("rev.kind", &kind, "plan");
+        self.ws.facts.set(
+            "rev.compiler",
+            if compiler.is_empty() { "未识别/无签名匹配" } else { &compiler },
+            "plan",
+        );
+        self.rp_set_followups(&ran);
+        let _ = self.ws.save_state();
+        SqliOutcome::Done {
+            message: format!(
+                "Reverse 静态分流完成：{}；已执行 {} 个步骤（{}），未直接命中 flag，可查看步骤输出或切换其他 Reverse 链",
+                kind,
+                ran.len() - 1,
+                ran.join(" → ")
+            ),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Pwn 链
+    // ------------------------------------------------------------------
+
+    pub(crate) fn stage_pwn_triage_then_decide(&mut self) -> SqliOutcome {
+        let Some(_file) = self.rp_target_file() else {
+            return SqliOutcome::Failed { message: "Pwn 编排缺少本地文件目标（target.file）".into() };
+        };
+        let Some(check) = self.rp_latest_json("pwn_elf_checksec") else {
+            return SqliOutcome::Failed {
+                message: "pwn_elf_checksec 未产出 JSON 保护信息（目标可能不是 ELF）".into(),
+            };
+        };
+        if check.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+            return SqliOutcome::Failed {
+                message: "pwn_elf_checksec 解析失败：目标不是可解析的 ELF".into(),
+            };
+        }
+        let bits = check.get("bits").and_then(|v| v.as_u64()).unwrap_or(64);
+        let arch = txt(&check, "arch", if bits == 32 { "i386" } else { "amd64" });
+        let etype = txt(&check, "type", "unknown");
+        let entry = txt(&check, "entry", "");
+        let relro = txt(&check, "relro", "No RELRO");
+        let nx = check.get("nx").and_then(|v| v.as_bool()).unwrap_or(false);
+        let canary = check.get("canary").and_then(|v| v.as_bool()).unwrap_or(false);
+        let pie = check.get("pie").and_then(|v| v.as_bool()).unwrap_or(false);
+        let fortify = check.get("fortify").and_then(|v| v.as_bool()).unwrap_or(false);
+        let is_amd64 = arch.contains("amd64") || arch.contains("x86_64") || arch.contains("x64");
+        let tpl_arch = if is_amd64 && bits == 64 { "amd64" } else if bits == 32 { "i386" } else if is_amd64 { "amd64" } else { "i386" };
+        let relro_opt = if relro.to_ascii_lowercase().contains("full") {
+            "full"
+        } else if relro.to_ascii_lowercase().contains("partial") {
+            "partial"
+        } else {
+            "no"
+        };
+        let protection_line = format!(
+            "PIE {} · Canary {} · NX {} · RELRO {} · {}",
+            if pie { "开" } else { "关" },
+            if canary { "开" } else { "关" },
+            if nx { "开" } else { "关" },
+            relro,
+            arch
+        );
+        self.ws.facts.set("pwn.arch", &arch, "plan");
+        self.ws.facts.set("pwn.bits", bits.to_string(), "plan");
+        self.ws.facts.set("pwn.type", &etype, "plan");
+        if !entry.is_empty() {
+            self.ws.facts.set("pwn.entry", &entry, "plan");
+        }
+        self.ws.facts.set("pwn.relro", &relro, "plan");
+        self.ws.facts.set("pwn.nx", if nx { "enabled" } else { "disabled" }, "plan");
+        self.ws.facts.set("pwn.canary", if canary { "enabled" } else { "disabled" }, "plan");
+        self.ws.facts.set("pwn.pie", if pie { "enabled" } else { "disabled" }, "plan");
+        self.ws.facts.set("pwn.fortify", if fortify { "enabled" } else { "disabled" }, "plan");
+        self.ws.facts.set("pwn.protections", &protection_line, "plan");
+        self.ws.facts.set("pwn.pie_opt", if pie { "on" } else { "off" }, "plan");
+        self.ws.facts.set("pwn.canary_opt", if canary { "on" } else { "off" }, "plan");
+        self.ws.facts.set("pwn.relro_opt", relro_opt, "plan");
+        self.ws.facts.set("pwn.tpl_arch", tpl_arch, "plan");
+        self.ws.facts.set("pwn.offset", "40", "plan");
+        self.ws.facts.set("pwn.host", "127.0.0.1", "plan");
+        self.ws.facts.set("pwn.port", "9999", "plan");
+
+        let mut ran: Vec<String> = vec!["pwn_elf_checksec".into()];
+        let mut flags_found: Option<String> = None;
+
+        // 1) secret_scan
+        let before = self.ws.flags.len();
+        match self.rp_do("secret_scan", "扫描 ELF 内嵌 flag / 敏感字符串", Map::new()) {
+            Ok(rec) => {
+                ran.push("secret_scan".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before) {
+                    self.rp_register_flag(&flag);
+                    flags_found = Some(flag);
+                }
+            }
+            Err(out) => return out,
+        }
+
+        // 2) got 符号
+        let mut leak_func = "puts".to_string();
+        if flags_found.is_none() {
+            let before = self.ws.flags.len();
+            match self.rp_do("pwn_elf_got_symbols", "解析 GOT / PLT 重定位符号", Map::new()) {
+                Ok(rec) => {
+                    ran.push("pwn_elf_got_symbols".into());
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        flags_found = Some(flag);
+                    }
+                    if let Some(j) = &rec.json {
+                        let mut syms: Vec<String> = Vec::new();
+                        if let Some(map) = j.get("got_map").and_then(|v| v.as_object()) {
+                            for k in map.keys() {
+                                syms.push(k.to_ascii_lowercase());
+                            }
+                        }
+                        if syms.is_empty() {
+                            if let Some(rows) = j.get("relocations").and_then(|v| v.as_array()) {
+                                for r in rows {
+                                    if let Some(n) = r.get("name").and_then(|v| v.as_str()) {
+                                        syms.push(n.to_ascii_lowercase());
+                                    }
+                                }
+                            }
+                        }
+                        if syms.is_empty() {
+                            // 无重定位项时脚本会在 stdout 列出导入符号
+                            for line in rec.stdout.lines() {
+                                if let Some(rest) = line.split("[导入符号]").nth(1) {
+                                    if let Some(name) = rest.trim().split_whitespace().next() {
+                                        syms.push(name.to_ascii_lowercase());
+                                    }
+                                }
+                            }
+                        }
+                        let pick = if syms.iter().any(|s| s.contains("puts")) {
+                            "puts"
+                        } else if syms.iter().any(|s| s.contains("printf")) {
+                            "printf"
+                        } else if syms.iter().any(|s| s.contains("write")) {
+                            "write"
+                        } else {
+                            "puts"
+                        };
+                        leak_func = pick.to_string();
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+
+        // 3) ROP gadgets
+        let mut gadgets: Vec<String> = Vec::new();
+        let mut has_pop_rdi = false;
+        let mut has_syscall = false;
+        let mut has_ret = false;
+        if flags_found.is_none() {
+            let before = self.ws.flags.len();
+            let rop_arch = if tpl_arch == "amd64" { "x64" } else { "x86" };
+            match self.rp_do(
+                "pwn_rop_find",
+                "扫描 ROP gadgets（pop rdi / ret / syscall）",
+                Map::from_iter([("arch".to_string(), Value::String(rop_arch.into()))]),
+            ) {
+                Ok(rec) => {
+                    ran.push("pwn_rop_find".into());
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        flags_found = Some(flag);
+                    }
+                    if let Some(j) = &rec.json {
+                        if let Some(arr) = j.get("gadgets").and_then(|v| v.as_array()) {
+                            for g in arr {
+                                if let Some(s) = g.get("gadget").and_then(|v| v.as_str()) {
+                                    if !gadgets.iter().any(|x| x == s) {
+                                        gadgets.push(s.to_string());
+                                    }
+                                    let low = s.to_ascii_lowercase();
+                                    if low.contains("pop rdi") {
+                                        has_pop_rdi = true;
+                                    }
+                                    if low.contains("syscall") {
+                                        has_syscall = true;
+                                    }
+                                    if low.contains("ret") {
+                                        has_ret = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+
+        if let Some(flag) = flags_found {
+            self.ws.facts.set("pwn.strategy", "flag_leaked", "plan");
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "Pwn：静态扫描已直接命中 ELF 中的 flag".into(),
+            };
+        }
+
+        self.ws.facts.set("pwn.leak_func", &leak_func, "plan");
+        self.ws.facts.set("pwn.got_symbol", &leak_func, "plan");
+        self.ws.facts.set(
+            "pwn.gadgets",
+            if gadgets.is_empty() {
+                "未发现（可勾选 use-ropgadget 或手动提供 gadgets）".into()
+            } else {
+                gadgets.join(" | ")
+            },
+            "plan",
+        );
+        self.ws.facts.set("pwn.gadget_count", gadgets.len().to_string(), "plan");
+
+        // 4) 策略推荐
+        let (rec_strategy, mut rationale): (&str, String) = if !nx {
+            (
+                "ret2text",
+                "NX 关闭（GNU_STACK=RWE），栈可执行，优先 ret2text / shellcode 覆盖返回地址".to_string(),
+            )
+        } else if tpl_arch == "amd64" && has_pop_rdi {
+            let canary_note = if canary { "；Canary 开启，需先泄露 canary 再覆盖" } else { "" };
+            (
+                "ret2libc",
+                format!("NX 开启且找到 pop rdi; ret，可用 puts/printf 泄露 libc 后 ret2libc{}", canary_note),
+            )
+        } else if tpl_arch == "amd64" {
+            (
+                "ret2libc",
+                "NX 开启但未找到 pop rdi; ret：ret2libc 模板可生成，ROP 链需手动补充（或换用其他泄露路线）"
+                    .to_string(),
+            )
+        } else {
+            (
+                "ret2text",
+                "32 位 / 非 amd64 目标：内置模板以 ret2text 为主；ret2libc 需手动扩展栈布局与 libc 偏移".to_string(),
+            )
+        };
+        rationale.push_str(&format!(
+            "（gadgets 覆盖：pop rdi={}, ret={}, syscall={}）",
+            has_pop_rdi, has_ret, has_syscall
+        ));
+
+        // 5) 泄露规划 + ROP 规划（ret2libc）
+        if rec_strategy == "ret2libc" {
+            let before = self.ws.flags.len();
+            match self.rp_do("pwn_pie_leak_plan", "生成 PIE / libc 泄露路线", Map::new()) {
+                Ok(rec) => {
+                    ran.push("pwn_pie_leak_plan".into());
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: "Pwn：泄露规划输出命中 flag".into(),
+                        };
+                    }
+                }
+                Err(out) => return out,
+            }
+            if tpl_arch == "amd64" && !gadgets.is_empty() {
+                let rop_text = gadgets.join("\n");
+                self.ws.facts.set("pwn.rop_text", &rop_text, "plan");
+                self.ws.facts.set("pwn.rop_mode", "system", "plan");
+                let before = self.ws.flags.len();
+                match self.rp_do(
+                    "pwn_rop_planner",
+                    "规划 ret2libc ROP 链（system(\"/bin/sh\")）",
+                    Map::from_iter([("mode".to_string(), Value::String("system".into()))]),
+                ) {
+                    Ok(rec) => {
+                        ran.push("pwn_rop_planner".into());
+                        if let Some(j) = &rec.json {
+                            self.ws.facts.set(
+                                "pwn.rop_verdict",
+                                txt(j, "verdict", "unknown"),
+                                "plan",
+                            );
+                            if let Some(missing) = j.get("missing").and_then(|v| v.as_array()) {
+                                let list: Vec<String> = missing
+                                    .iter()
+                                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                    .collect();
+                                if !list.is_empty() {
+                                    self.ws.facts.set("pwn.rop_missing", list.join(", "), "plan");
+                                }
+                            }
+                        }
+                        if let Some(flag) = self.rp_flag_of(&rec, before) {
+                            self.rp_register_flag(&flag);
+                            return SqliOutcome::FlagFound {
+                                flag,
+                                message: "Pwn：ROP 规划输出命中 flag".into(),
+                            };
+                        }
+                    }
+                    Err(out) => return out,
+                }
+            }
+        }
+
+        // 6) 记录事实并构造决策点
+        self.ws.facts.set("pwn.strategy", rec_strategy, "plan");
+        self.ws.facts.set("pwn.strategy_label", if rec_strategy == "ret2libc" { "ret2libc（泄露 libc）" } else { "ret2text（直接控制返回地址）" }, "plan");
+        self.ws.facts.set("pwn.rationale", &rationale, "plan");
+        self.ws.facts.set("pwn.tpl_style", rec_strategy, "plan");
+        self.ws.facts.set("pwn.steps_done", ran.join(","), "plan");
+
+        let alt = if rec_strategy == "ret2text" { "ret2libc" } else { "ret2text" };
+        let rec_label = if rec_strategy == "ret2libc" {
+            "按推荐生成 ret2libc 利用模板"
+        } else {
+            "按推荐生成 ret2text 利用模板"
+        };
+        let alt_label = if alt == "ret2libc" {
+            "改用 ret2libc 模板（需 libc 泄露）"
+        } else {
+            "改用 ret2text 模板（直接覆盖返回地址）"
+        };
+        let options = vec![
+            BranchOption {
+                id: format!("pwn-use-{rec_strategy}"),
+                label: rec_label.into(),
+                detail: format!("{}；生成 scripts/exp.py 并登记为工作区产物", rationale),
+                action: BranchAction {
+                    tool: Some("pwn_overflow_template".into()),
+                    overrides: BTreeMap::new(),
+                    note: Some(format!("pwn-template:{rec_strategy}")),
+                },
+            },
+            BranchOption {
+                id: format!("pwn-use-{alt}"),
+                label: alt_label.into(),
+                detail: "改用备选利用模板（保留已收集的保护信息 / GOT / gadgets 事实）".into(),
+                action: BranchAction {
+                    tool: Some("pwn_overflow_template".into()),
+                    overrides: BTreeMap::new(),
+                    note: Some(format!("pwn-template:{alt}")),
+                },
+            },
+            BranchOption {
+                id: "pwn-manual".into(),
+                label: "保留现场，手动调整".into(),
+                detail: "停止自动编排，保留全部 fact / 步骤输出；可改 pwn.tpl_style、pwn.offset 后自行运行模板工具"
+                    .into(),
+                action: BranchAction { tool: None, overrides: BTreeMap::new(), note: Some("pwn-manual".into()) },
+            },
+        ];
+        let dp = DecisionPoint {
+            id: "pwn_strategy".into(),
+            step: "pwn".into(),
+            title: "Pwn 利用路线选择".into(),
+            reason: format!(
+                "保护检查：{}；泄露函数建议 {}；gadgets {} 种。推荐 {}（{}）。选择路线后将生成 scripts/exp.py 模板，也可保留现场手动继续。",
+                protection_line,
+                leak_func,
+                gadgets.len(),
+                rec_strategy,
+                rationale
+            ),
+            options,
+        };
+        self.ws.decision = Some(dp.clone());
+        self.pending.clear();
+        for o in &dp.options {
+            self.pending.insert(o.id.clone(), o.clone());
+        }
+        let _ = self.ws.save_state();
+        SqliOutcome::NeedsDecision {
+            decision: dp,
+            message: "Pwn 保护检查 / 泄露 / ROP 规划完成：请选择利用路线".into(),
+        }
+    }
+
+    pub(crate) fn plan_choose_pwn_strategy(&mut self, option_id: &str) -> SqliOutcome {
+        let Some(dp) = self.ws.decision.clone() else {
+            return SqliOutcome::Failed { message: "当前没有待选择的决策点".into() };
+        };
+        let Some(opt) = dp.options.iter().find(|o| o.id == option_id).cloned() else {
+            return SqliOutcome::Failed { message: format!("未知 Pwn 方案：{option_id}") };
+        };
+        if option_id == "pwn-manual" || opt.action.note.as_deref() == Some("pwn-manual") {
+            self.ws.decision = None;
+            self.pending.clear();
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.decision = None;
+                plan.status = PlanStatus::Done;
+                plan.message = "Pwn：已保留保护信息 / GOT / gadgets 现场；可手动改事实后运行模板工具".into();
+                plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            }
+            let _ = self.ws.save_state();
+            return SqliOutcome::Done {
+                message: "已停止自动 Pwn 编排并保留现场；可查看步骤卡输出，或调整 pwn.tpl_style / pwn.offset 后手动生成模板".into(),
+            };
+        }
+        let style = opt
+            .action
+            .note
+            .as_deref()
+            .and_then(|n| n.strip_prefix("pwn-template:"))
+            .unwrap_or("ret2libc")
+            .to_string();
+        self.ws.decision = None;
+        self.pending.clear();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.decision = None;
+            plan.status = PlanStatus::Running;
+        }
+        self.ws.facts.set("pwn.tpl_style", &style, "user");
+        self.ws.facts.set("pwn.strategy", &style, "user");
+        let _ = self.ws.save_state();
+
+        let before = self.ws.flags.len();
+        let rec = match self.rp_do(
+            "pwn_overflow_template",
+            &format!("生成 {style} 利用模板（scripts/exp.py）"),
+            Map::new(),
+        ) {
+            Ok(r) => r,
+            Err(out) => {
+                self.plan_sync_from_actions();
+                return out;
+            }
+        };
+        let mut template = rec
+            .json
+            .as_ref()
+            .and_then(|j| j.get("template"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        if template.is_empty() && rec.status != "ok" {
+            self.plan_sync_from_actions();
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.status = PlanStatus::Failed;
+                plan.message = format!("pwn_overflow_template 执行失败：{}", rec.stderr.chars().take(160).collect::<String>());
+            }
+            let _ = self.ws.save_state();
+            return SqliOutcome::Failed {
+                message: format!("生成 {} 模板失败：{}", style, rec.stderr.chars().take(160).collect::<String>()),
+            };
+        }
+        if template.is_empty() {
+            // 极端兜底：JSON 缺失但 stdout 可能是 JSON 文本
+            if let Ok(v) = serde_json::from_str::<Value>(rec.stdout.trim()) {
+                template = v
+                    .get("template")
+                    .and_then(|x| x.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_default();
+            }
+        }
+        if template.is_empty() {
+            self.plan_sync_from_actions();
+            if let Some(plan) = self.ws.plan.as_mut() {
+                plan.status = PlanStatus::Failed;
+                plan.message = "pwn_overflow_template 未返回模板内容".into();
+            }
+            let _ = self.ws.save_state();
+            return SqliOutcome::Failed {
+                message: "pwn_overflow_template 未返回模板内容（检查模板工具输出）".into(),
+            };
+        }
+        let dir = self.ws.root.join("scripts");
+        if let Err(e) = fs::create_dir_all(&dir) {
+            return SqliOutcome::Failed { message: format!("创建 scripts 目录失败：{e}") };
+        }
+        let path = dir.join("exp.py");
+        if let Err(e) = fs::write(&path, &template) {
+            return SqliOutcome::Failed { message: format!("写入 scripts/exp.py 失败：{e}") };
+        }
+        let _ = self.ws.refresh_artifacts("plan-pwn");
+        self.ws.facts.set("pwn.exp_path", "scripts/exp.py", "plan");
+        self.ws.facts.set("pwn.exp_style", &style, "plan");
+        if let Some(flag) = self.rp_flag_of(&rec, before) {
+            self.rp_register_flag(&flag);
+        }
+        // 只认本次模板动作自己命中的 flag；历史工作区里的旧 flag 不能串到当前 Plan（否则 Done 会误报 FlagFound）
+        let pwn_plan_flag = rec.flag.clone();
+        self.plan_sync_from_actions();
+        if let Some(plan) = self.ws.plan.as_mut() {
+            plan.status = if pwn_plan_flag.is_some() { PlanStatus::FlagFound } else { PlanStatus::Done };
+            plan.decision = None;
+            plan.flag = pwn_plan_flag;
+            plan.message = format!(
+                "已生成 {} 利用模板：scripts/exp.py（按题目实际 offset / 地址修改后运行；可继续在步骤卡换路线重生成）",
+                style
+            );
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        }
+        let _ = self.ws.save_state();
+        SqliOutcome::Done {
+            message: format!("Pwn 利用模板已生成：scripts/exp.py（{}）", style),
+        }
+    }
+}

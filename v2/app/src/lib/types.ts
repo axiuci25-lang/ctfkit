@@ -18,7 +18,11 @@ export type WebChain =
   | 'noalnum'
   | 'nosql'
   | 'crlf'
-  | 'hdr';
+  | 'hdr'
+  | 'reverse_flag_hunt'
+  | 'reverse_format'
+  | 'reverse_pack'
+  | 'pwn_triage';
 
 export type Outcome = SqliOutcome;
 

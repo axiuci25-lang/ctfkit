@@ -522,6 +522,58 @@ def web_exploit_contract(tid):
     }
 
 
+def file_contract(direction, file_key="file"):
+    return {
+        "direction": direction, "scan": False,
+        "consumes": [consume("target.file", file_key, "目标文件（本地路径）", required=True)],
+        "produces": [], "next": [], "branches": [],
+    }
+
+
+# Reverse / Pwn 编排：本地文件目标通过 target.file 事实注入各工具（file/target 参数）
+REVERSE_FILE_TOOLS = [
+    "secret_scan", "strings_scan", "magic_sniff", "entropy_map", "rev_compiler_id",
+    "packer_id", "pe_parse", "elf_parse", "rev_pyc_info", "rev_wasm_info",
+    "rev_java_class", "rev_dex_info", "rev_macho_info", "rev_apk_info",
+    "archive_probe", "stego_check", "upx_helper",
+]
+PWN_FILE_TOOLS = ["pwn_elf_checksec", "pwn_elf_got_symbols", "pwn_rop_find", "pwn_got_plan"]
+for tid in REVERSE_FILE_TOOLS:
+    CONTRACTS[tid] = file_contract("reverse")
+for tid in PWN_FILE_TOOLS:
+    CONTRACTS[tid] = file_contract("pwn")
+CONTRACTS["pwn_pie_leak_plan"] = {
+    "direction": "pwn", "scan": False,
+    "consumes": [
+        consume("pwn.pie_opt", "pie", "PIE 开关", default="on"),
+        consume("pwn.libc_opt", "libc", "是否有 libc", default="on"),
+        consume("pwn.relro_opt", "relro", "RELRO 级别", default="partial"),
+        consume("pwn.canary_opt", "canary", "Canary 开关", default="off"),
+        consume("pwn.leak_func", "leak-func", "泄露函数", default="puts"),
+        consume("pwn.got_symbol", "got-symbol", "泄露符号"),
+    ],
+    "produces": [], "next": ["pwn_overflow_template"], "branches": [],
+}
+CONTRACTS["pwn_overflow_template"] = {
+    "direction": "pwn", "scan": False,
+    "consumes": [
+        consume("pwn.tpl_style", "style", "模板类型（ret2text/ret2libc）", default="ret2libc"),
+        consume("pwn.offset", "offset", "溢出偏移", default="40"),
+        consume("pwn.host", "host", "远端 host", default="127.0.0.1"),
+        consume("pwn.port", "port", "远端 port", default="9999"),
+        consume("pwn.tpl_arch", "arch", "模板架构", default="amd64"),
+    ],
+    "produces": [], "next": [], "branches": [],
+}
+CONTRACTS["pwn_rop_planner"] = {
+    "direction": "pwn", "scan": False,
+    "consumes": [
+        consume("pwn.rop_text", "text", "ROP gadget 文本"),
+        consume("pwn.rop_mode", "mode", "调用模式", default="system"),
+    ],
+    "produces": [], "next": [], "branches": [],
+}
+
 for tid, (exploit_tool, meta) in WEB_SCAN_TOOLS.items():
     CONTRACTS[tid] = web_scan_contract(exploit_tool, meta["rows"])
 for tid in WEB_EXPLOIT_TOOLS:
@@ -636,7 +688,7 @@ def main():
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个），{len(CONTRACTS)} 个 Web/SQLi 契约，{len(PACKAGES)} 个插件包")
+    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个），{len(CONTRACTS)} 个 Web/Reverse/Pwn 契约，{len(PACKAGES)} 个插件包")
 
 
 if __name__ == "__main__":

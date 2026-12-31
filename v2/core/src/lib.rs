@@ -15,6 +15,7 @@ pub mod flags;
 pub mod manifest;
 pub mod packages;
 pub mod plan;
+pub mod plan_rev_pwn;
 pub mod policy;
 pub mod runner;
 pub mod solver;

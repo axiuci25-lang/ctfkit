@@ -360,3 +360,39 @@ Plan {
 ### 16.3 验证与入口
 - 入口：顶栏新增「AI 助手」「AI 安全」tab，`Ctrl+K` 命令面板新增打开 AI 助手与 AI Security 工作台命令，`+page.svelte` 全宽视图承载。
 - 测试：`ai-views.test.ts`（4 个 jsdom 视图测试：AI 助手默认关闭 / Key / 开关 / 对话 / 代码块 / 清空 / 切换 Provider / 清 Key；AI Security 防御运行 / 攻击模式 / select 自定义优先 / 端点探针三态 / 金丝雀轮换；20 工具元数据与 Mock 摘要覆盖）；`core/tests/invariants.rs` 新增 `ai_chat_sidecar_openai_compatible_roundtrip_and_errors`（本地 mock OpenAI server 验证请求路径、Bearer、messages、model 与错误分支）。全量结果：前端 5 files / 48 passed；Rust core 32 unit + 16 invariants = 48 passed；`manifest-check` 347 tools / 14 packages / 2.0.0-rc1 OK；Windows 真机 CDP 复验 AI 助手对话 / 错误重试 / 凭据保存清除 / AI Security 工具 / 端点探针 / 暗浅主题（截图 `screenshots_rc1_ai/`）。
+
+## 17. Reverse / Pwn 本地文件 Plan 编排（rc1 后续工作区，2026-12-31）
+
+### 17.1 目标与范围
+只面向**本地可读文件型题目**（非 HTTP URL），在同一个 Plan DAG / 评分 / 预算 / 步骤时间线 / 事实黑板 / 产物面板框架内跑通 Reverse 与 Pwn 的自动编排；Web/URL 路径保持原行为。支持 4 条文件链：
+
+| chain | 角色 | probe / 主阶段 | 终止 |
+|---|---|---|---|
+| `reverse_flag_hunt` | Reverse · 敏感串/flag 猎取 | `secret_scan` → `strings_scan --grep flag` | 命中即 FlagFound；未命中 Done |
+| `reverse_format` | Reverse · 文件格式识别与静态分流 | `magic_sniff` / `rev_compiler_id` → 按类型 follow-up | 命中 FlagFound；否则 Done（写 `rev.kind/compiler/followups`） |
+| `reverse_pack` | Reverse · 编译器/壳与熵值 | `rev_compiler_id` / `packer_id` / `entropy_map` → `upx_helper` | 命中 FlagFound；否则 Done |
+| `pwn_triage` | Pwn · 保护检查/泄露/ROP 编排 | `pwn_elf_checksec` → `secret_scan` → `pwn_elf_got_symbols` → `pwn_rop_find` → `pwn_pie_leak_plan` → `pwn_rop_planner` | 内嵌 flag → FlagFound；否则停在 `pwn_strategy` 决策卡 |
+
+### 17.2 Manifest 文件契约
+- `build_manifest_v2.py` 新增 `file_contract()`：为本地文件工具生成 `consumes: [{"fact":"target.file","arg":"--file","required":true}]` 与各工具 `--json` 的 `produces`；`REVERSE_FILE_TOOLS`（17）与 `PWN_FILE_TOOLS`（4）全量补契约，`pwn_pie_leak_plan / pwn_overflow_template / pwn_rop_planner` 显式 consumes 保护/架构/GOT/gadgets 等事实。
+- 当前 manifest：**347 工具 / 59 契约（Web 35 + 文件 24）/ 14 包 / `2.0.0-rc1`**；重新构建后 `manifest-check` 通过。Runner 执行 Plan 节点时按契约把 `target.file` 映射成 `--file <path>`，解决旧 manifest 缺 consumes 导致真机全跑成 usage error 的问题（Tauri debug 资源副本需在 `cargo build` 后手动同步 `v2\manifest\manifest.v2.json` 到 `target\debug\v2\manifest\`）。
+
+### 17.3 引擎实现（`plan.rs` + `plan_rev_pwn.rs`）
+- **识别与校验**：`plan_start_with_budget` 对非 http(s) 目标按文件路径处理：要求 `looks_like_file_path` 且文件存在，跳过 URL 解析与 `policy.check` 白名单；`target.file` 写入事实；`PlanInput.attachment` 在 target 为空时兜底。题型显式 `pwn`/`reverse` 走别名归一化；显式 `pwn` 只保留 `pwn_triage` 候选（避免 ELF 含 flag 串时 `reverse_flag_hunt` 以 0.94+ 抢跑）。
+- **分发**：`plan_execute_selected` 在 `reverse_*` → `stage_reverse_chain`，`pwn_triage` → `stage_pwn_triage_then_decide`。Reverse/Pwn 阶段通过 `rp_do` 执行工具（写 workspaces actions/facts/artifacts，受预算统计），阶段返回后统一 `plan_sync_from_actions` 把动作挂到 Plan 节点。
+- **Pwn 决策卡**：`pwn_strategy` 决策包含 3 个 `BranchOption`：`pwn-use-ret2libc` / `pwn-use-ret2text` / `pwn-manual`。前两者在 `plan_choose_pwn_strategy` 写 `pwn.tpl_style` / `pwn.strategy` 后调 `pwn_overflow_template`，把返回的模板写入 `<workspace>/scripts/exp.py`，`refresh_artifacts` 登记产物并写 `pwn.exp_path / pwn.exp_style`，追加第 8 步节点并 Done；manual 不执行任何动作、保留现场并 Done。
+- **同工作区重跑隔离**：`Plan` 新增 `action_baseline` / `flag_baseline`（`#[serde(default)]`）；`plan_start_with_budget` 在建 Plan 后记录基线，并清理上一轮链事实（`rev.*` / `pwn.*` / `web.chain` / 不适用的 `target.*`），`flag_baseline>0` 时同时删 `flag` 事实。`plan_sync_from_actions` 只同步 `idx >= action_baseline` 的动作；`rp_latest_json/stdout` 与 Reverse 阶段判断同样按基线过滤；`has_flag/new_flag` 只认本 Plan 新动作的 `action.flag` 或本 Plan 写的 `flag` 事实，不按 `ws.flags.len()` 差值（同一 flag 字符串再次命中会被去重）。
+- **Done 收尾**：`plan_execute_selected` 在设置 `PlanStatus::Done` 后再执行一次 `plan_sync_from_actions`，此时 Done 条件把未执行的 pending probe/骨架节点标记为 `Skipped`（原因「流程在分支点/终止处停止，本步骤未执行」），保证静态分流完成时步骤时间线为 7/7 100%。
+- **文件模式耗尽分支**：`plan_exhausted_decision` 对 reverse/pwn 使用本地文件语义：重试最佳探测不再清 `target.quote`，备选切换在 `reverse_flag_hunt / reverse_format` 间给出可切换候选，不再出现 SQLi 的「改走时间盲注」文案。
+- **Writeup**：`workspace.rs` 生成 writeup 时目标/命令支持 `target.file` 路径。
+
+### 17.4 前端（`types.ts / logic.ts / store.svelte.ts / PlanView.svelte / mock.ts / rev-pwn.test.ts`）
+- `WebChain` 联合类型追加 4 条文件链；`FILE_CHAINS` / `ALL_CHAINS` / `isFileChain` 与 `chainInfo / planChainLabel / planChainShort` 统一查全部 19 条链；`FACT_HINTS` 补 `target.file` 及 `rev.* / pwn.*` 提示；`expectedFactsForChain` 对四条文件链给出关键事实集合；`selectKeyFacts` priority 优先展示 `target.file / rev.kind / pwn.exp_path / pwn.strategy / pwn.protections / pwn.arch`。
+- `looksLikeLocalFilePath()`（本地路径/常见二进制扩展名/反斜杠，排除 scheme URL）与共享 `parseGlobalInput()`（本地路径含 `C:/`、pyc/pyo/wasm/class/dex/jar/dll/dylib/apk/png 等）；`PLAN_TYPE_OPTIONS` 追加 `reverse` / `pwn` 两项（17 → 19），仍展示自定义题型输入框。
+- `store.setPlanType` 切到 reverse/pwn 时清空默认靶场 URL；`startPlanFromGlobal` 解析到附件清空 target、解析到 target 清空 attachment；`startPlan` 本地文件目标跳过 `validateHttpUrl` 与 `check_target` 白名单预检，且新 Plan 开始前清空旧 toast；`PlanView` 目标标签改「目标 URL / 本地文件」、附件提示 ELF/PYC/APK，Done 显示「流程已完成」，`continue` 按钮只在 `running / needs_auth / budget_exhausted` 时显示，flag 横幅仅认当前 Plan 的 `plan.flag` 或 `flag_found` 状态。
+- `MockBackend` 增加 `mockPlanTarget()` 与 `buildMockLocalPlan()`：Reverse mock 4 假设/flag_found；Pwn mock 生成 checksec/secret_scan/got/rop_find/pie_leak_plan/rop_planner 步骤与 `pwn_strategy` 决策，选择模板后写 `scripts/exp.py`、登记产物并 Done，manual 不新增动作。`rev-pwn.test.ts` 覆盖题型预设/文件链标签与 expectedFacts/路径解析/Mock Reverse/Mock Pwn ret2libc 与 manual。
+
+### 17.5 验证
+- Rust 全量：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **34 unit + 22 invariants = 56 passed / 0 failed**；文件链集成测试：`plan_engine_reverse_flag_hunt_end_to_end`、`plan_engine_reverse_format_pyc_triage_runs_followups`（含 Done 后无 pending 节点）、`plan_engine_reverse_rerun_same_workspace_ignores_previous_actions_and_flags`、`plan_engine_pwn_triage_ret2libc_decision_and_template`、`plan_engine_pwn_weak_nx_off_recommends_ret2text_and_manual_branch`、`plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts`；`manifest-check` 347 tools / 14 packages / 2.0.0-rc1 OK。
+- 前端：`npm test -- --run` → **54 passed / 6 files**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- Windows 真机（Tauri debug + 生产构建 `vite preview` 1420 + CDP）：Reverse sample.bin 命中 `flag{rev_pwn_fixture_9a2c}`（5/5）；同工作区 `nflag.pyc` 静态分流 Done（7/7、100%）；Pwn `elf_hard_clean.elf` 7/7 停在 `pwn_strategy` 决策卡（推荐 ret2libc），选择推荐后生成 `scripts/exp.py`、8/8、status=done、flag=null、artifacts 含 `scripts/exp.py`；PYC → Pwn 切换后旧 `rev.kind` 已清理。截图 `screenshots_rc1_rev_pwn/`（6 张）+ `REPORT.md`。

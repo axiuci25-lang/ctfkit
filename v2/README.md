@@ -1,11 +1,11 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-rc1：原生保存/打开对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` + AI 助手 / AI Security 攻防工作台）
+# CTFkit 2.0 — `v2` 分支（2.0.0-rc1：原生保存/打开对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` + AI 助手 / AI Security 攻防工作台 + Reverse/Pwn 本地文件编排）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
 > **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
-> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，并新增 AI 助手（默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点）与 AI Security 攻防工作台（防御自查 12 + 攻击测试 8 + 真实 LLM 端点探针）。当前工作区 manifest 仍为 **347 工具 / 35 契约 / 15 条 Web 链 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）」两节。
+> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，新增 AI 助手（默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点）与 AI Security 攻防工作台（防御自查 12 + 攻击测试 8 + 真实 LLM 端点探针），并补齐本地文件型 **Reverse / Pwn Plan 自动编排**（4 条文件链 + manifest 文件契约 + 前端题型/Mock/真机验收）。当前工作区 manifest 为 **347 工具 / 59 契约 / 15 条 Web 链 + 4 条本地文件链 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）」各节。
 
 ## rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链
 
@@ -27,6 +27,18 @@
 - **真实 LLM 端点探针（攻击模式特殊入口）**：复用 AI 助手的 Provider，一键向 OpenAI 兼容 / Ollama / llama.cpp 端点发送一条带随机可换金丝雀标记的模拟系统提示，提供 4 个预设载荷 + 可见自定义载荷输入（非空覆盖预设、切换预设不清空自定义）、预览实际请求 URL（根地址自动补 `/v1/chat/completions`），展示泄露 / 未泄露 / 失败三态与端点回复；只在用户点击发送时请求一次。
 - **验证（Windows 真机，2026-12-31）**：前端 `vitest` **48 passed（5 files：views 10 / layout 6 / settings 3 / logic 25 / ai-views 4）**；`svelte-check` **0 errors / 24 warnings**；`vite build` 成功；Rust core 全量 `cargo test` → **32 unit + 16 invariants = 48 passed**（含本地 mock OpenAI server 的 `ai_chat` 集成测试）；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`；Tauri `cargo check` 通过。真机 CDP 复验：AI 助手默认关闭→切 Ollama 指向本地 mock→开启→发送→渲染 Mock 回复与代码块→模型 `fail-model` 触发 HTTP 401 错误卡→改回并重试成功（多轮历史 4 条消息保留）；`set_ai_key/get_ai_key/clear_ai_key` 对 `llama.cpp` 临时测试 Key 写入 Windows 凭据管理器并清除无残留；AI Security 运行 `ai_output_leak_scan`（发现 4 处泄露）→「让 AI 助手分析」携带工具结果上下文；端点探针预设命中金丝雀泄露、自定义无触发载荷判未泄露、自定义优先级/清空回落预设、预览 URL 自动补全均通过；暗色/浅色主题均已截图复验。截图存项目目录 `screenshots_rc1_ai/`（12 张）。
 - **状态**：保持 `2.0.0-rc1`，未重新打包 MSI/zip、未发新 Release；本工作区功能已提交并推送 `v2` 分支，未动 `main`。
+
+## rc1 后续工作区（未发版）— Reverse / Pwn 本地文件 Plan 编排
+
+- **Manifest 文件契约**：`v2/manifest/build_manifest_v2.py` 新增 `file_contract()`（本地文件参数 `--file` 的 consumes/produces 契约），为 `REVERSE_FILE_TOOLS`（17 个）与 `PWN_FILE_TOOLS`（4 个）补齐文件契约，并补 3 个 Pwn 工具的 consumes；`manifest.v2.json` 重建为 **347 工具 / 59 契约 / 14 包 / `2.0.0-rc1`**，`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。
+- **Rust Plan 引擎（新增 `v2/core/src/plan_rev_pwn.rs` + 扩展 `plan.rs`）**：`CHAIN_METAS` 扩到 **19 条**（15 Web + 4 文件链：`reverse_flag_hunt` / `reverse_format` / `reverse_pack` / `pwn_triage`），支持别名归一化、本地文件路径识别与绕过 URL 校验/目标白名单、文件存在性校验与 `probe` 证据评分；`plan_execute_selected` 分发 Reverse/Pwn 阶段；`workspace.rs` writeup 支持 `target.file`。
+- **Reverse 阶段**：`reverse_flag_hunt` 跑 `secret_scan` → 未命中则 `strings_scan --grep flag`，命中即 `FlagFound`；`reverse_format` 跑 `magic_sniff` / `rev_compiler_id` 识别 ELF/PE/PYC/WASM/Java/DEX/Mach-O/APK/ZIP/图片/文本等类型，按类型执行 follow-up（`rev_pyc_info`、`elf_parse`、`pe_parse`、`rev_wasm_info`、`rev_java_class`、`rev_dex_info`、`rev_macho_info`、`rev_apk_info`、`archive_probe`、`stego_check`、`strings_scan`、`entropy_map`、`upx_helper` 等）并写 `rev.kind/compiler/followups`；`reverse_pack` 跑 `rev_compiler_id` / `packer_id` / 熵值与 `upx_helper` 兜底。
+- **Pwn 阶段**：`pwn_triage` 执行 `pwn_elf_checksec` → `secret_scan` → `pwn_elf_got_symbols` → `pwn_rop_find` → `pwn_pie_leak_plan` → `pwn_rop_planner`，产出 `pwn.arch / pwn.protections / pwn.strategy / pwn.gadget_count` 等事实并停在 `pwn_strategy` 决策卡：提供「按推荐生成 ret2libc 利用模板」「改用 ret2text 模板（直接覆盖返回地址）」「保留现场，手动调整」三项；选择模板后调用 `pwn_overflow_template` 把 `scripts/exp.py` 写入工作区并登记产物（`pwn.exp_path=scripts/exp.py`、`pwn.exp_style=ret2libc|ret2text`），manual 分支不再执行动作并保留现场。显式 `problem_type=pwn` 时只保留 Pwn 候选，避免 ELF 内嵌 flag 时被 `reverse_flag_hunt` 抢跑；文件模式探测耗尽时的分支文案/动作改为本地文件语义（不再给 SQLi 的「清空引号/改走时间盲注」）。
+- **同工作区重跑隔离（真机复验修复）**：`Plan` 新增 `action_baseline` / `flag_baseline`（serde default），新 Plan 只同步基线之后的动作、只认本轮新增动作里的 flag；新 Plan 开始时清理上一轮 `rev.*` / `pwn.*` / `web.chain` / 不适用的 `target.*` 事实并清除旧 `flag` 事实；`plan_execute_selected` 完成 Done 后再次同步节点，把未执行的 pending 探测/骨架节点标为 Skipped（PYC 静态分流由 6/7 步变为 7/7 步 100%，不再残留「下一步·探测假设」）；`pwn_overflow_template` 完成后只认本次动作命中的 flag，不再把工作区历史旧 flag 串进当前 Plan 导致误报 `FlagFound`。
+- **前端**：`types.ts` `WebChain` 追加 4 条文件链；`logic.ts` 新增 `FILE_CHAINS` / `ALL_CHAINS` / `isFileChain`、`FACT_HINTS` 补 `target.file/rev.*/pwn.*`、`expectedFactsForChain` 补文件链、`looksLikeLocalFilePath()` / `parseGlobalInput()` 支持本地路径（含扩展名/反斜杠并排除 scheme URL）、`PLAN_TYPE_OPTIONS` 追加 `Reverse · 本地文件逆向` / `Pwn · 本地 ELF 编排`（17 → 19 项）；`store.svelte.ts` 本地文件目标跳过 URL 校验与 `check_target` 白名单预检、切换 reverse/pwn 清空默认靶场 URL、新 Plan 开始时清空旧 toast；`PlanView.svelte` 目标标签改「目标 URL / 本地文件」、附件 label/placeholder 注明 ELF/PYC/APK、Done 显示「流程已完成」并在 `done / needs_decision / flag_found / failed` 时隐藏「继续执行」、flag 横幅只在当前 Plan 真正命中时高亮；`mock.ts` 支持本地文件 Reverse/Pwn 全流程（4 假设、flag_found、Pwn 决策卡、ret2libc/ret2text 生成 `scripts/exp.py` 并登记产物、manual 保留现场）；`rev-pwn.test.ts` 新增 6 个测试。
+- **测试**：Rust core 全量 `cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **34 unit + 22 invariants = 56 passed / 0 failed**（invariants 122.46s）；新增 `plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts`、`plan_engine_reverse_rerun_same_workspace_ignores_previous_actions_and_flags` 等回归，覆盖 Reverse flag hunt / PYC 静态分流（含 Done 后无 pending 节点断言）/ Pwn 决策与 ret2libc 模板 / 弱保护 ret2text 与 manual 分支 / 同工作区旧动作旧 flag 旧事实隔离；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`；前端 `npm test -- --run` → **54 passed（6 files）**，`npm run check` → **0 errors / 24 warnings**，`npm run build` 成功。
+- **Windows 真机验收（PC-20261228QECA，2026-12-31，Tauri debug + 生产构建 `vite preview` 1420 + 临时 CDP）**：① 初始页题型下拉含 Reverse/Pwn 且自定义题型输入框保留，选 reverse/pwn 自动清空默认靶场 URL；② Reverse `sample.bin`（仅附件）→ `flag{rev_pwn_fixture_9a2c}`、5/5 步、`FlagFound`；③ 同工作区切换 `nflag.pyc` → `rev.kind=Python 字节码 PYC`、`rev.compiler=未识别/无签名匹配`、`rev.followups=magic_sniff, rev_compiler_id, rev_pyc_info`、7/7 步 100%「流程已完成」、无旧 flag 横幅；④ 切换到 Pwn `elf_hard_clean.elf` → 7/7 步停在「待选择」，`pwn.strategy=ret2libc`、`pwn.protections=PIE 开 · Canary 开 · NX 开 · RELRO Full RELRO · amd64`，左侧不再出现旧 `rev.kind`；选择「按推荐生成 ret2libc 利用模板」→ 8/8 步 100%「流程已完成」，status=done、flag=null、`pwn.exp_path=scripts/exp.py`、`pwn.exp_style=ret2libc`、artifacts 含 `scripts/exp.py`，无旧 flag 误报。截图 6 张存项目目录 `screenshots_rc1_rev_pwn/`（01 初始页、02 Reverse flag 命中、03 PYC 分流完成、04 Pwn 决策卡、04b 决策选项展开、05 exp.py 模板生成完成），`REPORT.md` 同步记录。
+- **状态**：保持 `2.0.0-rc1`；未重新打包 MSI/zip、未发新 Release（14 包哈希仍指向 rc1 已发布构建）；本工作区功能已提交并推送 `v2` 分支，未动 `main`。
 
 - **manifest SHA-256 回填**：`v2/manifest/build_manifest_v2.py` 增加可选哈希源 `v2/manifest/package_sha256.json`（`{"version":"2.0.0-rc1","assets":{asset:sha256}}`），生成 `manifest.v2.json` 时自动把 14 个包的 `sha256` 从 `null` 回填为对应附件的 SHA-256；`cargo run --manifest-path v2/core/Cargo.toml -- manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
 - **确定性发布包**：新增 `v2/packaging/build_release_packages.py`，按 manifest 包映射收集运行文件生成确定性 zip（固定时间 `2026-12-31 00:00:00`、路径排序、deflate 9），每个 zip 内置 `pack.json`，不把 `manifest.v2.json` 放进 zip 以避免自哈希循环。`core` 1 个 + `default` 7 个（web/pwn/crypto/reverse/misc/traffic/ai-security）+ `ondemand` 6 个（academy/cloud/chain/mobile/ops/full-offline），共 14 包；`full-offline` 覆盖 manifest 全部 341 个工具入口（396 文件 / 1,254,203 B）。全部 zip 通过 SHA-256 与 manifest 一致性、`testzip`、路径安全（无 `..`/绝对路径/冒号）校验。
@@ -195,10 +207,10 @@ v2/
 │   └── BETA2_SCOPE.md         # beta2 算法/Plan/GUI + Web 全链范围与验收
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
-│   └── manifest.v2.json       # schema=2，当前工作区 347 工具 / 35 个 Web/SQLi 契约 / 14 个插件包（已发布 rc1 附件为 341 工具构建）
+│   └── manifest.v2.json       # schema=2，当前工作区 347 工具 / 59 个 Web/Reverse/Pwn 契约 / 14 个插件包（已发布 rc1 附件为 341 工具构建）
 ├── core/                      # Rust core（ctfkit-core 2.0.0-rc1，库 + CLI）
-│   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,ai,main}.rs
-│   └── tests/invariants.rs    # 16 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/AI chat mock server/Web 全链含 sqli_err、xss、nosql、crlf、hdr）
+│   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,plan_rev_pwn,ai,main}.rs
+│   └── tests/invariants.rs    # 22 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/AI chat mock server/Web 全链含 sqli_err、xss、nosql、crlf、hdr + Reverse/Pwn 文件链）
 ├── sidecar/
 │   └── ctfkit_sidecar.py      # Python sidecar（exec / run-script / probe / llm）
 ├── tools/
@@ -335,7 +347,7 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-rc1**（预发布节点：原生保存 / 打开 / 文件夹对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` 全自动链；基于 canary3 的按需方向包 / 离线全量包下载、SHA-256 校验、本地缓存与离线导入，canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
+- 当前版本：**2.0.0-rc1**（预发布节点：原生保存 / 打开 / 文件夹对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` 全自动链；rc1 后续工作区继续加入 NoSQL/CRLF/HDR、AI 助手 / AI Security 工作台与 Reverse/Pwn 本地文件编排；基于 canary3 的按需方向包 / 离线全量包下载、SHA-256 校验、本地缓存与离线导入，canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
 - 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`。
 - 仅在关键节点打预发布标签并发布安装包；**rc1 已推送 `v2` 分支并发布 `v2.0.0-rc1` GitHub 预发布（Windows MSI + 14 个 zip + SHA256SUMS.txt），未动 main**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
@@ -349,4 +361,4 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载（14 包哈希仍指向已发布 rc1 构建，工作区新工具待下个打包节点重新生成）。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链与 AI 助手 / AI Security 攻防工作台已在 rc1 后续工作区接入（347 工具 / 35 契约 / 15 链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn 本地文件 Plan 编排已在 rc1 后续工作区接入（347 工具 / 59 契约 / 15 条 Web 链 + 4 条文件链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Crypto/Misc/Traffic 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。

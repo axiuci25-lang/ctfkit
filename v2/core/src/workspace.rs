@@ -261,6 +261,8 @@ impl Workspace {
         ));
         if let Some(url) = self.facts.get("target.url") {
             s.push_str(&format!("- 目标：`{url}`\n"));
+        } else if let Some(file) = self.facts.get("target.file") {
+            s.push_str(&format!("- 目标文件：`{file}`\n"));
         }
         s.push('\n');
         s.push_str("## Flag\n\n");

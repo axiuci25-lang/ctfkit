@@ -30,7 +30,7 @@ import type {
   WebChain,
   WorkspaceSnapshot
 } from './types';
-import { parseGlobalInput, validateHttpUrl, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
+import { parseGlobalInput, validateHttpUrl, looksLikeLocalFilePath, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
 import { DEMO_LAB_CHALLENGES } from './labRefs';
 import {
   AI_CONFIG_STORAGE_KEY,
@@ -1265,6 +1265,10 @@ class AppState {
   setPlanType(id: string) {
     this.planType = id;
     this.planCustomType = '';
+    // 切到本地文件链（Reverse/Pwn）时，清掉默认靶场 URL，让目标/附件走本地文件路径
+    if ((id === 'reverse' || id === 'pwn') && this.planTarget.trim() && !looksLikeLocalFilePath(this.planTarget)) {
+      this.planTarget = '';
+    }
   }
 
   buildPlanInput(): PlanInput {
@@ -1279,8 +1283,15 @@ class AppState {
 
   async startPlanFromGlobal(text: string) {
     const parsed = parseGlobalInput(text);
-    if (parsed.target) this.planTarget = parsed.target;
-    if (parsed.attachment) this.planAttachment = parsed.attachment;
+    if (parsed.target) {
+      this.planTarget = parsed.target;
+      this.planAttachment = '';
+    }
+    if (parsed.attachment) {
+      // 全局输入是本地文件路径：清空默认 URL 并写入附件路径（后端 target 为空时用 attachment 兜底走 Reverse/Pwn）
+      this.planAttachment = parsed.attachment;
+      this.planTarget = '';
+    }
     this.globalInput = parsed.description ?? '';
     await this.startPlan();
   }
@@ -1292,14 +1303,16 @@ class AppState {
       this.toast('warn', '请输入目标 URL / 附件路径 / 题目描述');
       return;
     }
-    // M2：前端 URL 格式校验 + 中文错误提示（避免非法 URL 触发后端/JS 裸 TypeError）
-    if (input.target) {
+    const targetIsFile = input.target ? looksLikeLocalFilePath(input.target) : false;
+    // M2：前端 URL 格式校验 + 中文错误提示（避免非法 URL 触发后端/JS 裸 TypeError）；
+    // 本地文件目标（Reverse/Pwn）不走 URL 校验/白名单授权，直接交给后端校验文件存在。
+    if (input.target && !targetIsFile) {
       const verdict = validateHttpUrl(input.target);
       if (!verdict.ok) {
         this.toast('warn', verdict.error);
         return;
       }
-    } else if (input.description) {
+    } else if (!input.target && input.description) {
       const m = input.description.match(/https?:\/\/\S*/i);
       if (m) {
         const verdict = validateHttpUrl(m[0]);
@@ -1310,11 +1323,12 @@ class AppState {
       }
     }
     const budget = this.budgetFields();
+    this.toasts = [];
     this.busy = true;
     this.lastOutcome = null;
     try {
       // 白名单预检（未授权立即弹确认框，不执行任何工具）
-      if (input.target) {
+      if (input.target && !targetIsFile) {
         let auth: TargetDecision;
         try {
           auth = await invokeCmd<TargetDecision>('check_target', { url: input.target, scan: true });

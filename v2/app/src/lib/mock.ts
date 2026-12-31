@@ -24,6 +24,7 @@ import type {
   WhitelistEntry,
   WorkspaceSnapshot
 } from './types';
+import { looksLikeLocalFilePath } from './logic';
 
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
@@ -980,8 +981,200 @@ export class MockBackend {
     };
   }
 
+  private mockPlanTarget(input: PlanInput): string {
+    const direct = (input.target || '').trim() || (input.attachment || '').trim();
+    if (direct) return direct;
+    const desc = input.description || '';
+    const url = (desc.match(/https?:\/\/\S+/) ?? [''])[0];
+    if (url) return url;
+    const tok = desc
+      .split(/\s+/)
+      .map((s) => s.replace(/[，。；;"'()<>\[\]]/g, ''))
+      .find((s) => looksLikeLocalFilePath(s));
+    return tok ?? '';
+  }
+
+  /** Mock：本地文件（Reverse/Pwn）Plan，无 URL / 授权流程；返回结构对齐 Rust 文件模式 */
+  private buildMockLocalPlan(input: PlanInput, budgetInput: Partial<PlanBudget> | undefined, target: string): Plan {
+    const budget: PlanBudget = {
+      max_parallel: 3, max_candidates_per_round: 8, max_requests: 24, max_duration_s: 180, max_cost: 40,
+      requests_used: 0, elapsed_ms: 0, cost_used: 0, over_budget: false, over_budget_reason: null,
+      ...(budgetInput ?? {})
+    };
+    const explicit = (input.problem_type || '').trim().toLowerCase();
+    const combined = `${input.problem_type} ${input.description} ${input.attachment} ${target}`.toLowerCase();
+    const pwnStrong = ['pwn', 'rop', 'ret2', '栈溢出', '堆溢出', '溢出', 'canary', 'checksec', 'libc', 'got', 'exp'];
+    const explicitReverse = ['reverse', 'reverse_format', 'reverse_flag_hunt', 'reverse_pack', '逆向', 'rev'].includes(explicit);
+    const explicitPwn = ['pwn', 'pwn_triage', '二进制作战', '栈溢出', 'rop', 'ret2libc'].includes(explicit);
+    const isPwn = explicitPwn || (!explicitReverse && pwnStrong.some((k) => combined.includes(k)));
+    const low = target.toLowerCase();
+    const reverseKind = low.endsWith('.pyc') || low.endsWith('.pyo')
+      ? 'Python 字节码 PYC'
+      : (low.endsWith('.elf') || low.endsWith('.so') || low.endsWith('.bin') || low.endsWith('.out'))
+        ? 'ELF 可执行/共享库'
+        : (low.endsWith('.apk') || low.endsWith('.zip'))
+          ? 'ZIP 容器（zip/jar/apk/office）'
+          : '未知格式（按熵值/字符串继续）';
+    this.flags = [];
+    delete this.facts.flag;
+    delete this.facts.flags;
+    this.fact('target.file', target, 'plan');
+    const algo: Plan['algorithm'] = {
+      name: 'CTFkit Plan Engine', search: 'best-first search + 失败回溯（mock 本地文件模式）', heuristic: '响应差异 + 置信度 + 代价 + 人工优先级',
+      scoring_formula: this.score(0, 0.5, 2).formula, scoring_version: 'beta5-score-v2',
+      budget_policy: '超预算暂停：继续 / 收窄 / 停止'
+    };
+    const basePlan = (opts: {
+      chain: string; family: string; hypotheses: Hypothesis[]; nodes: PlanNode[]; edges: Plan['edges'];
+      status: Plan['status']; message: string; decision: DecisionPoint | null; flag: string | null; active: string;
+      title?: string;
+    }): Plan => ({
+      schema: 1, id: `plan-mock-${Date.now()}`, title: opts.title ?? '通用 CTF Plan',
+      created_at: now(), updated_at: now(),
+      input: { ...input, target, attachment: input.attachment || target },
+      detected: { chain: opts.chain, family: opts.family, reason: `mock 本地文件识别：${opts.chain}` },
+      status: opts.status, message: opts.message,
+      budget: { ...budget, requests_used: Math.min(this.actions.length, budget.max_requests) },
+      hypotheses: opts.hypotheses, nodes: opts.nodes, edges: opts.edges, decision: opts.decision,
+      active_hypothesis: opts.active, flag: opts.flag, algorithm: algo,
+      llm: { enabled: false, backend: 'remote', endpoint: null, model: null, api_key_env: null, temperature: 0.2, device: null, model_path: null, semantic_model_path: null, semantic_weight: 0.05, timeout_s: 30 },
+      reflections: [], round: 1
+    });
+    const rootNode = (chain: string, reason: string): PlanNode => ({
+      id: 'n-root', title: '识别本地文件并生成候选假设', tool: null, hypothesis_id: null, kind: 'root', status: 'ok',
+      depends_on: [], overrides: {}, action_id: null, score: null, confidence: 0.9, cost: 0,
+      evidence: [reason], prune_reason: null, note: `本地文件模式：${target}`, attempts: 0
+    });
+    const hypOf = (chain: string, title: string, tool: string, status: Hypothesis['status'], conf: number, cost: number, evidence: string[], prune: string | null = null): Hypothesis => {
+      const detail = this.score(status === 'selected' ? 0.92 : 0.2, conf, cost, 0, evidence);
+      return {
+        id: `hyp-${chain}`, chain, title, description: `探测工具 ${tool} · 本地文件链`, status,
+        score: detail.utility, confidence: conf, cost, response_diff: status === 'selected' ? 0.92 : 0, priority: 0,
+        score_detail: detail, probe_tool: tool, probe_done: status !== 'candidate', overrides: {},
+        evidence, prune_reason: prune, source: 'heuristic', parallel_group: 'round-1'
+      };
+    };
+    if (isPwn) {
+      const steps: { tool: string; title: string; evidence: string }[] = [
+        { tool: 'secret_scan', title: '扫描 ELF 内嵌 flag / 敏感字符串', evidence: '未发现内嵌 flag' },
+        { tool: 'pwn_elf_got_symbols', title: '解析 GOT / PLT 重定位符号', evidence: '泄露函数建议 puts' },
+        { tool: 'pwn_rop_find', title: '扫描 ROP gadgets（pop rdi / ret / syscall）', evidence: 'gadgets: pop rdi; ret / ret / syscall' },
+        { tool: 'pwn_pie_leak_plan', title: '生成 PIE / libc 泄露路线', evidence: 'PIE 开启 → 先 puts(puts@got) 泄露 libc' },
+        { tool: 'pwn_rop_planner', title: '规划 ret2libc ROP 链（system("/bin/sh")）', evidence: 'verdict=plannable · missing=[]' }
+      ];
+      const probeAction = this.addAction('pwn_elf_checksec', '保护检查（checksec）', { file: target });
+      probeAction.stdout = '[mock] PIE enabled · Canary found · NX enabled · Full RELRO · amd64';
+      const nodes: PlanNode[] = [rootNode('pwn_triage', '本地 ELF 文件 + Pwn 关键词')];
+      const edges: Plan['edges'] = [];
+      nodes.push({
+        id: 'n-hyp-pwn_triage-probe', title: '探测假设：Pwn · 保护检查 / 泄露 / ROP 编排', tool: 'pwn_elf_checksec',
+        hypothesis_id: 'hyp-pwn_triage', kind: 'probe', status: 'ok', depends_on: ['n-root'], overrides: {},
+        action_id: probeAction.id, score: this.score(0.93, 0.93, 4, 0, ['pwn_elf_checksec 成功解析 ELF 保护']),
+        confidence: 0.93, cost: 4, evidence: ['PIE / Canary / NX / Full RELRO · amd64'], prune_reason: null,
+        note: '第 1 轮并行探测', attempts: 1
+      });
+      edges.push({ id: 'e-1', from: 'n-root', to: 'n-hyp-pwn_triage-probe', kind: 'dependency', label: '候选假设' });
+      let prev = 'n-hyp-pwn_triage-probe';
+      steps.forEach((s, i) => {
+        const act = this.addAction(s.tool, s.title, { file: target });
+        const id = `n-hyp-pwn_triage-step-${i + 1}`;
+        nodes.push({
+          id, title: s.title, tool: s.tool, hypothesis_id: 'hyp-pwn_triage', kind: 'step', status: 'ok',
+          depends_on: [prev], overrides: {}, action_id: act.id, score: this.score(0.8, 0.85, 1, 0, [s.evidence]),
+          confidence: 0.85, cost: 1, evidence: [s.evidence], prune_reason: null, note: null, attempts: 1
+        });
+        edges.push({ id: `e-${i + 2}`, from: prev, to: id, kind: 'dependency', label: '下一步' });
+        prev = id;
+      });
+      const facts: [string, string][] = [
+        ['pwn.arch', 'amd64'], ['pwn.bits', '64'], ['pwn.type', 'ET_DYN(共享库/PIE)'], ['pwn.entry', '0x401000'],
+        ['pwn.relro', 'Full RELRO'], ['pwn.nx', 'enabled'], ['pwn.canary', 'enabled'], ['pwn.pie', 'enabled'], ['pwn.fortify', 'disabled'],
+        ['pwn.protections', 'PIE 开 · Canary 开 · NX 开 · RELRO Full RELRO · amd64'],
+        ['pwn.pie_opt', 'on'], ['pwn.canary_opt', 'on'], ['pwn.relro_opt', 'full'], ['pwn.leak_func', 'puts'], ['pwn.got_symbol', 'puts'],
+        ['pwn.gadgets', 'ret | pop rdi; ret | pop rsi; ret | pop rdx; ret | syscall; ret'], ['pwn.gadget_count', '5'],
+        ['pwn.strategy', 'ret2libc'], ['pwn.strategy_label', 'ret2libc（泄露 libc）'],
+        ['pwn.rationale', 'NX 开启且找到 pop rdi; ret，可用 puts 泄露 libc 后 ret2libc；Canary 开启，需先泄露 canary 再覆盖（gadgets 覆盖：pop rdi=true, ret=true, syscall=true）'],
+        ['pwn.rop_verdict', 'plannable'], ['pwn.offset', '40'], ['pwn.host', '127.0.0.1'], ['pwn.port', '9999'],
+        ['pwn.tpl_arch', 'amd64'], ['pwn.tpl_style', 'ret2libc']
+      ];
+      for (const [k, v] of facts) this.fact(k, v, 'plan');
+      const decision: DecisionPoint = {
+        id: 'pwn_strategy', step: 'pwn', title: 'Pwn 利用路线选择',
+        reason: '保护检查：PIE 开 · Canary 开 · NX 开 · RELRO Full RELRO · amd64；泄露函数建议 puts；gadgets 5 种。推荐 ret2libc（NX 开启且找到 pop rdi; ret，可用 puts 泄露 libc 后 ret2libc）。选择路线后将生成 scripts/exp.py 模板，也可保留现场手动继续。',
+        options: [
+          { id: 'pwn-use-ret2libc', label: '按推荐生成 ret2libc 利用模板', detail: 'NX 开启且找到 pop rdi; ret；生成 scripts/exp.py 并登记为工作区产物', action: { tool: 'pwn_overflow_template', overrides: {}, note: 'pwn-template:ret2libc' } },
+          { id: 'pwn-use-ret2text', label: '改用 ret2text 模板（直接覆盖返回地址）', detail: '改用备选利用模板（保留已收集的保护信息 / GOT / gadgets 事实）', action: { tool: 'pwn_overflow_template', overrides: {}, note: 'pwn-template:ret2text' } },
+          { id: 'pwn-manual', label: '保留现场，手动调整', detail: '停止自动编排，保留全部 fact / 步骤输出；可改 pwn.tpl_style、pwn.offset 后自行运行模板工具', action: { tool: null, overrides: {}, note: 'pwn-manual' } }
+        ]
+      };
+      return basePlan({
+        chain: 'pwn_triage', family: 'pwn',
+        hypotheses: [
+          hypOf('pwn_triage', 'Pwn · 保护检查 / 泄露 / ROP 编排', 'pwn_elf_checksec', 'selected', 0.95, 4, ['本地 ELF + Pwn 关键词']),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.35, 1, ['非本轮主链'], '综合评分低于最佳假设，剪枝'),
+          hypOf('reverse_flag_hunt', 'Reverse · 敏感串 / flag 猎取', 'secret_scan', 'pruned', 0.3, 1, ['非本轮主链'], '综合评分低于最佳假设，剪枝'),
+          hypOf('reverse_pack', 'Reverse · 编译器 / 壳与熵值', 'rev_compiler_id', 'pruned', 0.2, 2, ['非本轮主链'], '综合评分低于最佳假设，剪枝')
+        ],
+        nodes, edges, status: 'needs_decision', message: 'Pwn 保护检查 / 泄露 / ROP 规划完成：请选择利用路线',
+        decision, flag: null, active: 'hyp-pwn_triage'
+      });
+    }
+    // Reverse mock：直接展示 flag 猎取命中 + 静态分流步骤
+    const flag = 'flag{mock_reverse_9a2c}';
+    const probeAction = this.addAction('magic_sniff', '文件魔数识别', { file: target });
+    probeAction.stdout = `[mock] 判定 : ${reverseKind} / 未命中时按扩展名兜底`;
+    const secretAct = this.addAction('secret_scan', '扫描内嵌 flag / 敏感串', { file: target }, flag);
+    const compilerAct = this.addAction('rev_compiler_id', '识别编译器 / 加壳特征', { file: target });
+    const pycAction = low.endsWith('.pyc') || low.endsWith('.pyo') ? this.addAction('rev_pyc_info', '解析 PYC 常量池 / 字节码线索', { file: target }) : null;
+    const stepsDef: { tool: string; title: string; act: RunRecord; evidence: string }[] = [
+      { tool: 'secret_scan', title: '扫描内嵌 flag / 敏感串', act: secretAct, evidence: `命中 flag: ${flag}` },
+      { tool: 'rev_compiler_id', title: '识别编译器 / 加壳特征', act: compilerAct, evidence: '未识别/无签名匹配' }
+    ];
+    if (pycAction) stepsDef.push({ tool: 'rev_pyc_info', title: '解析 PYC 常量池 / 字节码线索', act: pycAction, evidence: 'str_consts 命中 flag' });
+    const nodes: PlanNode[] = [rootNode('reverse_format', '本地文件（Reverse/Pwn）')];
+    const edges: Plan['edges'] = [];
+    nodes.push({
+      id: 'n-hyp-reverse_format-probe', title: '探测假设：Reverse · 文件格式识别与静态分流', tool: 'magic_sniff',
+      hypothesis_id: 'hyp-reverse_format', kind: 'probe', status: 'ok', depends_on: ['n-root'], overrides: {},
+      action_id: probeAction.id, score: this.score(0.88, 0.9, 1, 0, ['magic_sniff 识别出文件载体']),
+      confidence: 0.9, cost: 1, evidence: [`判定：${reverseKind}`], prune_reason: null, note: '第 1 轮并行探测', attempts: 1
+    });
+    edges.push({ id: 'e-1', from: 'n-root', to: 'n-hyp-reverse_format-probe', kind: 'dependency', label: '候选假设' });
+    let prev = 'n-hyp-reverse_format-probe';
+    stepsDef.forEach((s, i) => {
+      const id = `n-hyp-reverse_format-step-${i + 1}`;
+      nodes.push({
+        id, title: s.title, tool: s.tool, hypothesis_id: 'hyp-reverse_format', kind: 'step', status: 'ok',
+        depends_on: [prev], overrides: {}, action_id: s.act.id, score: this.score(0.8, 0.85, 1, 0, [s.evidence]),
+        confidence: 0.85, cost: 1, evidence: [s.evidence], prune_reason: null, note: null, attempts: 1
+      });
+      edges.push({ id: `e-${i + 2}`, from: prev, to: id, kind: 'dependency', label: '下一步' });
+      prev = id;
+    });
+    this.fact('rev.kind', reverseKind, 'plan');
+    this.fact('rev.compiler', '未识别/无签名匹配', 'plan');
+    this.fact('rev.followups', 'magic_sniff, rev_compiler_id' + (pycAction ? ', rev_pyc_info' : ''), 'plan');
+    this.fact('flag', flag, 'plan');
+    this.fact('flags', flag, 'plan');
+    this.flags = [flag];
+    return basePlan({
+      chain: 'reverse_format', family: 'reverse',
+      hypotheses: [
+        hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'selected', 0.96, 1, ['本地文件静态分流']),
+        hypOf('reverse_flag_hunt', 'Reverse · 敏感串 / flag 猎取', 'secret_scan', 'pruned', 0.88, 1, ['命中嵌入 flag'], 'reverse_format 主链优先'),
+        hypOf('reverse_pack', 'Reverse · 编译器 / 壳与熵值', 'rev_compiler_id', 'pruned', 0.3, 2, ['无编译器/壳特征'], '综合评分低于最佳假设，剪枝'),
+        hypOf('pwn_triage', 'Pwn · 保护检查 / 泄露 / ROP 编排', 'pwn_elf_checksec', 'rejected', 0.2, 4, ['非 ELF 目标'], 'pwn_elf_checksec 解析失败')
+      ],
+      nodes, edges, status: 'flag_found', message: `Reverse：secret_scan 命中嵌入的 flag（${reverseKind}）`,
+      decision: null, flag, active: 'hyp-reverse_format'
+    });
+  }
+
   private buildMockPlan(input: PlanInput, budgetInput?: Partial<PlanBudget>): Plan {
-    const target = (input.target || '').trim() || (input.description.match(/https?:\/\/\S+/) ?? [''])[0];
+    const target = this.mockPlanTarget(input);
+    if (!/^https?:\/\//i.test(target) && looksLikeLocalFilePath(target)) {
+      return this.buildMockLocalPlan(input, budgetInput, target);
+    }
     let parsed: URL | null = null;
     try { parsed = target ? new URL(target) : null; } catch { parsed = null; }
     const budget: PlanBudget = {
@@ -1114,10 +1307,23 @@ export class MockBackend {
   }
 
   plan_start(input: PlanInput, budget?: Partial<PlanBudget> | null): SqliOutcome {
-    if (!input.target?.trim() && !/https?:\/\//.test(input.description || '')) {
-      return { status: 'failed', message: '缺少目标 URL：请输入 URL / 附件 / 题目描述' };
+    const target = this.mockPlanTarget(input);
+    if (!target) {
+      return { status: 'failed', message: '缺少目标：请输入 URL / 本地文件路径 / 附件路径 / 题目描述' };
     }
-    const target = (input.target || '').trim() || (input.description.match(/https?:\/\/\S+/) ?? [''])[0];
+    if (!/^https?:\/\//i.test(target)) {
+      // 本地文件（Reverse/Pwn）模式：不走 URL 白名单授权
+      this.plan = this.buildMockPlan(input, budget ?? undefined);
+      if (this.plan.status === 'flag_found' && this.plan.flag) {
+        this.decision = null;
+        return { status: 'flag_found', flag: this.plan.flag, message: this.plan.message };
+      }
+      if (this.plan.decision) {
+        this.decision = this.plan.decision;
+        return { status: 'needs_decision', decision: this.plan.decision, message: this.plan.message };
+      }
+      return { status: 'done', message: this.plan.message };
+    }
     const auth = this.check_target(target, true);
     if (auth.status !== 'allowed') {
       // 未授权：只生成候选 Plan，不执行任何工具、不写事实/动作/产物
@@ -1158,7 +1364,17 @@ export class MockBackend {
 
   plan_resume(): SqliOutcome {
     if (!this.plan) return { status: 'failed', message: '当前工作区没有 Plan' };
-    const target = this.plan.input.target;
+    const target = this.mockPlanTarget(this.plan.input) || this.plan.input.target;
+    if (!/^https?:\/\//i.test(target)) {
+      if (this.plan.status === 'needs_decision' && this.plan.decision) {
+        this.decision = this.plan.decision;
+        return { status: 'needs_decision', decision: this.plan.decision, message: this.plan.message };
+      }
+      if (this.plan.status === 'flag_found' && this.plan.flag) {
+        return { status: 'flag_found', flag: this.plan.flag, message: this.plan.message };
+      }
+      return { status: 'done', message: this.plan.message || '本地文件 Plan 已完成（mock）' };
+    }
     const auth = this.check_target(target, true);
     if (auth.status !== 'allowed') return { status: 'needs_auth', auth, message: '目标尚未授权' };
     // mock：恢复 = 重新走一遍已授权目标
@@ -1183,6 +1399,44 @@ export class MockBackend {
       this.plan.status = 'running';
       this.plan.decision = null; this.decision = null;
       return this.plan_resume();
+    }
+    if (dp.id === 'pwn_strategy') {
+      if (!this.plan) return { status: 'failed', message: '没有 Plan' };
+      const plan = this.plan;
+      this.decision = null;
+      if (optionId === 'pwn-manual' || opt.action?.note === 'pwn-manual') {
+        plan.status = 'done'; plan.decision = null; plan.message = '已保留 Pwn 现场（保护信息/GOT/gadgets/ROP 规划均保留），可手动调整事实后自行生成或运行模板';
+        return { status: 'done', message: plan.message };
+      }
+      const style = optionId === 'pwn-use-ret2text' ? 'ret2text' : 'ret2libc';
+      const target = this.mockPlanTarget(plan.input) || plan.input.target;
+      const tpl = style === 'ret2libc'
+        ? `#!/usr/bin/env python3\n# CTFkit mock exp.py（ret2libc）\nfrom pwn import *\n\ncontext.log_level = "info"\n# arch: amd64 · offset: 40\nelf = ELF(${JSON.stringify(target)})\nlibc = ELF("./libc.so.6")\n# io = process(${JSON.stringify(target)})\n# io = remote("127.0.0.1", 9999)\npop_rdi = 0x401203  # TODO: 替换为 pwn_rop_find 实际地址\nret = 0x40101a\n# 1) 泄露 libc: puts(puts@got); 2) 计算 system / "/bin/sh"; 3) ret2libc\nprint("[*] ret2libc template ready")\n`
+        : `#!/usr/bin/env python3\n# CTFkit mock exp.py（ret2text）\nfrom pwn import *\n\ncontext.log_level = "info"\n# arch: amd64 · offset: 40\nelf = ELF(${JSON.stringify(target)})\n# io = process(${JSON.stringify(target)})\n# win = 0x401156  # TODO: 替换为后门 / win 函数地址\npayload = b"A" * 40 + p64(0x401156)\nprint("[*] ret2text template ready", len(payload))\n`;
+      this.files['scripts/exp.py'] = tpl;
+      if (!this.artifacts.find((a) => a.path === 'scripts/exp.py')) {
+        this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/exp.py', size: tpl.length, source: 'plan-pwn', created_at: now() });
+      }
+      const act = this.addAction('pwn_overflow_template', `按所选路线生成 ${style} 模板`, { style, arch: 'amd64' });
+      const hypId = plan.active_hypothesis || 'hyp-pwn_triage';
+      const stepIdx = plan.nodes.filter((n) => n.hypothesis_id === hypId && n.kind === 'step').length;
+      const stepId = `n-hyp-pwn_triage-step-${stepIdx + 1}`;
+      const prevNode = [...plan.nodes].reverse().find((n) => n.hypothesis_id === hypId);
+      plan.nodes.push({
+        id: stepId, title: `生成 ${style} 利用模板（scripts/exp.py）`, tool: 'pwn_overflow_template', hypothesis_id: hypId,
+        kind: 'step', status: 'ok', depends_on: prevNode ? [prevNode.id] : ['n-root'], overrides: {}, action_id: act.id,
+        score: this.score(0.9, 0.95, 1, 0, [`已选择方案：${opt.label}`]), confidence: 0.95, cost: 1,
+        evidence: [`生成 scripts/exp.py（${style}）`], prune_reason: null, note: null, attempts: 1
+      });
+      if (prevNode) plan.edges.push({ id: `e-${plan.edges.length + 1}`, from: prevNode.id, to: stepId, kind: 'dependency', label: '下一步' });
+      this.fact('pwn.strategy', style, 'user');
+      this.fact('pwn.tpl_style', style, 'user');
+      this.fact('pwn.exp_path', 'scripts/exp.py', 'plan-pwn');
+      this.fact('pwn.exp_style', style, 'plan-pwn');
+      plan.status = 'done'; plan.decision = null; plan.flag = null; plan.updated_at = now();
+      plan.message = `Pwn 利用模板已生成：scripts/exp.py（${style}）`;
+      plan.budget.requests_used = Math.min(this.actions.length, plan.budget.max_requests);
+      return { status: 'done', message: plan.message };
     }
     if (dp.id === 'plan_exhausted') {
       if (optionId === 'plan-manual') {
@@ -1230,6 +1484,12 @@ export class MockBackend {
     this.plan.active_hypothesis = hypothesisId;
     this.plan.detected.chain = h.chain;
     this.decision = null;
+    if (!/^https?:\/\//i.test(this.mockPlanTarget(this.plan.input) || this.plan.input.target)) {
+      this.plan.status = 'done';
+      this.plan.decision = null;
+      this.plan.message = `已切换到假设 ${h.id}（mock 本地文件模式）`;
+      return { status: 'done', message: this.plan.message };
+    }
     if (this.plan.input.target.includes(this.chainMeta(h.chain)?.path ?? '___')) {
       return this.plan_resume();
     }
@@ -1242,7 +1502,7 @@ export class MockBackend {
     if (!this.plan) return { status: 'failed', message: '没有 Plan' };
     const node = this.plan.nodes.find((n) => n.id === nodeId);
     if (!node) return { status: 'failed', message: `未知步骤：${nodeId}` };
-    if (node.tool) this.addAction(node.tool, `从步骤继续：${node.title}`, { url: this.plan.input.target });
+    if (node.tool) this.addAction(node.tool, `从步骤继续：${node.title}`, { file: this.mockPlanTarget(this.plan.input) || this.plan.input.target, url: this.plan.input.target });
     return this.plan_resume();
   }
 
@@ -1250,7 +1510,7 @@ export class MockBackend {
     if (!this.plan) return { status: 'failed', message: '没有 Plan' };
     const node = this.plan.nodes.find((n) => n.id === nodeId);
     if (!node?.tool) return { status: 'failed', message: '该步骤不可重跑' };
-    this.addAction(node.tool, `换策略重跑：${node.title}`, { url: this.plan.input.target, ...Object.fromEntries(Object.entries(overrides).map(([k, v]) => [k, String(v)])) });
+    this.addAction(node.tool, `换策略重跑：${node.title}`, { file: this.mockPlanTarget(this.plan.input) || this.plan.input.target, url: this.plan.input.target, ...Object.fromEntries(Object.entries(overrides).map(([k, v]) => [k, String(v)])) });
     return this.plan_resume();
   }
 

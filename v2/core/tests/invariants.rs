@@ -1091,3 +1091,278 @@ fn plan_llm_reflection_is_optional_and_semantic_branch_scored() {
     // 关闭 LLM 后不再调用
     drop(handle);
 }
+
+// ===================== rc1 Reverse / Pwn 本地文件编排 =====================
+
+fn write_pwn_fixture(ws_root: &Path, name: &str, hardened: bool) -> PathBuf {
+    let py = detect_python();
+    let p = ws_root.join(name);
+    let p_fwd = p.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("tests").to_string_lossy().replace('\\', "/");
+    let script = if hardened {
+        format!(
+            "import sys\nsys.path.insert(0, r'{tests_dir}')\nfrom test_pwn_tools import build_elf64\nelf = build_elf64(e_type=3, stack_flags=6, relro=True, bind_now=True, canary=True, fortify=False)\nextra = b'\\n' + bytes.fromhex('5fc35ec35ac30f05c3') + b'\\npop rdi; ret\\x00syscall; ret\\x00'\nopen(r'{p_fwd}', 'wb').write(elf + extra)\n"
+        )
+    } else {
+        format!(
+            "import sys\nsys.path.insert(0, r'{tests_dir}')\nfrom test_pwn_tools import build_elf64\nelf = build_elf64(e_type=2, stack_flags=7, relro=False, bind_now=False, canary=False, fortify=False)\nextra = b'\\n' + bytes.fromhex('5fc35ec35ac30f05c3') + b'\\npop rdi; ret\\x00'\nopen(r'{p_fwd}', 'wb').write(elf + extra)\n"
+        )
+    };
+    let st = Command::new(&py).arg("-c").arg(script).status().expect("run python fixture generator");
+    assert!(st.success(), "生成 Pwn ELF 夹具失败：{name}");
+    assert!(p.is_file());
+    p
+}
+
+#[test]
+fn plan_engine_reverse_flag_hunt_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let fixture = ws_root.join("sample.bin");
+    std::fs::write(&fixture, b"just some bytes\nflag{rev_pwn_fixture_9a2c}\nend\n").unwrap();
+    let target = fixture.to_string_lossy().to_string();
+
+    let out = s.plan_start_with_budget(plan_input(&target, "auto", "逆向题 flag"), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!(
+            "Reverse flag hunt 应命中 flag，实际: {other:?}；actions={:?}；hyps={:?}",
+            s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.flag.clone(), a.stdout.chars().take(100).collect::<String>())).collect::<Vec<_>>(),
+            s.ws.plan.as_ref().map(|p| p.hypotheses.iter().map(|h| (h.chain.clone(), format!("{:?}", h.status), h.response_diff, h.confidence, h.score)).collect::<Vec<_>>())
+        ),
+    };
+    assert_eq!(flag, "flag{rev_pwn_fixture_9a2c}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan.detected.family, "reverse");
+    assert!(plan.hypotheses.iter().any(|h| h.chain == "reverse_flag_hunt" && h.probe_tool.as_deref() == Some("secret_scan")));
+    assert_eq!(s.ws.facts.get("target.file"), Some(target.as_str()));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "secret_scan"), "应执行 secret_scan");
+    assert!(validate_plan_dag(&plan), "Reverse Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_reverse_rerun_same_workspace_ignores_previous_actions_and_flags() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let sample = ws_root.join("sample.bin");
+    std::fs::write(&sample, b"bytes\nflag{rev_pwn_prev_workspace_7c1d}\n").unwrap();
+    let first = s.plan_start_with_budget(plan_input(&sample.to_string_lossy(), "auto", "逆向 flag"), None);
+    assert!(matches!(first, SqliOutcome::FlagFound { .. }), "首轮 Reverse 应命中 flag，实际: {first:?}");
+    let prev_actions: Vec<String> = s.ws.actions.iter().map(|a| a.id.clone()).collect();
+    let prev_flags = s.ws.flags.len();
+    assert!(!prev_actions.is_empty());
+    assert!(prev_flags >= 1, "首轮命中后工作区应记录 flag");
+
+    let src = ws_root.join("clean.py");
+    std::fs::write(&src, b"a = 3 * 7\nprint(a)\n").unwrap();
+    let pyc = ws_root.join("clean.pyc");
+    let script = format!(
+        "import py_compile\npy_compile.compile(r'{}', cfile=r'{}', doraise=True)\n",
+        src.to_string_lossy().replace('\\', "/"),
+        pyc.to_string_lossy().replace('\\', "/")
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("compile pyc");
+    assert!(st.success());
+
+    let mut inp = plan_input("", "reverse", "pyc 静态分流");
+    inp.attachment = pyc.to_string_lossy().to_string();
+    let second = s.plan_start_with_budget(inp, None);
+    assert!(!matches!(second, SqliOutcome::FlagFound { .. }), "同一工作区重跑不应沿用上一轮 flag：{second:?}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_eq!(plan.flag_baseline, prev_flags, "新 Plan 应记录上一轮 flag 基线");
+    assert!(plan.action_baseline >= prev_actions.len(), "新 Plan 应记录上一轮动作基线");
+    for n in &plan.nodes {
+        if let Some(aid) = &n.action_id {
+            assert!(!prev_actions.contains(aid), "新 Plan 节点不应挂上一轮动作 {aid}（节点 {}）", n.id);
+        }
+    }
+    assert!(!plan.nodes.iter().any(|n| n.id.starts_with("n-act-")), "重跑不应把上一轮动作同步进新 Plan：{:?}", plan.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>());
+    assert_eq!(s.ws.facts.get("rev.kind").unwrap_or(""), "Python 字节码 PYC");
+    assert!(validate_plan_dag(&plan), "重跑 Reverse Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_reverse_format_pyc_triage_runs_followups() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let src = ws_root.join("src.py");
+    std::fs::write(&src, b"x = 1 + 2\nprint(x)\n").unwrap();
+    let pyc = ws_root.join("chall.pyc");
+    let py = detect_python();
+    let script = format!(
+        "import py_compile\npy_compile.compile(r'{}', cfile=r'{}', doraise=True)\n",
+        src.to_string_lossy().replace('\\', "/"),
+        pyc.to_string_lossy().replace('\\', "/")
+    );
+    let st = Command::new(&py).arg("-c").arg(script).status().expect("compile pyc");
+    assert!(st.success());
+
+    // 只填 attachment（模拟全局输入栏选附件），不填 target
+    let mut inp = plan_input("", "reverse", "pyc 逆向题");
+    inp.attachment = pyc.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(inp, None);
+    match &out {
+        SqliOutcome::Done { message } => assert!(message.contains("PYC"), "Done message: {message}"),
+        other => panic!("Reverse pyc 静态分流应 Done，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stdout.chars().take(60).collect::<String>())).collect::<Vec<_>>()),
+    }
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_eq!(s.ws.facts.get("rev.kind").unwrap_or(""), "Python 字节码 PYC");
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in ["magic_sniff", "rev_compiler_id", "rev_pyc_info"] {
+        assert!(tools.contains(&t), "应执行 {t}，实际: {tools:?}");
+    }
+    assert!(plan.nodes.iter().any(|n| n.tool.as_deref() == Some("rev_pyc_info") && n.action_id.is_some()), "follow-up 应落到 Plan 节点");
+    assert!(
+        !plan.nodes.iter().any(|n| n.status == ctfkit_core::plan::NodeStatus::Pending),
+        "Done 后不应残留 pending 节点（否则 UI 显示 6/7 步与下一步探测）: {:?}",
+        plan.nodes.iter().filter(|n| n.status == ctfkit_core::plan::NodeStatus::Pending).map(|n| n.title.clone()).collect::<Vec<_>>()
+    );
+    assert!(validate_plan_dag(&plan), "Reverse pyc Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_pwn_triage_ret2libc_decision_and_template() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let elf = write_pwn_fixture(&ws_root, "hard.elf", true);
+    let target = elf.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(plan_input(&target, "pwn", "栈溢出 ret2libc"), None);
+    let decision = match &out {
+        SqliOutcome::NeedsDecision { decision, .. } => decision.clone(),
+        other => panic!("Pwn 应停在 pwn_strategy 决策，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(80).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(decision.id, "pwn_strategy");
+    assert_eq!(decision.options.len(), 3);
+    let ids: Vec<&str> = decision.options.iter().map(|o| o.id.as_str()).collect();
+    assert!(ids.contains(&"pwn-use-ret2libc") && ids.contains(&"pwn-use-ret2text") && ids.contains(&"pwn-manual"), "options: {ids:?}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::NeedsDecision);
+    assert_eq!(s.ws.facts.get("pwn.arch"), Some("amd64"));
+    assert_eq!(s.ws.facts.get("pwn.nx"), Some("enabled"));
+    assert_eq!(s.ws.facts.get("pwn.canary"), Some("enabled"));
+    assert_eq!(s.ws.facts.get("pwn.pie"), Some("enabled"));
+    assert_eq!(s.ws.facts.get("pwn.relro_opt"), Some("full"));
+    assert_eq!(s.ws.facts.get("pwn.strategy"), Some("ret2libc"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in [
+        "pwn_elf_checksec", "secret_scan", "pwn_elf_got_symbols", "pwn_rop_find",
+        "pwn_pie_leak_plan", "pwn_rop_planner",
+    ] {
+        assert!(tools.contains(&t), "Pwn 编排应执行 {t}，实际: {tools:?}");
+    }
+    assert!(validate_plan_dag(&plan), "Pwn Plan DAG 必须无环");
+
+    // 选择推荐 ret2libc → 生成 scripts/exp.py
+    let out2 = s.plan_choose("pwn-use-ret2libc");
+    match &out2 {
+        SqliOutcome::Done { message } => assert!(message.contains("scripts/exp.py"), "Done: {message}"),
+        other => panic!("选择 ret2libc 后应 Done，实际: {other:?}"),
+    }
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_eq!(s.ws.facts.get("pwn.exp_path"), Some("scripts/exp.py"));
+    assert_eq!(s.ws.facts.get("pwn.exp_style"), Some("ret2libc"));
+    let exp = ws_root.join("scripts").join("exp.py");
+    let body = std::fs::read_to_string(&exp).expect("scripts/exp.py 应写入");
+    assert!(body.contains("from pwn import"), "模板应像 pwntools 脚本: {}", body.chars().take(120).collect::<String>());
+    assert!(body.to_ascii_lowercase().contains("ret2libc") || body.contains("libc"), "应为 ret2libc 模板");
+    assert!(s.ws.actions.iter().any(|a| a.tool == "pwn_overflow_template" && a.status == "ok"));
+    assert!(s.ws.artifacts.iter().any(|a| a.path == "scripts/exp.py"), "scripts/exp.py 应登记为产物");
+    assert!(validate_plan_dag(&plan2), "Pwn 模板阶段 Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_pwn_weak_nx_off_recommends_ret2text_and_manual_branch() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let elf = write_pwn_fixture(&ws_root, "weak.elf", false);
+    let target = elf.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(plan_input(&target, "pwn", "简单栈溢出 ret2text"), None);
+    let decision = match &out {
+        SqliOutcome::NeedsDecision { decision, .. } => decision.clone(),
+        other => panic!("Pwn 弱保护应停在 pwn_strategy，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+    };
+    assert_eq!(decision.id, "pwn_strategy");
+    assert_eq!(s.ws.facts.get("pwn.nx"), Some("disabled"));
+    assert_eq!(s.ws.facts.get("pwn.canary"), Some("disabled"));
+    assert_eq!(s.ws.facts.get("pwn.pie"), Some("disabled"));
+    assert_eq!(s.ws.facts.get("pwn.strategy"), Some("ret2text"));
+    assert!(decision.options.iter().any(|o| o.id == "pwn-use-ret2text"), "推荐选项应为 ret2text");
+    assert!(decision.reason.contains("ret2text"), "reason: {}", decision.reason);
+
+    // 选择备选/推荐 ret2text → 生成模板
+    let out2 = s.plan_choose("pwn-use-ret2text");
+    assert!(matches!(out2, SqliOutcome::Done { .. }), "ret2text 选择后应 Done: {out2:?}");
+    let exp = ws_root.join("scripts").join("exp.py");
+    let body = std::fs::read_to_string(&exp).expect("exp.py");
+    let low = body.to_ascii_lowercase();
+    assert!(low.contains("ret2text") || low.contains("win") || low.contains("backdoor") || low.contains("system"), "应为 ret2text 模板: {}", body.chars().take(160).collect::<String>());
+    assert_eq!(s.ws.facts.get("pwn.exp_style"), Some("ret2text"));
+    assert!(validate_plan_dag(&s.ws.plan.clone().unwrap()));
+
+    // 手动分支：重新生成同一文件 Plan → 选择「保留现场，手动调整」→ Done 且不再自动生成模板
+    let out3 = s.plan_start_with_budget(plan_input(&target, "pwn", "简单栈溢出 ret2text"), None);
+    assert!(matches!(out3, SqliOutcome::NeedsDecision { .. }), "第二次 Plan 应再次停在 pwn_strategy: {out3:?}");
+    let actions_before_manual = s.ws.actions.len();
+    let out4 = s.plan_choose("pwn-manual");
+    match &out4 {
+        SqliOutcome::Done { message } => assert!(message.contains("保留现场"), "manual Done: {message}"),
+        other => panic!("manual 应 Done，实际: {other:?}"),
+    }
+    assert_eq!(s.ws.actions.len(), actions_before_manual, "manual 不应再执行模板工具");
+    let plan_manual = s.ws.plan.clone().unwrap();
+    assert_eq!(plan_manual.status, ctfkit_core::plan::PlanStatus::Done);
+    assert!(plan_manual.decision.is_none());
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let sample = ws_root.join("sample.bin");
+    std::fs::write(&sample, b"bytes\nflag{pwn_prev_workspace_4b8e}\n").unwrap();
+    let first = s.plan_start_with_budget(plan_input(&sample.to_string_lossy(), "auto", "逆向 flag"), None);
+    assert!(matches!(first, SqliOutcome::FlagFound { .. }), "首轮 Reverse 应命中 flag: {first:?}");
+    assert!(!s.ws.flags.is_empty());
+    // 模拟上一轮 Reverse 静态分流遗留的链事实
+    s.ws.facts.set("rev.kind", "Python 字节码 PYC", "test");
+    s.ws.facts.set("rev.compiler", "stale-compiler", "test");
+    s.ws.facts.set("web.chain", "reverse_format", "test");
+
+    let elf = write_pwn_fixture(&ws_root, "hard_after_flag.elf", true);
+    let out = s.plan_start_with_budget(plan_input(&elf.to_string_lossy(), "pwn", "栈溢出 ret2libc"), None);
+    assert!(matches!(out, SqliOutcome::NeedsDecision { .. }), "Pwn 应停在 pwn_strategy: {out:?}");
+    assert_eq!(s.ws.facts.get("rev.kind"), None, "新 Plan 应清理上一轮 rev.* 链事实");
+    assert_eq!(s.ws.facts.get("rev.compiler"), None, "新 Plan 应清理上一轮 rev.* 链事实");
+    assert_eq!(s.ws.facts.get("flag"), None, "新 Plan 应清理上一轮 flag 事实");
+    let plan = s.ws.plan.clone().unwrap();
+    assert!(plan.flag.is_none(), "Pwn 分支点不应带旧 flag: {:?}", plan.flag);
+
+    let out2 = s.plan_choose("pwn-use-ret2libc");
+    match &out2 {
+        SqliOutcome::Done { message } => assert!(message.contains("scripts/exp.py"), "Done: {message}"),
+        other => panic!("选择 ret2libc 后应 Done（不能沿用工作区旧 flag），实际: {other:?}"),
+    }
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::Done, "模板生成完成不应误报 FlagFound");
+    assert!(plan2.flag.is_none(), "模板生成不应带出旧 flag: {:?}", plan2.flag);
+    assert_eq!(s.ws.facts.get("pwn.exp_path"), Some("scripts/exp.py"));
+    assert_eq!(s.ws.facts.get("pwn.exp_style"), Some("ret2libc"));
+    assert!(ws_root.join("scripts").join("exp.py").exists());
+    assert!(validate_plan_dag(&plan2));
+    s.ws.close().unwrap();
+}
