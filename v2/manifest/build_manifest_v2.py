@@ -134,7 +134,9 @@ CONTRACTS = {
         "direction": "web",
         "scan": True,
         "consumes": base_consumes([
-            consume("sqli.err_func", "func", "报错函数（err_payload 探测结果）", default="auto"),
+            # 注意：不直接消费 sqli.err_func —— err_payload 产出的 tag 是 `mysql-extractvalue` 这类
+            # 带前缀标识，脚本 --func 只认 extractvalue/updatexml/exp/geometrycollection/auto；
+            # solver 会归一化后显式传 --func，步骤卡直接执行时用默认 auto 兜底。
             consume("target.base", "base", "参数原始值"),
         ]),
         "produces": [

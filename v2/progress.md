@@ -7,6 +7,22 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
 
+## 2026-12-31 · rc1 推进（基于 canary3，未升版本号）：报错注入全自动链 `sqli_err`
+
+### 本轮完成
+- **Solver 新链 `sqli_err`**：`solver.rs` 的 `CHAINS` 扩到 10 条非 UNION 链；`oneclick_web` 对数字型目标默认空引号；`stage_err_payload` 调 `err_payload`，命中后通过 `normalize_err_fact` 把 `mysql-extractvalue` 等 tag 归一化为 `extractvalue`（原始 tag 存 `sqli.err_tag`，`sqli.err_func` 存归一化值）→ `stage_err_extract` 调 `err_extract`（`what=flag`、显式 `func`、未指定时 `max=600`），失败时用 `func=auto` 兜底一次；`err_payload` 无命中且 quote 非空自动清空 quote 重试一次；失败分支固定 2–3 选项（数字型重试 / 布尔盲注 / 时间盲注 / auto 再取，按已尝试过滤并截断到 3）。`continue_err_branch`、`choose_branch` 续跑与 `export_err_exp` 接入；导出脚本独立可用。
+- **Plan 引擎**：`CHAIN_METAS` 扩到 11 条并新增 `sqli_err`（probe `err_payload`、cost 8、follow `err_extract`）；`/vuln/err` 路径特征、`err/error/报错/extractvalue/updatexml/sqli_err` 关键词与精确别名；数字型默认空引号；`plan_probe_evidence` 对 `sqli.err_func` / `sqli.err_value` 给证据分；`plan_execute_selected` / `plan_select_and_execute` / `plan_resume_node` / `plan_rerun_node` 接入；LLM 反思系统提示词链列表加入 `sqli_err`。
+- **Manifest 契约修复**：`build_manifest_v2.py` 的 `err_extract` 移除 `sqli.err_func -> func` 直接消费（原值 `mysql-extractvalue` 不在 `--func` choices 中，会在直接执行步骤卡时 argparse 失败）；改由 solver 归一化显式传 `--func`，单独执行时用默认 `auto` 兜底。`manifest.v2.json` 重新生成（340 tools / 27 contracts / 14 packages / `2.0.0-canary3`）。
+- **前端**：`types.ts` `WebChain` 加 `sqli_err`；`logic.ts` `WEB_CHAINS` 新增 `sqli_err`（lab `http://127.0.0.1:8899/vuln/err?id=1`、`ERR`、步骤 `err_payload`/`err_extract`）、`PLAN_TYPE_OPTIONS` 13 项、`FACT_HINTS` 与 `expectedFactsForChain` 支持 `sqli.err_func` / `sqli.err_value`；`mock.ts` 的 `oneclick_web` 与 `buildMockPlan` 支持 `sqli_err` 识别/元数据/事实回填；`logic.test.ts` 更新 11 条链、13 项题型、期望事实与 10 条非 UNION mock 链断言。`src-tauri/src/lib.rs` 注释、`main.rs` CLI 帮助同步。
+- **测试**：`invariants.rs` 把 `sqli_err` 加入 `web_chains_end_to_end_on_local_lab`（校验动作顺序 `err_payload`→`err_extract`、归一化事实、独立 exp.py 复现、writeup/zip、临时工作区清理），并新增 `plan_engine_err_chain_end_to_end`（Plan auto 识别 `sqli_err`、DAG 无环、动作不误走其它利用链、`target.quote=""`、exp.py 独立复现）；`plan.rs` 单测新增 `normalize_chain_hint` 与 `explicit_sqli_err_numeric_url_detected_and_empty_quote`。
+
+### 验证
+- **VM 全量**：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **30 unit + 13 invariants = 43 passed / 0 failed**（invariants 95.27s）；`cargo run --quiet --manifest-path v2/core/Cargo.toml -- --repo . manifest-check` → `manifest v2: schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。
+- **Windows 前端**：`npx vitest run` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`npx svelte-check --tsconfig ./tsconfig.json` → 0 errors / 24 warnings；`npx vite build` 成功；`cargo build`（Tauri 应用，清理 CDP 后）成功，仅 `.rsrc merge failure` 链接警告。
+- **Windows 单测/环境说明**：Windows 直接跑 `cargo test` 时 30 unit 全过，invariants 11 passed / 2 failed（`json_file_output_runner_parses_web_scan_rows` 的 `act-1.json` 路径缺失、`plan_engine_bool_rerun_and_solver_interface` 缺 Python `z3`），均为该环境既有差异；同一提交在 VM 全量 43 passed 已确认与本次改动无关。
+- **Windows 真机复验（PC-20261228QECA）**：Tauri 应用 Plan 页题型选择 `SQLi · 报错注入`，填 `http://127.0.0.1:8899/vuln/err?id=1` → 首次授权确认 → 自动执行完成：`err_payload` 命中 `mysql-extractvalue`/`mysql-updatexml`（回显 `5.7.44-lab`）、`orderby_probe`/`ssti_scan` 并行探测未抢跑，`err_extract --func extractvalue --what flag` 返回 `flag{l4b_union_1s_e4sy}`；Plan 状态 `flag_found`、14 条事实（`sqli.err_func=extractvalue`、`sqli.err_tag=mysql-extractvalue`、`sqli.err_value=flag{l4b_union_1s_e4sy}`、`web.chain=sqli_err`、`target.quote=""`）、4/24 请求、NPU 语义先验（3761ms）与 NPU LLM 反思（13786ms）均成功；通过 Tauri `export_exp` 导出 `dialog_test_out\sqli_err_exp_ok.py`（2511 B），独立 `python` 运行输出 `[+] FLAG: flag{l4b_union_1s_e4sy}`；截图存 Windows 项目目录 `screenshots_rc1_sqli_err/01_sqli_err_plan_window.png`。验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 无监听。
+- **版本与发布**：保持 `2.0.0-canary3` 不升版本号；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。rc1 剩余清单：旧 1.x 数据导入、Windows `py -3` 精确参数、更多 Web 链（NoSQL/CRLF/HDR、xss/auto_scan）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
+
 ## 2026-12-31 · rc1 推进（基于 canary3，未升版本号）：原生保存 / 打开对话框
 
 ### 本轮完成

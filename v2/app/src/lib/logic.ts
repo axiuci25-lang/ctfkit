@@ -48,7 +48,9 @@ export const FACT_HINTS: Record<string, string> = {
   'sqli.tables': '库中的表名列表',
   'sqli.bool_value': '布尔盲注逐位取回的值',
   'sqli.time_value': '时间盲注逐位取回的值',
-  'web.chain': '当前使用的 Web 链（ssti/cmd/lfi/ssrf/xxe/upload/noalnum/sqli_bool/sqli_time）',
+  'sqli.err_func': '报错注入探测到的可用报错函数（extractvalue 等）',
+  'sqli.err_value': '报错注入分段取回的值',
+  'web.chain': '当前使用的 Web 链（ssti/cmd/lfi/ssrf/xxe/upload/noalnum/sqli_bool/sqli_time/sqli_err）',
   'web.param': '扫描命中的注入参数名',
   'web.scan_name': '扫描命中的漏洞类型',
   'web.scan_payload': '扫描阶段命中的探测载荷（如 {{7*7}}）',
@@ -95,6 +97,13 @@ export const WEB_CHAINS: WebChainInfo[] = [
     labUrl: 'http://127.0.0.1:8899/vuln/time?id=1',
     steps: ['time_calibrate', 'time_engine', '→ flag'],
     optionsPlaceholder: 'seconds=1; repeat=3', sqlLike: true
+  },
+  {
+    id: 'sqli_err', label: 'SQLi · 报错注入全自动', short: 'ERR',
+    hint: 'err_payload 自动探 extractvalue/updatexml 等报错回显 → err_extract 分段取 flag',
+    labUrl: 'http://127.0.0.1:8899/vuln/err?id=1',
+    steps: ['err_payload', 'err_extract', '→ flag'],
+    optionsPlaceholder: 'what=flag; sql=(SELECT flag FROM users LIMIT 1)', sqlLike: true
   },
   {
     id: 'ssti', label: 'SSTI · 模板注入', short: 'SSTI',
@@ -177,6 +186,7 @@ export function parseChainOptions(text: string): Record<string, string> {
 export function expectedFactsForChain(chain: string): string[] {
   if (chain === 'sqli_bool') return ['target.url', 'target.param', 'sqli.bool_value', 'flag'];
   if (chain === 'sqli_time') return ['target.url', 'target.param', 'sqli.time_value', 'flag'];
+  if (chain === 'sqli_err') return ['target.url', 'target.param', 'sqli.err_func', 'sqli.err_value', 'flag'];
   if (chain === 'sqli') return SQLI_EXPECTED_FACTS;
   const info = chainInfo(chain);
   if (info.id === chain) return ['target.url', 'web.evidence', 'flag'];
@@ -271,6 +281,7 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'sqli', label: 'SQLi · UNION', hint: 'UNION 回显注入闭环' },
   { id: 'sqli_bool', label: 'SQLi · 布尔盲注', hint: '自动校准引号 + 逐位二分' },
   { id: 'sqli_time', label: 'SQLi · 时间盲注', hint: '校准 sleep + 逐位提取' },
+  { id: 'sqli_err', label: 'SQLi · 报错注入', hint: 'err_payload 探报错函数 + err_extract 取 flag' },
   { id: 'ssti', label: 'SSTI', hint: '模板注入' },
   { id: 'cmd', label: '命令注入', hint: '命令分隔符 RCE' },
   { id: 'lfi', label: '路径穿越 / LFI', hint: '多级 ../ 读文件' },

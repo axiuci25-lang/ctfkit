@@ -181,7 +181,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `fact_set(key,value)` / `fact_delete(key)` | 手改（来源=user）/ 删除事实 |
 | `check_target(url,scan)` / `authorize_target(url,scan)` | 白名单校验 / 确认授权 |
 | `oneclick_sqli(url,param,quote,comment)` | SQLi 一把梭（兼容 beta1），返回 `{outcome, workspace}` |
-| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（10 条链），返回 `{outcome, workspace}` |
+| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（11 条链，rc1 新增 `sqli_err`），返回 `{outcome, workspace}` |
 | `plan_start(input, budget?)` | 通用 Plan 引擎入口：自动识别链/生成候选假设/DAG/预算；返回 `{outcome, workspace}` |
 | `plan_resume` / `plan_choose(option_id)` | 授权后继续 / 选择预算或耗尽决策选项 |
 | `plan_select_hypothesis(id)` | 手动选择候选假设并执行 |
@@ -249,7 +249,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `writeup.md` / zip 保持既有格式，含 `web.*` 事实与动作流。
 
 ### 11.5 前端（旧版说明，当前由 PlanView 承载）
-- `WEB_CHAINS`（`logic.ts`）保留 10 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
+- `WEB_CHAINS`（`logic.ts`）保留 11 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
 - 当前界面与 PlanView 说明见 §9、§13、§14。
 
 ### 11.6 VulnLab 新增靶位
@@ -290,7 +290,7 @@ Plan {
 ```
 
 ### 13.2 算法流程
-1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（10 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
+1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（11 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
 2. `plan_start_with_budget`：白名单校验（未授权只建 Plan 返回 `needs_auth`，不执行工具、不写事实/flag）；应用 `llm_pending`；数字型参数盲注默认 `quote=""`；进入 `plan_execute_frontier`。
 3. `plan_execute_frontier` 循环：
    - `best_next_candidate` 按 utility 排序取前 `max_candidates_per_round` 个未探测候选并行探测（同一时间最多 `max_parallel`）；

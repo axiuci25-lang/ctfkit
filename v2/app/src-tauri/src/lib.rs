@@ -318,7 +318,7 @@ fn oneclick_sqli(
     })
 }
 
-/// beta2：Web 全链一把梭（sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）。
+/// beta2：Web 全链一把梭（sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）。
 #[tauri::command(rename_all = "snake_case")]
 fn oneclick_web(
     state: tauri::State<'_, AppState>,

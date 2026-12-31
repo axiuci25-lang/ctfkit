@@ -443,6 +443,7 @@ export class MockBackend {
     const meta: Record<string, { scan: string; exploit: string; path: string; flag: string; title: string; kind: string }> = {
       sqli_bool: { scan: 'bool_compare', exploit: 'bool_engine', path: '/vuln/bool', flag: DEMO_FLAG, title: '布尔盲注全自动', kind: 'sqli_bool' },
       sqli_time: { scan: 'time_calibrate', exploit: 'time_engine', path: '/vuln/time', flag: DEMO_FLAG, title: '时间盲注全自动', kind: 'sqli_time' },
+      sqli_err: { scan: 'err_payload', exploit: 'err_extract', path: '/vuln/err', flag: DEMO_FLAG, title: '报错注入全自动', kind: 'sqli_err' },
       ssti: { scan: 'ssti_scan', exploit: 'ssti_exploit', path: '/vuln/ssti', flag: 'flag{mock_ssti_global}', title: 'SSTI 模板注入', kind: 'ssti' },
       cmd: { scan: 'cmd_inject', exploit: 'cmd_exploit', path: '/vuln/cmd', flag: 'flag{mock_cmd_cat_flag}', title: '命令注入', kind: 'cmd' },
       lfi: { scan: 'traversal_scan', exploit: 'lfi_exploit', path: '/vuln/path', flag: 'flag{mock_lfi_root}', title: '路径穿越/LFI', kind: 'lfi' },
@@ -506,6 +507,10 @@ export class MockBackend {
     this.fact('web.evidence', `[mock] ${m.exploit} 命中 ${m.flag}`, 'web');
     if (chain === 'sqli_bool') this.fact('sqli.bool_value', m.flag, 'bool_engine');
     if (chain === 'sqli_time') this.fact('sqli.time_value', m.flag, 'time_engine');
+    if (chain === 'sqli_err') {
+      this.fact('sqli.err_func', 'extractvalue', 'err_payload');
+      this.fact('sqli.err_value', m.flag, 'err_extract');
+    }
     this.fact('web.final_url', url, 'web');
     this.fact('web.flag', m.flag, 'solver');
     this.fact('flag', m.flag, 'web');
@@ -525,6 +530,7 @@ export class MockBackend {
       sqli: { scan: 'orderby_probe', exploit: 'union_probe', path: '/vuln/get', flag: DEMO_FLAG, title: 'SQLi · UNION 回显注入', short: 'UNION', cost: 5 },
       sqli_bool: { scan: 'bool_compare', exploit: 'bool_engine', path: '/vuln/bool', flag: DEMO_FLAG, title: 'SQLi · 布尔盲注', short: 'BOOL', cost: 12 },
       sqli_time: { scan: 'time_calibrate', exploit: 'time_engine', path: '/vuln/time', flag: DEMO_FLAG, title: 'SQLi · 时间盲注', short: 'TIME', cost: 14 },
+      sqli_err: { scan: 'err_payload', exploit: 'err_extract', path: '/vuln/err', flag: DEMO_FLAG, title: 'SQLi · 报错注入', short: 'ERR', cost: 8 },
       ssti: { scan: 'ssti_scan', exploit: 'ssti_exploit', path: '/vuln/ssti', flag: 'flag{mock_ssti_global}', title: 'SSTI · 模板注入', short: 'SSTI', cost: 2 },
       cmd: { scan: 'cmd_inject', exploit: 'cmd_exploit', path: '/vuln/cmd', flag: 'flag{mock_cmd_cat_flag}', title: '命令注入 · RCE', short: 'CMD', cost: 2 },
       lfi: { scan: 'traversal_scan', exploit: 'lfi_exploit', path: '/vuln/path', flag: 'flag{mock_lfi_root}', title: '路径穿越 / LFI', short: 'LFI', cost: 2 },
@@ -562,16 +568,16 @@ export class MockBackend {
       detected = Object.keys(this.chainMeta(explicit) ? { [explicit]: 1 } : {}).length ? explicit : null;
     }
     if (!detected) {
-      for (const [chain, m] of Object.entries({ sqli: { path: '/vuln/get' }, sqli_bool: { path: '/vuln/bool' }, sqli_time: { path: '/vuln/time' }, ssti: { path: '/vuln/ssti' }, cmd: { path: '/vuln/cmd' }, lfi: { path: '/vuln/path' }, ssrf: { path: '/vuln/ssrf' }, xxe: { path: '/vuln/xxe' }, upload: { path: '/vuln/upload' }, noalnum: { path: '/vuln/noalnum' } })) {
+      for (const [chain, m] of Object.entries({ sqli: { path: '/vuln/get' }, sqli_bool: { path: '/vuln/bool' }, sqli_time: { path: '/vuln/time' }, sqli_err: { path: '/vuln/err' }, ssti: { path: '/vuln/ssti' }, cmd: { path: '/vuln/cmd' }, lfi: { path: '/vuln/path' }, ssrf: { path: '/vuln/ssrf' }, xxe: { path: '/vuln/xxe' }, upload: { path: '/vuln/upload' }, noalnum: { path: '/vuln/noalnum' } })) {
         if (target.includes(m.path)) { detected = chain; break; }
       }
     }
     if (!detected) {
-      const keywords: [string, string][] = [['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'], ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
+      const keywords: [string, string][] = [['报错注入', 'sqli_err'], ['报错', 'sqli_err'], ['extractvalue', 'sqli_err'], ['updatexml', 'sqli_err'], ['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'], ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
       for (const [kw, chain] of keywords) if (combined.includes(kw)) { detected = chain; break; }
     }
     const topChain = detected ?? 'sqli';
-    const allChains = ['sqli', 'sqli_bool', 'sqli_time', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum'];
+    const allChains = ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum'];
     const hypotheses: Hypothesis[] = allChains.slice(0, budget.max_candidates_per_round).map((chain) => {
       const m = this.chainMeta(chain)!;
       const isTop = chain === topChain;
@@ -626,6 +632,10 @@ export class MockBackend {
       }
       if (topChain === 'sqli_bool') this.fact('sqli.bool_value', outcomeFlag!, 'bool_engine');
       if (topChain === 'sqli_time') this.fact('sqli.time_value', outcomeFlag!, 'time_engine');
+      if (topChain === 'sqli_err') {
+        this.fact('sqli.err_func', 'extractvalue', 'err_payload');
+        this.fact('sqli.err_value', outcomeFlag!, 'err_extract');
+      }
       this.fact('web.kind', topChain, 'web');
       this.fact('web.flag', outcomeFlag!, 'solver');
       this.fact('flag', outcomeFlag!, 'web');
@@ -650,7 +660,7 @@ export class MockBackend {
       schema: 1, id: `plan-mock-${Date.now()}`, title: '通用 CTF Plan',
       created_at: now(), updated_at: now(),
       input: { ...input, target },
-      detected: { chain: topChain, family: ['sqli', 'sqli_bool', 'sqli_time'].includes(topChain) ? 'sql' : 'web', reason: `mock 自动识别：${topChain}` },
+      detected: { chain: topChain, family: ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err'].includes(topChain) ? 'sql' : 'web', reason: `mock 自动识别：${topChain}` },
       status: injectable ? 'flag_found' : 'needs_decision', message: injectable ? `已命中 flag：${outcomeFlag}` : '候选假设均未命中，请选择下一步方案',
       budget: budgetState, hypotheses, nodes, edges, decision: injectable ? null : this.decision,
       active_hypothesis: `hyp-${topChain}`, flag: outcomeFlag,

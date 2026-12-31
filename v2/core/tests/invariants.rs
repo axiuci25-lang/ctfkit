@@ -401,6 +401,7 @@ fn web_chains_end_to_end_on_local_lab() {
          Some(serde_json::json!({"delay": "0"}).as_object().unwrap().clone())),
         ("sqli_time", format!("{base}/vuln/time?id=1"), "flag{l4b_union_1s_e4sy}",
          Some(serde_json::json!({"seconds": "0.05", "repeat": "1"}).as_object().unwrap().clone())),
+        ("sqli_err", format!("{base}/vuln/err?id=1"), "flag{l4b_union_1s_e4sy}", None),
     ];
     for (chain, url, expected, opts) in cases {
         let ws = Workspace::create_temp().unwrap();
@@ -425,6 +426,7 @@ fn web_chains_end_to_end_on_local_lab() {
             "noalnum" => vec!["noalnum_scan", "noalnum_exploit"],
             "sqli_bool" => vec!["bool_compare", "bool_compare", "bool_engine"], // 字符型探测为空后自动数字型重试
             "sqli_time" => vec!["time_calibrate", "time_engine"],
+            "sqli_err" => vec!["err_payload", "err_extract"],
             _ => unreachable!(),
         };
         assert_eq!(tools, expected_tools, "链 {chain} 动作顺序不对");
@@ -432,10 +434,16 @@ fn web_chains_end_to_end_on_local_lab() {
         assert_eq!(s.ws.facts.get("flag"), Some(flag.as_str()));
         if chain.starts_with("sqli_") {
             let has_value = s.ws.facts.get("sqli.bool_value").is_some()
-                || s.ws.facts.get("sqli.time_value").is_some();
-            assert!(has_value, "链 {chain} 应回填盲注结果事实");
+                || s.ws.facts.get("sqli.time_value").is_some()
+                || (s.ws.facts.get("sqli.err_func").is_some() && s.ws.facts.get("sqli.err_value").is_some());
+            assert!(has_value, "链 {chain} 应回填注入结果事实");
         } else {
             assert!(s.ws.facts.get("web.evidence").is_some(), "链 {chain} 应有 web.evidence 事实");
+        }
+        if chain == "sqli_err" {
+            assert_eq!(s.ws.facts.get("sqli.err_func"), Some("extractvalue"), "err_func 应归一化");
+            assert_eq!(s.ws.facts.get("sqli.err_tag"), Some("mysql-extractvalue"));
+            assert_eq!(s.ws.facts.get("sqli.err_value"), Some(flag.as_str()));
         }
 
         // 导出 exp.py 并独立运行复现 flag
@@ -640,6 +648,51 @@ fn validate_plan_dag(plan: &ctfkit_core::Plan) -> bool {
         }
     }
     seen == plan.nodes.len()
+}
+
+#[test]
+fn plan_engine_err_chain_end_to_end() {
+    let lab = LabGuard::start();
+    let url = format!("http://127.0.0.1:{}/vuln/err?id=1", lab.port);
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Plan 报错注入应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{l4b_union_1s_e4sy}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("sqli_err"), "自动识别应选中 sqli_err");
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert!(plan.hypotheses.iter().any(|h| h.chain == "sqli_err"
+        && h.status == ctfkit_core::plan::HypothesisStatus::Selected
+        && h.probe_done
+        && !h.evidence.is_empty()));
+    assert!(validate_plan_dag(&plan), "Plan DAG 应无环");
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    let pos_err = tools.iter().position(|t| *t == "err_payload").expect("应执行 err_payload 探测");
+    let pos_extract = tools.iter().position(|t| *t == "err_extract").expect("应执行 err_extract 取 flag");
+    assert!(pos_err < pos_extract, "应先 err_payload 再 err_extract: {tools:?}");
+    assert_eq!(tools.iter().filter(|t| **t == "err_payload").count(), 1, "数字型默认空引号不应重复探测: {tools:?}");
+    assert!(tools.iter().all(|t| !matches!(*t, "noalnum_exploit" | "time_engine" | "bool_engine")), "不应误走其它利用链: {tools:?}");
+    assert_eq!(s.ws.facts.get("web.chain"), Some("sqli_err"));
+    assert_eq!(s.ws.facts.get("sqli.err_func"), Some("extractvalue"));
+    assert_eq!(s.ws.facts.get("sqli.err_tag"), Some("mysql-extractvalue"));
+    assert_eq!(s.ws.facts.get("sqli.err_value"), Some(flag.as_str()));
+    assert_eq!(s.ws.facts.get("target.quote"), Some(""), "数字型 URL 应默认空引号");
+    // exp.py 导出可独立复现 flag
+    let exp = s.export_exp().expect("export_err_exp");
+    let code = std::fs::read_to_string(&exp).unwrap();
+    assert!(code.contains("TEMPLATES") && code.contains("extractvalue"), "err exp.py 应含报错模板: {}", &code[..code.len().min(300)]);
+    let rec = s.runner.run_user_script(&mut s.ws, "exp.py", &code, "python").expect("run err exp.py");
+    assert_eq!(rec.status, "ok", "err exp.py 运行失败: stderr={}", rec.stderr);
+    assert_eq!(rec.flag.as_deref(), Some(flag.as_str()), "err exp.py 应复现 flag: stdout={}", rec.stdout);
+
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
 }
 
 #[test]

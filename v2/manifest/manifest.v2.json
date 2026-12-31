@@ -2111,13 +2111,6 @@
       "default": "-- -"
      },
      {
-      "key": "sqli.err_func",
-      "arg": "func",
-      "label": "报错函数（err_payload 探测结果）",
-      "required": false,
-      "default": "auto"
-     },
-     {
       "key": "target.base",
       "arg": "base",
       "label": "参数原始值",

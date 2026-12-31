@@ -4,7 +4,7 @@
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 本次更新为 **2.0.0-canary3 节点**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载；版本号统一到 `2.0.0-canary3` 并重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
-> **rc1 推进中（2026-12-31，基于 canary3，暂未升版本号）**：接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框。详见下方「rc1 推进」。
+> **rc1 推进中（2026-12-31，基于 canary3，暂未升版本号）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）。详见下方「rc1 推进」。
 
 ## rc1 推进（基于 canary3，暂未升版本号）— 原生保存 / 打开对话框
 
@@ -18,7 +18,20 @@
   - 保存做题包：`zipDest` 为空时弹 `CTFkit · 保存做题包`，默认 `ctfkit-pack-20261231-135553.zip`、过滤器 `Zip 压缩包 (*.zip)`；保存 `pack_dialog_ok.zip`（13064 B，11 entries：`writeup.md`、`scripts/exp.py`、`.ctfkit/facts.json` 等），`zipDest` 回填保存路径并 toast 保存成功；手填路径 `typed_zip_ok.zip` 直接落盘不弹窗。
   - 插件离线包：插件面板点击「浏览离线 zip 文件」弹 `CTFkit · 选择离线包 zip`，过滤器 `离线包 Zip (*.zip)`；选定 `test_payloads\academy-payload.zip` 后 `#pkg-offline-path` 回填该路径。
   - 截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）；测试后已移除临时 CDP `additionalBrowserArgs` 并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
-- **rc1 剩余清单（未完成）**：旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（报错 / NoSQL / CRLF / HDR、xss/auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
+- **rc1 剩余清单（未完成）**：旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（NoSQL / CRLF / HDR、xss/auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
+
+## rc1 推进（基于 canary3，暂未升版本号）— 报错注入全自动链 `sqli_err`
+
+- **新链接入**：`v2/core/src/solver.rs` 增加 `sqli_err` 全自动链：`stage_err_payload` 调 `err_payload`，命中报错回显后归一化函数 tag（`mysql-extractvalue` → `extractvalue`，保留 `sqli.err_tag` 原始值、`sqli.err_func` 存归一化值）→ `stage_err_extract` 以 `what=flag`、`func=<归一化>`、`max=600` 调 `err_extract` 分段取 flag；无命中且 quote 非空时自动清空 quote 重试一次（数字型）；提取为空时按 `auto` 兜底换报错函数重试一次；失败给 2–3 个分支（数字型重试 / 改走布尔盲注 / 改走时间盲注）。
+- **Plan 引擎**：`plan.rs` `CHAIN_METAS` 扩到 11 条（`sqli_err`：probe `err_payload`、成本 8、后续节点 `err_extract`）；`/vuln/err` 路径特征、`报错注入/报错/extractvalue/updatexml/error/err` 关键词与精确别名、数字型默认空引号、`plan_probe_evidence` 报错回显证据、`plan_execute_selected` / `plan_resume_node` / `plan_rerun_node` 续跑与重跑全部接入；Plan 真机自动识别 `sqli_err`，命中 flag 实测 4/24 请求（3 路并行探测 `err_payload` / `orderby_probe` / `ssti_scan` + `err_extract`，约 1s；含 NPU 语义先验 3761ms 与 NPU LLM 反思 13786ms）。LLM 系统提示词链列表同步加入 `sqli_err`。
+- **导出**：`export_err_exp` 生成独立报错注入复现脚本（标准库 urllib，内置 extractvalue/updatexml/exp/geometrycollection 模板，分段 30 字符、最多 600 字符，自动打印 `FLAG`）；工作区 `scripts/exp.py` / writeup / 做题包 zip 全链路可导出。
+- **Manifest 契约修复**：`build_manifest_v2.py` 中 `err_extract` 不再直接消费 `sqli.err_func`（原值 `mysql-extractvalue` 不属于脚本 `--func` 选项，直接执行步骤卡会 argparse 报错）；改由 solver 归一化后显式传 `--func`，单独执行时默认 `func=auto` 兜底；`manifest.v2.json` 重新生成（340 工具 / 27 契约 / 14 包 / `2.0.0-canary3`）。
+- **前端**：`WebChain` / `WEB_CHAINS` 新增 `sqli_err`（默认靶场 `http://127.0.0.1:8899/vuln/err?id=1`、`ERR`、选项占位 `what=flag; sql=...`）；`PLAN_TYPE_OPTIONS` 扩到 13 项（新增「SQLi · 报错注入」）；`FACT_HINTS` / `expectedFactsForChain` 支持 `sqli.err_func`、`sqli.err_value`；MockBackend 的 `oneclick_web` 与 `buildMockPlan` 增加 `sqli_err` 元数据、路径识别、关键词与事实回填。
+- **验证（VM 全量 + Windows 真机）**：
+  - VM Rust core：`cargo test` → **30 unit + 13 invariants = 43 passed / 0 failed**（新增 `plan_engine_err_chain_end_to_end`，并把 `sqli_err` 加入 `web_chains_end_to_end_on_local_lab`；含导出 exp.py 独立复现 flag、DAG 校验、`err_func` 归一化校验）；前半 30 unit / manifest-check `schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。
+  - Windows 前端：`vitest` **44 passed**（4 files：views 10 / layout 6 / settings 3 / logic 25，含 `sqli_err` 元数据/期望事实/Mock 全链）；`svelte-check` 0 errors / 24 warnings；`vite build` 成功；`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）。Windows 环境缺 Python `z3` 与一处既有 json 路径差异导致两个历史 invariant 失败，已用 VM 全量 43 passed 确认与本次改动无关。
+  - **Windows 真机（PC-20261228QECA）**：Tauri 应用 Plan 页选择题型 `SQLi · 报错注入`，目标 `http://127.0.0.1:8899/vuln/err?id=1`，首次授权确认后自动完成：`err_payload` 命中 `mysql-extractvalue`/`mysql-updatexml`（回显 `5.7.44-lab`）→ `err_extract` 取到 `flag{l4b_union_1s_e4sy}`；Plan 状态 `flag_found`，14 条事实（`sqli.err_func=extractvalue`、`sqli.err_tag=mysql-extractvalue`、`sqli.err_value=flag{...}`、`web.chain=sqli_err`、`target.quote=""`），4/24 请求，步骤时间线显示「报错注入已自动分段取出 flag」；通过 `export_exp` 导出 `sqli_err_exp_ok.py`（2511 B），独立 `python` 运行复现 `[+] FLAG: flag{l4b_union_1s_e4sy}`。截图存 Windows 项目目录 `screenshots_rc1_sqli_err/`（1 张）；验证后移除临时 CDP 配置、重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
+- **版本与发布**：保持 `2.0.0-canary3` 暂未升版本号（rc1 剩余清单未完成）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
 
 ## canary3 本次变更（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
 
@@ -79,8 +92,8 @@
 - **预算模型**：默认 `max_parallel=3`、`max_candidates_per_round=8`、`max_requests=24`、`max_duration_s=180`、`max_cost=40`；超预算暂停并给出 3 选项 `budget-continue` / `budget-narrow` / `budget-stop`；`plan_set_budget` 可在设置中热改。
 - **可关闭 LLM 反思**：默认 `enabled=false`；配置 OpenAI 兼容 endpoint/model/api_key/env 后，在候选耗尽或执行失败时生成观察反思与语义分支假设（可被实际探测）；调用失败自动回退算法引擎，不影响解题。
 - **求解器接口**：sidecar `solver` 探测 z3 / sympy 并求解（`--probe` / `--spec`），Rust `Session::solver_probe/solver_solve`，为 Crypto/Reverse/Pwn 约束建模预留统一入口；缺依赖给出 `install_hint`（本机 z3 5.5.0 可用，sympy 缺失时明确提示）。
-- **通用 Plan 视图**：中栏默认**单栏严格对齐步骤卡时间线**；步骤卡展示假设、评分/置信度/代价、剪枝原因、命令/stdout/stderr/flag、依赖与覆盖参数；DAG 通过**抽屉 / 全屏**切换（不是单独页、不是双栏）；输入区已去掉 SQLi 专属大表单，改为通用「目标 URL / 附件 / 题型（12 项预设 + 同屏自定义输入，自定义优先）」。
-- **10 条 Web 链全部经 Plan 引擎实测 `flag_found`**：`sqli` / `sqli_bool` / `sqli_time` / `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum`（详见 `docs/BETA2_SCOPE.md` 的表与 req/nodes 实测记录）。
+- **通用 Plan 视图**：中栏默认**单栏严格对齐步骤卡时间线**；步骤卡展示假设、评分/置信度/代价、剪枝原因、命令/stdout/stderr/flag、依赖与覆盖参数；DAG 通过**抽屉 / 全屏**切换（不是单独页、不是双栏）；输入区已去掉 SQLi 专属大表单，改为通用「目标 URL / 附件 / 题型（13 项预设 + 同屏自定义输入，自定义优先）」。
+- **11 条 Web 链全部经 Plan 引擎实测 `flag_found`**：`sqli` / `sqli_bool` / `sqli_time` / `sqli_err` / `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum`（详见 `docs/BETA2_SCOPE.md` 与 rc1 `sqli_err` 记录）。
 
 ### 2) GUI 设计系统（beta2 为 Raycast 风；beta5 已重构为 Codex × DeepSeek Harness，见上）
 
@@ -94,7 +107,7 @@
 
 ### 3) Web 全链补齐（保留）
 
-- 10 条 Web 链：`sqli`（UNION）、`sqli_bool`（布尔盲注全自动）、`sqli_time`（时间盲注全自动）、`ssti`、`cmd`、`lfi`、`ssrf`、`xxe`、`upload`、`noalnum`。
+- 11 条 Web 链：`sqli`（UNION）、`sqli_bool`（布尔盲注全自动）、`sqli_time`（时间盲注全自动）、`sqli_err`（报错注入全自动）、`ssti`、`cmd`、`lfi`、`ssrf`、`xxe`、`upload`、`noalnum`。
 - 扫描 → 利用固定链 + flag 自动抓取 + `web.*` 事实回填 + 导出 `exp.py` / `writeup.md` / 做题包 zip；失败/分支点固定 2–3 方案。
 - Runner 支持 `--json <文件>` 输出模式（契约 `json_file_arg`）；`time_engine` timeout 900s。
 - 新增 9 个 Web 工具脚本（`v2/tools/web/`）+ 共享 `wc.py`；不污染 1.x manifest。
@@ -125,7 +138,7 @@ v2/
 │   └── manifest.v2.json       # schema=2，340 工具 / 27 个 Web/SQLi 契约 / 14 个插件包
 ├── core/                      # Rust core（ctfkit-core 2.0.0-canary3，库 + CLI）
 │   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,main}.rs
-│   └── tests/invariants.rs    # 12 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链）
+│   └── tests/invariants.rs    # 13 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链含 sqli_err）
 ├── sidecar/
 │   └── ctfkit_sidecar.py      # Python sidecar（exec / run-script / probe / llm）
 ├── tools/
@@ -270,4 +283,4 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 canary3 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 340 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存 / 打开对话框已接入（rc1 推进，基于 canary3，暂未升版本号）；旧 1.x 数据导入未接；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。
+- 原生保存 / 打开对话框与报错注入链 `sqli_err` 已接入（rc1 推进，基于 canary3，暂未升版本号）；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。

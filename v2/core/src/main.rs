@@ -44,7 +44,7 @@ fn usage() {
            web --chain CHAIN --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n\
                 [--budget-seconds N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n\
                 [--zip PATH] [--out DIR] [--json]\n\
-                Web 全链一把梭：sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n\
+                Web 全链一把梭：sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n\
                 （链名大小写不敏感；空链名会报错；--opt 需 key=value，数值参数有范围校验）\n\
            manifest-check   校验 manifest v2 与 Web/SQLi 契约\n\
            probe            探测 Python / Node 运行时\n\
@@ -713,7 +713,7 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
     }
     chain = chain.trim().to_lowercase();
     if chain_set && chain.is_empty() {
-        eprintln!("[!] --chain 不能为空（可选：sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）");
+        eprintln!("[!] --chain 不能为空（可选：sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）");
         std::process::exit(2);
     }
     if chain.is_empty() {

@@ -32,7 +32,7 @@ pub struct PlanInput {
     pub target: String,
     /// 附件路径（zip / pcap / 文本等；beta2 记录并参与识别，后续方向包复用）
     pub attachment: String,
-    /// 题型：auto / web / sqli / sqli_bool / sqli_time / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
+    /// 题型：auto / web / sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
     pub problem_type: String,
     /// 题目描述/目标说明（关键词参与题型识别）
     pub description: String,
@@ -436,7 +436,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 10] = [
+pub const CHAIN_METAS: [ChainMeta; 11] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -462,6 +462,13 @@ pub const CHAIN_METAS: [ChainMeta; 10] = [
         keywords: &["time", "时间", "sleep", "盲注", "延时"],
         needs_query_param: true,
         follow_nodes: &[("time_engine", "时间盲注逐位提取")],
+    },
+    ChainMeta {
+        id: "sqli_err", title: "SQLi · 报错注入", family: "sql", probe_tool: "err_payload",
+        exploit_tool: None, base_confidence: 0.16, cost: 8.0,
+        keywords: &["报错注入", "报错", "error", "err", "extractvalue", "updatexml"],
+        needs_query_param: true,
+        follow_nodes: &[("err_extract", "报错注入分段取 flag")],
     },
     ChainMeta {
         id: "ssti", title: "SSTI · 模板注入", family: "web", probe_tool: "ssti_scan",
@@ -534,6 +541,8 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("sql", "sqli"), ("sql注入", "sqli"), ("union", "sqli"),
         ("bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"),
         ("time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"),
+        ("err", "sqli_err"), ("error", "sqli_err"), ("报错注入", "sqli_err"), ("报错", "sqli_err"),
+        ("extractvalue", "sqli_err"), ("updatexml", "sqli_err"), ("sqli_err", "sqli_err"),
         ("模板注入", "ssti"), ("模板", "ssti"),
         ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
         ("路径穿越", "lfi"), ("穿越", "lfi"), ("file", "lfi"),
@@ -550,6 +559,8 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
     let contains: &[(&str, &str)] = &[
         ("sqli_bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"), ("bool", "sqli_bool"),
         ("sqli_time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"), ("time", "sqli_time"),
+        ("sqli_err", "sqli_err"), ("报错注入", "sqli_err"), ("报错", "sqli_err"),
+        ("extractvalue", "sqli_err"), ("updatexml", "sqli_err"),
         ("sqli", "sqli"), ("sql注入", "sqli"), ("union", "sqli"), ("sql", "sqli"),
         ("ssti", "ssti"), ("模板注入", "ssti"), ("模板", "ssti"),
         ("cmd", "cmd"), ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
@@ -570,6 +581,7 @@ fn path_hint(url: &str) -> Option<&'static str> {
     let low = url.to_ascii_lowercase();
     for (needle, chain) in [
         ("/vuln/get", "sqli"), ("/vuln/bool", "sqli_bool"), ("/vuln/time", "sqli_time"),
+        ("/vuln/err", "sqli_err"),
         ("/vuln/ssti", "ssti"), ("/vuln/cmd", "cmd"), ("/vuln/path", "lfi"),
         ("/vuln/lfi", "lfi"), ("/vuln/ssrf", "ssrf"), ("/vuln/xxe", "xxe"),
         ("/vuln/upload", "upload"), ("/uploads/", "upload"), ("/vuln/noalnum", "noalnum"),
@@ -1150,7 +1162,7 @@ impl Session {
             && base.chars().all(|c| c.is_ascii_digit() || c == '-')
             && base.chars().any(|c| c.is_ascii_digit());
         let detected_chain = plan.detected.chain.as_deref().unwrap_or("");
-        let default_quote = if matches!(detected_chain, "sqli_bool" | "sqli_time") && base_is_numeric {
+        let default_quote = if matches!(detected_chain, "sqli_bool" | "sqli_time" | "sqli_err") && base_is_numeric {
             ""
         } else {
             "'"
@@ -1668,6 +1680,17 @@ impl Session {
                 signals.push("未校准到可用延迟".into());
                 (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.22, signals, evidence)
             }
+            "sqli_err" => {
+                if self.ws.facts.get("sqli.err_func").is_some() || self.ws.facts.get("sqli.err_value").is_some() {
+                    signals.push("err_payload 找到可用报错回显函数".into());
+                    if let Some(f) = self.ws.facts.get("sqli.err_func") { signals.push(format!("sqli.err_func={f}")); evidence.push(format!("报错函数={f}")); }
+                    if let Some(v) = self.ws.facts.get("sqli.err_value") { evidence.push(format!("首次报错回显={v}")); }
+                    return (0.92, 0.90, signals, evidence);
+                }
+                signals.push("未发现可用报错回显".into());
+                evidence.push(format!("err_payload 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.22 } else { 0.08 }, 0.25, signals, evidence)
+            }
             _ => {
                 if scan_hit(rec) {
                     signals.push(format!("{} 扫描命中", chain));
@@ -1704,7 +1727,7 @@ impl Session {
         self.ws.decision = None;
         self.pending.clear();
         self.ws.facts.set("web.chain", chain.clone(), "plan");
-        if chain == "sqli" || chain == "sqli_bool" || chain == "sqli_time" {
+        if chain == "sqli" || chain == "sqli_bool" || chain == "sqli_time" || chain == "sqli_err" {
             // 复用已有事实
         } else if let Some(p) = self.ws.facts.get("web.param") {
             let p = p.to_string();
@@ -1803,6 +1826,13 @@ impl Session {
                     self.stage_time_calibrate(true)
                 } else {
                     self.stage_time_engine(false)
+                }
+            }
+            "sqli_err" => {
+                if self.ws.facts.get("sqli.err_func").is_none() && self.ws.facts.get("sqli.err_value").is_none() {
+                    self.stage_err_payload(true)
+                } else {
+                    self.stage_err_extract()
                 }
             }
             _ => {
@@ -2440,6 +2470,30 @@ impl Session {
             ("sqli_time", "time_calibrate") => {
                 if self.ws.facts.get("sqli.time_threshold").is_some() { self.stage_time_engine(false) } else { self.stage_time_calibrate(false) }
             }
+            ("sqli_err", "err_payload") => {
+                if self.ws.facts.get("sqli.err_func").is_some() || self.ws.facts.get("sqli.err_value").is_some() {
+                    self.stage_err_extract()
+                } else {
+                    match self.run_step(&tool, ov) {
+                        Ok(rec) => {
+                            let hit = rec.facts_written.iter().any(|k| k == "sqli.err_func")
+                                || rec.json.as_ref().and_then(|j| j.get("hits")).and_then(|v| v.as_array()).map(|a| !a.is_empty()).unwrap_or(false);
+                            if hit { self.stage_err_extract() } else { self.decision_err_probe_failed(&rec) }
+                        }
+                        Err(out) => out,
+                    }
+                }
+            }
+            ("sqli_err", "err_extract") => match self.run_step(&tool, ov) {
+                Ok(rec) => {
+                    if let Some(f) = rec.flag.clone() {
+                        self.finish_flag(&f, "步骤重跑命中 flag".into())
+                    } else {
+                        self.decision_err_no_flag(&format!("err_extract 未取到 flag（状态 {}）", rec.status))
+                    }
+                }
+                Err(out) => out,
+            },
             (_, t) if chain_meta(&chain).map(|m| m.probe_tool) == Some(t) => {
                 if self.ws.facts.get("web.param").is_some() || self.ws.actions.iter().any(|a| a.tool == t && scan_hit(a)) {
                     self.stage_web_exploit(&chain)
@@ -2495,6 +2549,9 @@ impl Session {
                     self.stage_bool_engine()
                 } else if chain == "sqli_time" && tool == "time_calibrate" && self.ws.facts.get("sqli.time_threshold").is_some() {
                     self.stage_time_engine(false)
+                } else if chain == "sqli_err" && tool == "err_payload"
+                    && (rec.facts_written.iter().any(|k| k == "sqli.err_func") || self.ws.facts.get("sqli.err_func").is_some()) {
+                    self.stage_err_extract()
                 } else if chain_meta(&chain).map(|m| m.probe_tool) == Some(tool.as_str()) && scan_hit(&rec) {
                     self.stage_web_exploit(&chain)
                 } else {
@@ -2761,7 +2818,7 @@ impl Session {
             "id": h.id, "chain": h.chain, "title": h.title, "status": h.status, "score": h.score,
             "confidence": h.confidence, "evidence": h.evidence, "prune_reason": h.prune_reason
         })).collect();
-        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
+        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|sqli_err|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
         let user = format!(
             "阶段：{stage}\n目标：{}\n题型：{}\n描述：{}\n当前候选假设与证据：{}\n请给出 0-2 条新的语义候选假设或反思。",
             plan.input.target, plan.input.problem_type, plan.input.description,
@@ -3041,6 +3098,9 @@ mod tests {
     fn normalize_chain_hint_prefers_specific_chains() {
         assert_eq!(normalize_chain_hint("sqli_bool").as_deref(), Some("sqli_bool"));
         assert_eq!(normalize_chain_hint("sqli_time").as_deref(), Some("sqli_time"));
+        assert_eq!(normalize_chain_hint("sqli_err").as_deref(), Some("sqli_err"));
+        assert_eq!(normalize_chain_hint("报错注入").as_deref(), Some("sqli_err"));
+        assert_eq!(normalize_chain_hint("extractvalue").as_deref(), Some("sqli_err"));
         assert_eq!(normalize_chain_hint("SQLi · 布尔盲注"), Some("sqli_bool".to_string()));
         assert_eq!(normalize_chain_hint("布尔盲注").as_deref(), Some("sqli_bool"));
         assert_eq!(normalize_chain_hint("sql注入").as_deref(), Some("sqli"));
@@ -3054,6 +3114,15 @@ mod tests {
         let p = build_plan(input.clone(), PlanBudget::default());
         assert_eq!(p.detected.chain.as_deref(), Some("sqli_bool"));
         assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_bool" && h.confidence > 0.9));
+    }
+
+    #[test]
+    fn explicit_sqli_err_numeric_url_detected_and_empty_quote() {
+        let input = test_input("http://127.0.0.1:8899/vuln/err?id=1", "auto", "");
+        let p = build_plan(input, PlanBudget::default());
+        assert_eq!(p.detected.chain.as_deref(), Some("sqli_err"));
+        assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_err" && h.probe_tool.as_deref() == Some("err_payload")));
+        assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_err" && h.confidence > 0.9));
     }
 
     #[test]
