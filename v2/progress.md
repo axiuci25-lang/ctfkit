@@ -17,9 +17,9 @@
 
 ### 验证
 - **Windows 单测/前端**：Rust core `cargo test --lib` → **31 passed / 0 failed**；`manifest-check` → `manifest v2: schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`svelte-check` → **0 errors / 24 warnings**；`vite build` 成功；`cargo build` 成功（仅 `.rsrc merge failure` 链接警告），验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`。
-- **VM 全量**：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **31 unit + 14 invariants = 45 passed / 0 failed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
+- **VM 全量**：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **31 unit + 14 invariants = 45 passed / 0 failed**（invariants 129.53s）；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
 - **Windows 真机版本校验（PC-20261228QECA）**：带临时 CDP 启动 → `manifest_info` 返回 `version=2.0.0-rc1`、`tool_count=341`、`package_count=14`（directions 13 个），页面品牌版本 `2.0.0-rc1`、页面标题 `CTFkit 2.0 rc1`、进程窗口标题 `CTFkit 2.0 rc1`；移除 CDP 重建干净 exe 后再次启动，窗口标题仍为 `CTFkit 2.0 rc1`，桌面实拍显示标题栏与 `CTFkit` 品牌；截图与报告存 `screenshots_rc1_version/`（2 张 + REPORT.md）；停止应用/Vite/VulnLab，1420/8899/9222 无监听。
-- **版本与发布**：统一提交并推送 `v2` 分支（基于 `361d155`），未动 `main`（保持 `8d7f077` v1.14.0）、未打包 MSI、未发 GitHub Release。
+- **版本与发布**：统一提交 `fdec69d` 并推送 `v2` 分支（`361d155..fdec69d`，基于 `2.0.0-canary3` 的 XSS 提交），未向 `main` 推送、未打包 MSI、未发 GitHub Release（本节点仅更新 `v2`）。
 
 ## 2026-12-31 · rc1 推进（基于 canary3，未升版本号）：反射型 XSS 全自动链 `xss`
 
