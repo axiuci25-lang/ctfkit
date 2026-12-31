@@ -179,9 +179,9 @@ describe('Mock 后端（浏览器演示路径）端到端状态机', () => {
 });
 
 describe('beta2 Web 全链元数据与参数解析', () => {
-  it('12 条 Web 链齐全、id 唯一且都有默认本地靶场地址', () => {
+  it('15 条 Web 链齐全、id 唯一且都有默认本地靶场地址', () => {
     const ids = WEB_CHAINS.map((c) => c.id);
-    expect(ids).toEqual(['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum']);
+    expect(ids).toEqual(['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum', 'nosql', 'crlf', 'hdr']);
     expect(new Set(ids).size).toBe(ids.length);
     for (const c of WEB_CHAINS) {
       expect(c.labUrl.startsWith('http://127.0.0.1:8899/')).toBe(true);
@@ -215,11 +215,20 @@ describe('beta2 Web 全链元数据与参数解析', () => {
     expect(expectedFactsForChain('sqli_err')).toContain('sqli.err_value');
     expect(expectedFactsForChain('xss')).toContain('web.evidence');
     expect(chainInfo('xss').steps).toEqual(['xss_scan', 'xss_exploit', '→ flag']);
+    expect(chainInfo('nosql').steps).toEqual(['nosql_scan', 'nosql_exploit', '→ flag']);
+    expect(chainInfo('crlf').steps).toEqual(['crlf_scan', 'crlf_exploit', '→ flag']);
+    expect(chainInfo('hdr').steps).toEqual(['hdr_scan', 'hdr_exploit', '→ flag']);
+    expect(expectedFactsForChain('nosql')).toContain('web.evidence');
+    expect(expectedFactsForChain('crlf')).toContain('web.evidence');
+    expect(expectedFactsForChain('hdr')).toContain('web.evidence');
+    expect(chainInfo('nosql').labUrl).toContain('/vuln/nosql?user=admin');
+    expect(chainInfo('crlf').labUrl).toContain('/vuln/crlf?next=/');
+    expect(chainInfo('hdr').labUrl).toContain('/vuln/ldap?user=guest');
     expect(expectedFactsForChain('ssti')).toContain('web.evidence');
     expect(expectedFactsForChain('sqli')).toContain('sqli.columns');
   });
 
-  it('Mock 后端：11 条非 UNION 链均扫描→利用命中 flag 并回填 web.* 事实', async () => {
+  it('Mock 后端：14 条非 UNION 链均扫描→利用命中 flag 并回填 web.* 事实', async () => {
     const b = new MockBackend();
     for (const c of WEB_CHAINS) {
       if (c.id === 'sqli') continue;
@@ -267,8 +276,11 @@ describe('beta2 通用 Plan 视图辅助', () => {
 
   it('题型选项、链标签与状态标签', () => {
     expect(PLAN_TYPE_OPTIONS[0].id).toBe('auto');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(14);
+    expect(PLAN_TYPE_OPTIONS.length).toBe(17);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'xss' && o.label === 'XSS')).toBe(true);
+    expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'nosql' && o.label.includes('NoSQL'))).toBe(true);
+    expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'crlf' && o.label.includes('CRLF'))).toBe(true);
+    expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'hdr' && o.label.includes('HDR'))).toBe(true);
     expect(planChainLabel('sqli')).toContain('UNION');
     expect(planStatusLabel('budget_exhausted')).toBe('预算耗尽');
     expect(hypothesisStatusLabel('pruned')).toBe('已剪枝');

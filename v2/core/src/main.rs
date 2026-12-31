@@ -45,6 +45,7 @@ fn usage() {
                 [--budget-seconds N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n\
                 [--zip PATH] [--out DIR] [--json]\n\
                 Web 全链一把梭：sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n\
+                / nosql / crlf / hdr\n\
                 （链名大小写不敏感；空链名会报错；--opt 需 key=value，数值参数有范围校验）\n\
            manifest-check   校验 manifest v2 与 Web/SQLi 契约\n\
            probe            探测 Python / Node 运行时\n\
@@ -202,7 +203,8 @@ fn main() {
                 "orderby_probe", "union_probe", "union_extract", "bool_compare", "bool_engine",
                 "time_calibrate", "time_engine", "ssti_scan", "ssti_exploit", "cmd_exploit",
                 "lfi_exploit", "ssrf_exploit", "xxe_exploit", "upload_scan", "upload_exploit",
-                "noalnum_scan", "noalnum_exploit",
+                "noalnum_scan", "noalnum_exploit", "nosql_scan", "nosql_exploit",
+                "crlf_scan", "crlf_exploit", "hdr_scan", "hdr_exploit",
             ];
             let mut ok = true;
             for id in ids {
@@ -713,7 +715,7 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
     }
     chain = chain.trim().to_lowercase();
     if chain_set && chain.is_empty() {
-        eprintln!("[!] --chain 不能为空（可选：sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）");
+        eprintln!("[!] --chain 不能为空（可选：sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum / nosql / crlf / hdr）");
         std::process::exit(2);
     }
     if chain.is_empty() {

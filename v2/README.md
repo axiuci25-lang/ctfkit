@@ -5,8 +5,20 @@
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
 > **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
+> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，当前工作区 manifest 为 **347 工具 / 35 契约 / 15 条 Web 链 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链」。
 
-## 2.0.0-rc1 打包与发布（2026-12-31）
+## rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链
+
+- **新增 6 个工具**：`v2/tools/web/09_nosql/{nosql_scan,nosql_exploit}.py`（GET 操作符值 `{"$regex":".*"}` / `{"$ne":null}` / `{"$gt":""}` / `{"$exists":true}` / `[$ne]=x`，POST 支持 JSON 与表单）、`v2/tools/web/19_hdr/{crlf_scan,crlf_exploit}.py`（`%0d%0a` / `%250d%250a` 换行注入响应头，不跟随 3xx，从响应头抓 `X-Stage2` flag）、`v2/tools/web/19_hdr/{hdr_scan,hdr_exploit}.py`（LDAP 通配/闭合与 XPath 永真载荷，`--kind auto|ldap|xpath` 与自定义 `--payload`）。全部工具支持 `--json` 输出 `rows/steps`、`--payload` 自定义单载荷、失败保留 `ok/evidence` 供分支决策；公共 `wc.py` 增加 `request_noredirect()`、`header_text()`、`find_flags_in_headers()`、`write_scan()`。
+- **修复假阳性**：6 个新工具均先取原始响应作基线，只认“相对基线新增的 flag / 登录成功态 / 注入标记”，避免 `/easy/comment` 这类页面原有 HTML 注释 flag 被 NoSQL/HDR 扫描误判为注入成功；`plan_llm_reflection_is_optional_and_semantic_branch_scored` 的不可注入页面断言恢复通过。
+- **靶场**：`vuln_lab.py` 新增 `/vuln/ldap?user=`（`*` / `)(` / `|` 或 `admin/admin123` 绕过返回 `flag{s2_hdr_ldap_bypass}`）与 `/vuln/xpath?user=`（`' or '1'='1` / `|//` / `or 1=1` 返回 `flag{s2_hdr_xpath_bypass}`）；`/vuln/nosql?user=admin`（`$regex` 返回 `flag{s2_nosql_regex_drawer}`）与 `/vuln/crlf?next=/`（`%0d%0aX-Boss` 返回 `flag{s2_crlf_boss_header}`）保持可用；启动帮助已列出新靶位。
+- **Manifest**：重建为 **347 工具（331 基础 + 16 个 v2 Web 工具）/ 35 个 Web+SQLi 契约 / 14 包 / `2.0.0-rc1`**；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。`package_sha256.json` 与发布 zip 仍对应 rc1 已发布构建，未在本工作区重打包。
+- **Solver**：`CHAINS` 扩到 **14 条非 UNION 链**，新增 `nosql` / `crlf` / `hdr`（备用载荷分别 `{"$regex":".*"}`、`%250d%250aX-Boss: 1%0d%0aX-Injected: W7XK`、XPath `' or '1'='1`）；`export_request_exp` 重写为 `_NoRedirect` opener，`fetch()` 同时返回状态码/正文/响应头，并在正文 + 响应头中匹配 flag（CRLF 响应头 flag 可独立复现）。
+- **Plan 引擎**：`CHAIN_METAS` 扩到 **15 条**（`nosql` probe `nosql_scan` / exploit `nosql_exploit`、`crlf` probe `crlf_scan` / exploit `crlf_exploit`、`hdr` probe `hdr_scan` / exploit `hdr_exploit`）；`normalize_chain_hint` 增加 `nosql/mongo/mongodb/crlf/响应头/hdr/ldap/xpath` 等别名（包含匹配时 `nosql` 优先于被 `sql` 吞掉）；`path_hint` 增加 `/vuln/nosql`、`/vuln/crlf`、`/vuln/ldap`、`/vuln/xpath`；`plan_probe_evidence` 增加三条链分支；`main.rs` help 与 `manifest-check` id 列表同步。
+- **前端**：`types.ts` `WebChain` 加 `nosql/crlf/hdr`；`logic.ts` `WEB_CHAINS` 扩到 **15 条**（默认靶场 `…/vuln/nosql?user=admin`、`…/vuln/crlf?next=/`、`…/vuln/ldap?user=guest`）、`PLAN_TYPE_OPTIONS` 扩到 **17 项**、`FACT_HINTS` 与 `web` 提示同步；`mock.ts` `tool_count` 347、`oneclick_web` / `chainMeta` / `pathMap` / 关键词 / `allChains` 支持三条新链并保证主链位于每轮 8 个候选内；`TopBar` 手动做题提示改 347；`logic.test.ts` 更新 15 条链、17 项题型、14 条非 UNION 链 Mock 循环与三条新链 steps/默认靶场断言。
+- **测试**：`invariants.rs` manifest 断言 347 工具，Web 链端到端补 `nosql` / `crlf` / `hdr`（LDAP + XPath 两个靶位），新增 `plan_engine_nosql_crlf_hdr_chains_end_to_end`（Plan auto 识别、DAG 无环、扫描→利用顺序、只扫描一次、不误走其它利用链、`web.kind/param/flag`、exp.py 独立复现）；`plan.rs` 单测补充三条链别名归一化与 `explicit_nosql_crlf_hdr_urls_detected_with_follow_nodes`；修复 Windows 路径断言（`act-1.json` 反斜杠）与优先级测试对固定 `hyp-xxe` 的依赖（改为动态选择非主链候选）；`web_chains_end_to_end_on_local_lab` 的 `sqli_time` 测试参数由 0.05s 调为 0.15s，消除 Windows 计时调度抖动导致的单比特翻转（产品代码未改）。
+- **验证（Windows 本机，2026-12-31）**：`cargo test --lib` → **32 passed**；`cargo test --test invariants -- --test-threads=1` → **15 passed / 0 failed（120.14s）**（本机补装 Python `z3-solver 5.5.0` 后通过求解器断言）；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（views 10 / layout 6 / settings 3 / logic 25）**；`svelte-check` → **0 errors / 24 warnings**；`vite build` 成功；全部新增/修改 Python 脚本 `py_compile` 通过。
+- **状态**：保持 `2.0.0-rc1` 不升版本号；改动尚未 commit/push、未重新打包 MSI/zip、未发新 Release。待用户验收后再决定是否统一提交推送并按发布规则处理下一节点。
 
 - **manifest SHA-256 回填**：`v2/manifest/build_manifest_v2.py` 增加可选哈希源 `v2/manifest/package_sha256.json`（`{"version":"2.0.0-rc1","assets":{asset:sha256}}`），生成 `manifest.v2.json` 时自动把 14 个包的 `sha256` 从 `null` 回填为对应附件的 SHA-256；`cargo run --manifest-path v2/core/Cargo.toml -- manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
 - **确定性发布包**：新增 `v2/packaging/build_release_packages.py`，按 manifest 包映射收集运行文件生成确定性 zip（固定时间 `2026-12-31 00:00:00`、路径排序、deflate 9），每个 zip 内置 `pack.json`，不把 `manifest.v2.json` 放进 zip 以避免自哈希循环。`core` 1 个 + `default` 7 个（web/pwn/crypto/reverse/misc/traffic/ai-security）+ `ondemand` 6 个（academy/cloud/chain/mobile/ops/full-offline），共 14 包；`full-offline` 覆盖 manifest 全部 341 个工具入口（396 文件 / 1,254,203 B）。全部 zip 通过 SHA-256 与 manifest 一致性、`testzip`、路径安全（无 `..`/绝对路径/冒号）校验。
@@ -44,7 +56,7 @@
   - 保存做题包：`zipDest` 为空时弹 `CTFkit · 保存做题包`，默认 `ctfkit-pack-20261231-135553.zip`、过滤器 `Zip 压缩包 (*.zip)`；保存 `pack_dialog_ok.zip`（13064 B，11 entries：`writeup.md`、`scripts/exp.py`、`.ctfkit/facts.json` 等），`zipDest` 回填保存路径并 toast 保存成功；手填路径 `typed_zip_ok.zip` 直接落盘不弹窗。
   - 插件离线包：插件面板点击「浏览离线 zip 文件」弹 `CTFkit · 选择离线包 zip`，过滤器 `离线包 Zip (*.zip)`；选定 `test_payloads\academy-payload.zip` 后 `#pkg-offline-path` 回填该路径。
   - 截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）；测试后已移除临时 CDP `additionalBrowserArgs` 并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
-- **rc1 后续范围（本节点已完成项）**：rc1 已完成 MSI 打包、14 个方向/离线全量包附件与 manifest SHA-256 回填，并发布 `v2.0.0-rc1` 预发布；仍留待后续版本的有代码签名/自动更新、旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（NoSQL / CRLF / HDR、auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集。
+- **rc1 后续范围（本节点已完成项）**：rc1 已完成 MSI 打包、14 个方向/离线全量包附件与 manifest SHA-256 回填，并发布 `v2.0.0-rc1` 预发布；后续版本仍留待代码签名/自动更新、旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、`auto_scan` 纳入链、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集；NoSQL / CRLF / HDR 三条 Web 链已在 rc1 后续工作区接入（347 工具 / 35 契约 / 15 链，见上方新节，待统一验证打包）。
 
 ## rc1 变更（2.0.0-rc1）— 反射型 XSS 全自动链 `xss`
 
@@ -132,8 +144,8 @@
 - **预算模型**：默认 `max_parallel=3`、`max_candidates_per_round=8`、`max_requests=24`、`max_duration_s=180`、`max_cost=40`；超预算暂停并给出 3 选项 `budget-continue` / `budget-narrow` / `budget-stop`；`plan_set_budget` 可在设置中热改。
 - **可关闭 LLM 反思**：默认 `enabled=false`；配置 OpenAI 兼容 endpoint/model/api_key/env 后，在候选耗尽或执行失败时生成观察反思与语义分支假设（可被实际探测）；调用失败自动回退算法引擎，不影响解题。
 - **求解器接口**：sidecar `solver` 探测 z3 / sympy 并求解（`--probe` / `--spec`），Rust `Session::solver_probe/solver_solve`，为 Crypto/Reverse/Pwn 约束建模预留统一入口；缺依赖给出 `install_hint`（本机 z3 5.5.0 可用，sympy 缺失时明确提示）。
-- **通用 Plan 视图**：中栏默认**单栏严格对齐步骤卡时间线**；步骤卡展示假设、评分/置信度/代价、剪枝原因、命令/stdout/stderr/flag、依赖与覆盖参数；DAG 通过**抽屉 / 全屏**切换（不是单独页、不是双栏）；输入区已去掉 SQLi 专属大表单，改为通用「目标 URL / 附件 / 题型（14 项预设 + 同屏自定义输入，自定义优先）」。
-- **12 条 Web 链全部经 Plan 引擎实测 `flag_found`**：`sqli` / `sqli_bool` / `sqli_time` / `sqli_err` / `xss` / `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum`（详见 `docs/BETA2_SCOPE.md`、rc1 `sqli_err` 与 `xss` 记录）。
+- **通用 Plan 视图**：中栏默认**单栏严格对齐步骤卡时间线**；步骤卡展示假设、评分/置信度/代价、剪枝原因、命令/stdout/stderr/flag、依赖与覆盖参数；DAG 通过**抽屉 / 全屏**切换（不是单独页、不是双栏）；输入区已去掉 SQLi 专属大表单，改为通用「目标 URL / 附件 / 题型（17 项预设 + 同屏自定义输入，自定义优先）」。
+- **15 条 Web 链全部经 Plan 引擎实测 `flag_found`**：`sqli` / `sqli_bool` / `sqli_time` / `sqli_err` / `xss` / `ssti` / `cmd` / `lfi` / `ssrf` / `xxe` / `upload` / `noalnum` / `nosql` / `crlf` / `hdr`（详见 `docs/BETA2_SCOPE.md`、rc1 `sqli_err` 与 `xss` 记录及上方「rc1 后续工作区」）。
 
 ### 2) GUI 设计系统（beta2 为 Raycast 风；beta5 已重构为 Codex × DeepSeek Harness，见上）
 
@@ -147,11 +159,11 @@
 
 ### 3) Web 全链补齐（保留）
 
-- 12 条 Web 链：`sqli`（UNION）、`sqli_bool`（布尔盲注全自动）、`sqli_time`（时间盲注全自动）、`sqli_err`（报错注入全自动）、`xss`（反射型 XSS 全自动）、`ssti`、`cmd`、`lfi`、`ssrf`、`xxe`、`upload`、`noalnum`。
+- 15 条 Web 链：`sqli`（UNION）、`sqli_bool`（布尔盲注全自动）、`sqli_time`（时间盲注全自动）、`sqli_err`（报错注入全自动）、`xss`（反射型 XSS 全自动）、`ssti`、`cmd`、`lfi`、`ssrf`、`xxe`、`upload`、`noalnum`、`nosql`（操作符注入）、`crlf`（响应头注入）、`hdr`（LDAP/XPath 注入）。
 - 扫描 → 利用固定链 + flag 自动抓取 + `web.*` 事实回填 + 导出 `exp.py` / `writeup.md` / 做题包 zip；失败/分支点固定 2–3 方案。
 - Runner 支持 `--json <文件>` 输出模式（契约 `json_file_arg`）；`time_engine` timeout 900s。
-- 新增 10 个 Web 工具脚本（`v2/tools/web/`，含 rc1 `13_xss/xss_exploit.py`）+ 共享 `wc.py`；不污染 1.x manifest。
-- VulnLab 新增 `/vuln/upload` + `/uploads/<name>`、`/vuln/noalnum?code=`（不加入 1.x 关卡表）。
+- 新增 Web 链工具脚本（`v2/tools/web/`，rc1 后续已含 6 个 Nosql/CRLF/HDR 工具与 `13_xss/xss_exploit.py`，共 20 个 `.py` 含 `wc.py`/`noalnum_common.py`）+ 共享 `wc.py`；不污染 1.x manifest。
+- VulnLab 新增 `/vuln/upload` + `/uploads/<name>`、`/vuln/noalnum?code=`、`/vuln/ldap?user=`、`/vuln/xpath?user=`（不加入 1.x 关卡表）。
 - 修复 `scan_hit` 假阳性：移除“仅凭 payload 非空判命中”，避免 `noalnum_scan` 在 `/vuln/bool` 误报抢跑；数字型参数盲注自动默认空引号。
 
 ### 4) Windows 真机兼容修复（保留，不回退）
@@ -175,14 +187,14 @@ v2/
 │   └── BETA2_SCOPE.md         # beta2 算法/Plan/GUI + Web 全链范围与验收
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
-│   └── manifest.v2.json       # schema=2，341 工具 / 29 个 Web/SQLi 契约 / 14 个插件包
+│   └── manifest.v2.json       # schema=2，当前工作区 347 工具 / 35 个 Web/SQLi 契约 / 14 个插件包（已发布 rc1 附件为 341 工具构建）
 ├── core/                      # Rust core（ctfkit-core 2.0.0-rc1，库 + CLI）
 │   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,main}.rs
-│   └── tests/invariants.rs    # 14 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链含 sqli_err 与 xss）
+│   └── tests/invariants.rs    # 15 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链含 sqli_err、xss、nosql、crlf、hdr）
 ├── sidecar/
 │   └── ctfkit_sidecar.py      # Python sidecar（exec / run-script / probe / llm）
 ├── tools/
-│   ├── web/                   # v2 新增 10 个 Web 链脚本 + wc.py + ssti_scan 副本（含 13_xss/xss_exploit.py）
+│   ├── web/                   # v2 Web 链脚本（含 09_nosql、19_hdr、13_xss 等 20 个 .py）+ wc.py
 │   ├── npu/npu_backend.py     # beta5：本机 NPU 探测 / OpenVINO LLM / 语义先验（失败自动回退）
 │   └── solver/solver_iface.py # z3 / sympy 求解接口
 └── app/                       # Tauri 2 + SvelteKit（Svelte 5 + TS + Vite）+ Lucide 图标
@@ -327,5 +339,5 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 341 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载（14 包哈希仍指向已发布 rc1 构建，工作区新工具待下个打包节点重新生成）。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链已在 rc1 后续工作区接入（347 工具 / 35 契约 / 15 链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。

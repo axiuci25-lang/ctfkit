@@ -15,7 +15,10 @@ export type WebChain =
   | 'ssrf'
   | 'xxe'
   | 'upload'
-  | 'noalnum';
+  | 'noalnum'
+  | 'nosql'
+  | 'crlf'
+  | 'hdr';
 
 export type Outcome = SqliOutcome;
 

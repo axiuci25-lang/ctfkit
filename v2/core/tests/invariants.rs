@@ -83,7 +83,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
     assert_eq!(m.app.version, "2.0.0-rc1");
-    assert_eq!(m.tools.len(), 341, "331 个 1.x 工具 + beta2/rc1 新增 10 个 Web 链工具");
+    assert_eq!(m.tools.len(), 347, "331 个 1.x 工具 + beta2/rc1/rc2 新增 16 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
         "bool_compare", "bool_engine", "time_calibrate", "time_engine", "schema_dump",
@@ -107,6 +107,9 @@ fn manifest_v2_sqli_contracts_complete() {
         ("xxe_scan", "xxe_exploit", ""),
         ("upload_scan", "upload_exploit", ""),
         ("noalnum_scan", "noalnum_exploit", ""),
+        ("nosql_scan", "nosql_exploit", "nosql_scan.py"),
+        ("crlf_scan", "crlf_exploit", "crlf_scan.py"),
+        ("hdr_scan", "hdr_exploit", "hdr_scan.py"),
     ];
     for (scan, exploit, _) in web_chains {
         let st = m.tool(scan).unwrap_or_else(|| panic!("缺少扫描工具 {scan}"));
@@ -374,7 +377,7 @@ fn json_file_output_runner_parses_web_scan_rows() {
     let argv: Vec<&str> = rec.argv.iter().map(|x| x.as_str()).collect();
     let jpos = argv.iter().position(|x| *x == "--json").expect("应传 --json 文件路径");
     let out_path = argv[jpos + 1];
-    assert!(out_path.contains(".ctfkit/out/act-1.json"), "json 输出应落在工作区: {out_path}");
+    assert!(out_path.replace('\\', "/").contains(".ctfkit/out/act-1.json"), "json 输出应落在工作区: {out_path}");
     let j = rec.json.as_ref().expect("Runner 应读取 JSON 文件并解析");
     let rows = j.get("rows").and_then(|v| v.as_array()).expect("数组应包装为 rows");
     assert!(!rows.is_empty(), "SSTI 扫描应命中 rows: {j}");
@@ -401,9 +404,14 @@ fn web_chains_end_to_end_on_local_lab() {
         ("sqli_bool", format!("{base}/vuln/bool?id=1"), "flag{l4b_union_1s_e4sy}",
          Some(serde_json::json!({"delay": "0"}).as_object().unwrap().clone())),
         ("sqli_time", format!("{base}/vuln/time?id=1"), "flag{l4b_union_1s_e4sy}",
-         Some(serde_json::json!({"seconds": "0.05", "repeat": "1"}).as_object().unwrap().clone())),
+         // Windows 上 0.05s 睡眠的调度抖动足以翻转单比特，测试用 0.15s 降低环境噪声（产品代码仍是通用阈值校准）
+         Some(serde_json::json!({"seconds": "0.15", "repeat": "1"}).as_object().unwrap().clone())),
         ("sqli_err", format!("{base}/vuln/err?id=1"), "flag{l4b_union_1s_e4sy}", None),
         ("xss", format!("{base}/vuln/xss?q=hi"), "flag{s2_xss_cookie_heist}", None),
+        ("nosql", format!("{base}/vuln/nosql?user=admin"), "flag{s2_nosql_regex_drawer}", None),
+        ("crlf", format!("{base}/vuln/crlf?next=/"), "flag{s2_crlf_boss_header}", None),
+        ("hdr", format!("{base}/vuln/ldap?user=guest"), "flag{s2_hdr_ldap_bypass}", None),
+        ("hdr", format!("{base}/vuln/xpath?user=guest"), "flag{s2_hdr_xpath_bypass}", None),
     ];
     for (chain, url, expected, opts) in cases {
         let ws = Workspace::create_temp().unwrap();
@@ -430,6 +438,9 @@ fn web_chains_end_to_end_on_local_lab() {
             "sqli_time" => vec!["time_calibrate", "time_engine"],
             "sqli_err" => vec!["err_payload", "err_extract"],
             "xss" => vec!["xss_scan", "xss_exploit"],
+            "nosql" => vec!["nosql_scan", "nosql_exploit"],
+            "crlf" => vec!["crlf_scan", "crlf_exploit"],
+            "hdr" => vec!["hdr_scan", "hdr_exploit"],
             _ => unreachable!(),
         };
         assert_eq!(tools, expected_tools, "链 {chain} 动作顺序不对");
@@ -454,6 +465,26 @@ fn web_chains_end_to_end_on_local_lab() {
             let final_url = s.ws.facts.get("web.final_url").unwrap_or("");
             assert!(final_url.starts_with(&format!("{base}/vuln/xss?q=")), "xss final_url 应指向靶位: {final_url}");
             assert!(final_url.contains("document.cookie") || final_url.contains("%3Cscript%3E"), "xss final_url 应包含投递载荷: {final_url}");
+        }
+        if chain == "nosql" {
+            assert_eq!(s.ws.facts.get("web.kind"), Some("nosql"));
+            assert!(s.ws.facts.get("web.payload").unwrap_or("").contains("$regex"), "nosql 应回填 $regex 载荷");
+            assert!(s.ws.facts.get("web.final_url").unwrap_or("").contains("/vuln/nosql?user="), "nosql final_url 应指向靶位");
+        }
+        if chain == "crlf" {
+            assert_eq!(s.ws.facts.get("web.kind"), Some("crlf"));
+            assert!(s.ws.facts.get("web.payload").unwrap_or("").contains("X-Boss"), "crlf 应回填 X-Boss 载荷");
+            let final_url = s.ws.facts.get("web.final_url").unwrap_or("");
+            assert!(final_url.contains("/vuln/crlf?next="), "crlf final_url 应指向靶位: {final_url}");
+            assert!(final_url.contains("%0d%0a") || final_url.contains("%250d"), "crlf final_url 应包含投递载荷: {final_url}");
+        }
+        if chain == "hdr" {
+            assert_eq!(s.ws.facts.get("web.kind"), Some("hdr"));
+            let payload = s.ws.facts.get("web.payload").unwrap_or("");
+            let final_url = s.ws.facts.get("web.final_url").unwrap_or("");
+            assert!(payload == "*" || payload.contains("or '1'='1"), "hdr 应回填 LDAP/XPath 载荷: {payload}");
+            assert!(final_url.contains("/vuln/ldap?user=") || final_url.contains("/vuln/xpath?user="),
+                "hdr final_url 应指向靶位: {final_url}");
         }
 
         // 导出 exp.py 并独立运行复现 flag
@@ -577,12 +608,13 @@ fn plan_engine_sqli_budget_priority_rerun_and_exports() {
     assert!(plan.hypotheses.iter().filter(|h| h.status != ctfkit_core::plan::HypothesisStatus::Selected).all(|h| h.prune_reason.is_some()));
     assert!(!plan.llm.enabled, "LLM 默认关闭，算法引擎独立运行");
 
-    // 3) 人工优先级调整：重算 utility 并重排
-    let target_hyp = plan.hypotheses.iter().find(|h| h.id == "hyp-xxe").unwrap();
+    // 3) 人工优先级调整：重算 utility 并重排（候选上限 8，随链数增加被截断的不固定，取一个非主链候选）
+    let target_id = plan.hypotheses.iter().find(|h| h.id != "hyp-sqli").map(|h| h.id.clone()).expect("应有非主链候选");
+    let target_hyp = plan.hypotheses.iter().find(|h| h.id == target_id).unwrap();
     let before_score = target_hyp.score;
-    s.plan_adjust_priority("hyp-xxe", 5).unwrap();
+    s.plan_adjust_priority(&target_id, 5).unwrap();
     let plan2 = s.ws.plan.clone().unwrap();
-    let after = plan2.hypotheses.iter().find(|h| h.id == "hyp-xxe").unwrap();
+    let after = plan2.hypotheses.iter().find(|h| h.id == target_id).unwrap();
     assert_eq!(after.priority, 5);
     assert!(after.score > before_score, "priority +5 应提升 utility: {} -> {}", before_score, after.score);
     assert_eq!(after.score_detail.priority, 5);
@@ -748,6 +780,63 @@ fn plan_engine_xss_chain_end_to_end() {
 
     s.ws.close().unwrap();
     assert!(!ws_root.exists());
+}
+
+#[test]
+fn plan_engine_nosql_crlf_hdr_chains_end_to_end() {
+    let lab = LabGuard::start();
+    let cases = [
+        ("nosql", format!("http://127.0.0.1:{}/vuln/nosql?user=admin", lab.port),
+         "flag{s2_nosql_regex_drawer}", "nosql_scan", "nosql_exploit", "user"),
+        ("crlf", format!("http://127.0.0.1:{}/vuln/crlf?next=/", lab.port),
+         "flag{s2_crlf_boss_header}", "crlf_scan", "crlf_exploit", "next"),
+        ("hdr", format!("http://127.0.0.1:{}/vuln/ldap?user=guest", lab.port),
+         "flag{s2_hdr_ldap_bypass}", "hdr_scan", "hdr_exploit", "user"),
+        ("hdr", format!("http://127.0.0.1:{}/vuln/xpath?user=guest", lab.port),
+         "flag{s2_hdr_xpath_bypass}", "hdr_scan", "hdr_exploit", "user"),
+    ];
+    for (chain, url, expected_flag, scan, exploit, param) in cases {
+        let ws = Workspace::create_temp().unwrap();
+        let ws_root = ws.root.clone();
+        let mut s = build_session(ws);
+        s.authorize_target(&url, true);
+        let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), None);
+        let flag = match &out {
+            SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+            other => panic!("Plan {chain} ({url}) 应命中 flag，实际: {other:?}；actions={:?}",
+                s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+        };
+        assert_eq!(flag, expected_flag, "{chain} flag 不符");
+        let plan = s.ws.plan.clone().unwrap();
+        assert_eq!(plan.detected.chain.as_deref(), Some(chain), "{url} 自动识别应选中 {chain}");
+        assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+        assert!(plan.hypotheses.iter().any(|h| h.chain == chain
+            && h.status == ctfkit_core::plan::HypothesisStatus::Selected
+            && h.probe_done
+            && !h.evidence.is_empty()));
+        assert!(validate_plan_dag(&plan), "Plan DAG 应无环");
+        let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+        let pos_scan = tools.iter().position(|t| *t == scan).unwrap_or_else(|| panic!("{chain} 应执行 {scan}: {tools:?}"));
+        let pos_exploit = tools.iter().position(|t| *t == exploit).unwrap_or_else(|| panic!("{chain} 应执行 {exploit}: {tools:?}"));
+        assert!(pos_scan < pos_exploit, "应先 {scan} 再 {exploit}: {tools:?}");
+        assert_eq!(tools.iter().filter(|t| **t == scan).count(), 1, "不应重复扫描: {tools:?}");
+        assert!(tools.iter().all(|t| !matches!(*t, "noalnum_exploit" | "time_engine" | "bool_engine" | "err_extract" | "xss_exploit")),
+            "不应误走其它利用链: {tools:?}");
+        assert_eq!(s.ws.facts.get("web.chain"), Some(chain));
+        assert_eq!(s.ws.facts.get("web.kind"), Some(chain));
+        assert_eq!(s.ws.facts.get("web.param"), Some(param));
+        assert_eq!(s.ws.facts.get("web.flag"), Some(flag.as_str()));
+        // exp.py 导出可独立复现 flag（CRLF 需从 302 响应头中读取，验证导出脚本头部/不跟随重定向逻辑）
+        let exp = s.export_exp().expect("export_exp");
+        let code = std::fs::read_to_string(&exp).unwrap();
+        assert!(code.contains("_NoRedirect") && code.contains("headers"), "请求型 exp.py 应读取响应头且不跟随 3xx");
+        let rec = s.runner.run_user_script(&mut s.ws, "exp.py", &code, "python").expect("run exp.py");
+        assert_eq!(rec.status, "ok", "{chain} exp.py 运行失败: stderr={}", rec.stderr);
+        assert_eq!(rec.flag.as_deref(), Some(flag.as_str()), "{chain} exp.py 应复现 flag: stdout={}", rec.stdout);
+
+        s.ws.close().unwrap();
+        assert!(!ws_root.exists());
+    }
 }
 
 #[test]

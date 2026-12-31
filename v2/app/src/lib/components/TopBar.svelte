@@ -35,7 +35,7 @@
       ><Sparkles size={14} /><span>Plan</span></button>
       <button
         class="view-tab {app.view === 'tools' ? 'active' : ''}"
-        data-tip="手动做题：旧版工具库，手动填参逐个运行 341 个工具"
+        data-tip="手动做题：旧版工具库，手动填参逐个运行 347 个工具"
         aria-current={app.view === 'tools' ? 'page' : undefined}
         onclick={() => app.setView('tools')}
       ><Wrench size={14} /><span>手动做题</span></button>

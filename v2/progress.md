@@ -7,6 +7,26 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
 
+## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：NoSQL / CRLF / HDR Web 链
+
+### 本轮完成
+- **新增 6 个工具**：`v2/tools/web/09_nosql/{nosql_scan,nosql_exploit}.py`（GET 操作符值 `{"$regex":".*"}`/`{"$ne":null}`/`{"$gt":""}`/`{"$exists":true}`/`[$ne]=x`；POST JSON/表单；`--payload` 非空只测自定义载荷，`--json` 写 `rows/steps`）；`v2/tools/web/19_hdr/{crlf_scan,crlf_exploit}.py`（`%0d%0a` / `%250d%250a` 响应头注入，不跟随 3xx，从 `X-Stage2` 响应头取 `flag{s2_crlf_boss_header}`）；`v2/tools/web/19_hdr/{hdr_scan,hdr_exploit}.py`（LDAP 通配/闭合 + XPath 永真，`--kind auto|ldap|xpath`、`--payload` 自定义）。`wc.py` 新增 `_NoRedirect`/`request_noredirect()`/`header_text()`/`find_flags_in_headers()`/`write_scan()`。
+- **防误报**：6 个新工具均先请求基线响应，只认相对基线新增的 flag / 登录成功态 / 注入标记，避免 `/easy/comment` 这类页面原有 HTML 注释 flag 被 nosql/hdr 扫描误判为注入命中（修复 `plan_llm_reflection_is_optional_and_semantic_branch_scored` 的不可注入页面断言）。
+- **靶场**：`vuln_lab.py` 新增 `/vuln/ldap?user=`（含 `*`/`)(`/`|` 或 `admin/admin123` 返回 `flag{s2_hdr_ldap_bypass}`）与 `/vuln/xpath?user=`（去空格小写含 `'or'1'='1`/`|//`/`or1=1` 返回 `flag{s2_hdr_xpath_bypass}`），启动帮助补充新端点；`/vuln/nosql`、`/vuln/crlf` 复用既有靶位。
+- **Manifest**：重建为 **347 工具 / 35 个 Web+SQLi 契约 / 14 包 / `2.0.0-rc1`**（`build_manifest_v2.py` 新增 6 个工具及 `xss_scan` 等契约计数）；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。`package_sha256.json` 未重建，14 包哈希仍对应已发布 rc1 附件；工作区尚未重新打包。
+- **Solver**：`CHAINS` 11→14（新增 `nosql`/`crlf`/`hdr`）；`chain_spec` 补三条链的默认/备用载荷与重扫设置；`export_request_exp` 重写为 `_NoRedirect` opener，`fetch()` 返回 `(status, text, headers)`（HTTPError 也保留响应头）并在正文+响应头匹配 flag，CRLF 响应头 flag 可由导出 `exp.py` 独立复现。
+- **Plan 引擎**：`CHAIN_METAS` 12→15；新增 `nosql`（probe `nosql_scan`/exploit `nosql_exploit`，conf 0.16，cost 2）、`crlf`（`crlf_scan`/`crlf_exploit`，conf 0.14）、`hdr`（`hdr_scan`/`hdr_exploit`，conf 0.12）；`normalize_chain_hint` 增加 `nosql/mongo/mongodb/crlf/响应头/hdr/ldap/xpath` 等别名，包含匹配时 `nosql` 排在 `sql` 前；`path_hint` 增加 `/vuln/nosql`、`/vuln/crlf`、`/vuln/ldap`、`/vuln/xpath`；`plan_probe_evidence` 增加三条链分支；LLM 反思提示词与 `main.rs` help、`manifest-check` id 列表同步。
+- **前端**：`types.ts` `WebChain` 增加 `nosql/crlf/hdr`；`logic.ts` `WEB_CHAINS` 扩到 15 条（默认靶场 `…/vuln/nosql?user=admin`、`…/vuln/crlf?next=/`、`…/vuln/ldap?user=guest`），`PLAN_TYPE_OPTIONS` 扩到 17 项，`FACT_HINTS`/`web` 提示同步；`mock.ts` `tool_count=347`，`oneclick_web`/`chainMeta`/路径与关键词识别/`allChains`/`buildMockPlan` 支持三条新链（主链固定排在每轮候选首位以适配 8 候选上限）；`TopBar.svelte` 手动做题提示改 347；`logic.test.ts` 更新 15 条链、17 项题型、14 条非 UNION 链 Mock 循环、三条新链 steps 与默认靶场断言。
+- **测试**：`invariants.rs` manifest 断言 347 工具，`web_chains_end_to_end_on_local_lab` 增加 `nosql`/`crlf`/`hdr`（LDAP 与 XPath 两个靶位），新增 `plan_engine_nosql_crlf_hdr_chains_end_to_end`（自动识别、DAG 无环、扫描→利用顺序、只扫一次、不误走其它利用链、`web.kind/param/flag`、exp.py 独立复现）；`plan.rs` 单测增加三条链别名归一化与 `explicit_nosql_crlf_hdr_urls_detected_with_follow_nodes`；修复 `json_file_output_runner_parses_web_scan_rows` 的 Windows 反斜杠路径断言，以及 `plan_engine_sqli_budget_priority_rerun_and_exports` 对固定 `hyp-xxe` 的依赖（改为动态选择非主链候选）；`web_chains_end_to_end_on_local_lab` 的 `sqli_time` 测试参数由 `0.05s` 调为 `0.15s`，消除 Windows 计时调度抖动导致的单比特翻转（产品代码未改）。
+- **文档**：README 增加「rc1 后续工作区（未发版）」节并同步当前 347 工具 / 35 契约 / 15 条 Web 链 / 17 项题型、目录结构与已知限制；ARCHITECTURE 同步工具/契约/链数量、VulnLab 新端点与基线过滤说明；本文件新增本节。已发布 rc1 的历史记录（341 工具构建、14 包哈希、MSI/附件）保持原样。
+
+### 验证（Windows 本机，2026-12-31）
+- Rust：`cargo test --lib` → **32 passed / 0 failed**；`cargo test --test invariants -- --test-threads=1` → **15 passed / 0 failed（120.14s）**（本机补装 Python `z3-solver 5.5.0` 后求解器断言通过）；新增 3 条链直测均命中对应 flag。
+- Manifest：`cargo run --manifest-path v2/core/Cargo.toml -- --repo <repo> manifest-check` → `manifest v2: schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。
+- 前端：`npm test -- --run` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- Python：全部新增/修改脚本、`wc.py`、`vuln_lab.py`、`build_manifest_v2.py` `py_compile` 通过。
+- **状态**：保持 `2.0.0-rc1`；改动尚未 commit/push、未重新打包 MSI/zip、未发新 Release。用户验收后再决定提交推送与下一节点打包/发版。
+
 ## 2026-12-31 · 2.0.0-rc1 打包与 GitHub 预发布（预发布候选版 rc1，关键节点）
 
 ### 本轮完成

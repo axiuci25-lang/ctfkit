@@ -37,7 +37,7 @@
 └───────────────────────────────┬───────────────────────────────────────────────┘
                                 ▼
                现有 Python 工具脚本库（scripts/，1.x 原样保留）
-               v2/tools/web（10 个 Web 链脚本 + wc.py + ssti_scan 副本；rc1 新增 13_xss/xss_exploit.py）
+               v2/tools/web（20 个 .py：Web 链脚本 + wc.py + ssti_scan 副本 + noalnum_common.py；rc1 新增 13_xss/xss_exploit.py，rc1 后续新增 09_nosql 与 19_hdr 共 6 个工具）
                v2/tools/solver/solver_iface.py（z3 / sympy 求解接口）
 ```
 
@@ -88,7 +88,7 @@
 
 ## 4. manifest v2（`manifest.rs` + `manifest/build_manifest_v2.py`）
 
-由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2/rc1 10 个 Web 链工具 → 341 工具），并做改造：
+由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2/rc1/rc1 后续 16 个 Web 链工具 → 当前工作区 347 工具；已发布 `v2.0.0-rc1` 附件为 341 工具构建），并做改造：
 
 1. **参数规范化 + 默认 `--json`**：`options/allowCustom/required/positional/advanced` 的 `null` 归一化；所有带 `json` 开关的工具 `default=true`，Runner 自动附加 `--json`。
 2. **机器可读契约 `contract`**：
@@ -121,7 +121,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `install_from_file()`：离线 zip 导入，走同一 SHA-256 校验 / 安全解压 / 落盘流程；`remove_package()` 只允许卸载 ondemand 包并清理目录与记录。
 - 安全：仅允许 http/https 且拒绝空白/引号/反斜杠/控制字符；zip 拒绝绝对路径、`..`、盘符冒号、符号链接，限制 20000 文件 / 1GiB 解压体积 / 512MiB 下载体积；校验失败或解压异常不破坏已安装旧版本。
 - 前端 `PluginPanel.svelte`：展示按需包状态（版本/来源/文件数/大小/SHA-256 前缀）、下载安装 / 更新 / 重新下载 / 卸载按钮，以及「离线包 / 镜像安装」卡片（目标包下拉 + 本地 zip 路径 + 自定义 URL + 手动 SHA-256）；rc1 `manifest.sha256` 已回填，一键下载可用；若未来包缺 SHA-256 仍禁用下载并提示可用离线/镜像安装。
-- 当前 all 341 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。rc1 已用安装目录 manifest + 发布 zip 对 6 个 ondemand 包逐一走 `install_from_file` → `remove_package` 冒烟通过。
+- 当前 all 347 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。rc1 已用安装目录 manifest + 发布 zip 对 6 个 ondemand 包逐一走 `install_from_file` → `remove_package` 冒烟通过（rc1 后续新增工具尚未重新打包，14 包哈希仍指向已发布 rc1 构建）。
 
 ## 5. Runner v2（`runner.rs`）
 
@@ -181,7 +181,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `fact_set(key,value)` / `fact_delete(key)` | 手改（来源=user）/ 删除事实 |
 | `check_target(url,scan)` / `authorize_target(url,scan)` | 白名单校验 / 确认授权 |
 | `oneclick_sqli(url,param,quote,comment)` | SQLi 一把梭（兼容 beta1），返回 `{outcome, workspace}` |
-| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（12 条链，rc1 新增 `sqli_err` 与 `xss`），返回 `{outcome, workspace}` |
+| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（当前 15 条链；rc1 新增 `sqli_err` 与 `xss`，rc1 后续新增 `nosql`、`crlf`、`hdr`），返回 `{outcome, workspace}` |
 | `plan_start(input, budget?)` | 通用 Plan 引擎入口：自动识别链/生成候选假设/DAG/预算；返回 `{outcome, workspace}` |
 | `plan_resume` / `plan_choose(option_id)` | 授权后继续 / 选择预算或耗尽决策选项 |
 | `plan_select_hypothesis(id)` | 手动选择候选假设并执行 |
@@ -228,10 +228,10 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - 脚本路径：`entry` 以 `v2/` 开头时相对仓库根解析（`v2/tools/web/...`），否则相对 `scripts/`；等价命令显示 `python3 v2/tools/...` 或 `python3 scripts/...`。
 - `detect_python()`：按 `python3 → python → py` 实际执行 `-c` 输出 `ctfkit-py3` 探测（规避 Windows App Execution Alias）。
 
-### 11.2 契约（341 工具 / 29 Web+SQLi 契约）
+### 11.2 契约（347 工具 / 35 Web+SQLi 契约）
 - SQLi 13 契约（修正）：`bool_compare` 产出 `target.quote`（数字型可为空）；`bool_engine` 移除 `--true/--false` 强制 consume（让脚本自动校准），`max` 默认 120；`time_calibrate` 的 `sqli.time_sleep` 取 `workable[0].payload`（如 `sleep(1.0)`）；`time_engine` 增加 `max=120` 与 `timeout_s=900`。
-- Web 扫描 7 个（`ssti_scan`/`cmd_inject`/`traversal_scan`/`ssrf_scan`/`xxe_scan`/`upload_scan`/`noalnum_scan`）：`direction="web"`、`scan=true`、`json_file_arg="json"`，消费 `target.url/target.param`，产出 `web.param` / `web.scan_name` / `web.scan_payload` / `web.scan_evidence`（或 `web.payload`/`web.evidence`），`next=[对应 exploit]`，分支 `scan_no_hit` 给 2–3 方案。
-- Web 利用 7 个（`ssti_exploit`/`cmd_exploit`/`lfi_exploit`/`ssrf_exploit`/`xxe_exploit`/`upload_exploit`/`noalnum_exploit`）：`json_file_arg="json"`，产出 `web.kind/web.payload/web.evidence/web.flag/web.final_url`（upload 额外 `web.uploaded_url`），分支 `exploit_no_flag` 给 2–3 方案；`ssti_exploit` 额外 consume `web.scan_payload → syntax`。
+- Web 扫描（`ssti_scan`/`cmd_inject`/`traversal_scan`/`ssrf_scan`/`xxe_scan`/`upload_scan`/`noalnum_scan` + rc1 `xss_scan`/`err_payload` + rc1 后续 `nosql_scan`/`crlf_scan`/`hdr_scan`）：`direction="web"`、`scan=true`、`json_file_arg="json"`，消费 `target.url/target.param`，产出 `web.param` / `web.scan_name` / `web.scan_payload` / `web.scan_evidence`（或 `web.payload`/`web.evidence`），`next=[对应 exploit]`，分支 `scan_no_hit` 给 2–3 方案。
+- Web 利用（`ssti_exploit`/`cmd_exploit`/`lfi_exploit`/`ssrf_exploit`/`xxe_exploit`/`upload_exploit`/`noalnum_exploit` + rc1 `xss_exploit` + rc1 后续 `nosql_exploit`/`crlf_exploit`/`hdr_exploit`）：`json_file_arg="json"`，产出 `web.kind/web.payload/web.evidence/web.flag/web.final_url`（upload 额外 `web.uploaded_url`），分支 `exploit_no_flag` 给 2–3 方案；`ssti_exploit` 额外 consume `web.scan_payload → syntax`。rc1 后续新增扫描/利用均先取基线响应，只认相对基线新增的 flag/成功态/注入标记。
 
 ### 11.3 Solver 状态机（`Session::oneclick_web`）
 - 输入：`chain`、`url`、`param`、`quote`（显式空串=数字型）、`comment`、`options: Map<String,Value>`（按工具已知参数过滤，如 `cmd=cat /flag`、`file=/flag`、`target=...`、`payload=...`、`sql=...`、`seconds=0.05`、`repeat=1`、`delay=0`）。
@@ -249,12 +249,13 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `writeup.md` / zip 保持既有格式，含 `web.*` 事实与动作流。
 
 ### 11.5 前端（旧版说明，当前由 PlanView 承载）
-- `WEB_CHAINS`（`logic.ts`）保留 12 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
+- `WEB_CHAINS`（`logic.ts`）保留 15 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
 - 当前界面与 PlanView 说明见 §9、§13、§14。
 
 ### 11.6 VulnLab 新增靶位
 - `POST /vuln/upload`（multipart 任意文件上传，内存 `UPLOAD_STORE`）+ `GET /uploads/<name>`（`.php` 带 `?cmd=` 模拟 `system`，`cat /flag` 返回 `flag{s2_upload_webshell}`）。
 - `GET /vuln/noalnum?code=`：WAF 拦 `[A-Za-z0-9]`；无字母数字表达式用 `~'...'`（percent 编码非 ASCII 字节）绕过，模拟解码位运算取反；解码含 `phpinfo` 返回 PHP 版本页，含 `system/highlight_file/...` + `/flag` 返回 `flag{s2_noalnum_rce}`。
+- `GET /vuln/ldap?user=`（rc1 后续 HDR 链）：`user` 含 `*` / `)(` / `|` 或 `admin/admin123` 时返回「登录成功：欢迎管理员」与 `flag{s2_hdr_ldap_bypass}`；`GET /vuln/xpath?user=`：去空格小写包含 `'or'1'='1` / `|//` / `or1=1` 时返回管理员与 `flag{s2_hdr_xpath_bypass}`。`GET /vuln/nosql?user=admin`（`$regex` 返回 `flag{s2_nosql_regex_drawer}`）与 `GET /vuln/crlf?next=/`（`%0d%0aX-Boss` 302 响应头返回 `X-Injected: W7XK` 与 `X-Stage2: flag{s2_crlf_boss_header}`）同步纳入 15 条 Web 链回归。
 
 
 ## 12. Windows 真机兼容（beta2）
@@ -290,7 +291,7 @@ Plan {
 ```
 
 ### 13.2 算法流程
-1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（12 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
+1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（15 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
 2. `plan_start_with_budget`：白名单校验（未授权只建 Plan 返回 `needs_auth`，不执行工具、不写事实/flag）；应用 `llm_pending`；数字型参数盲注默认 `quote=""`；进入 `plan_execute_frontier`。
 3. `plan_execute_frontier` 循环：
    - `best_next_candidate` 按 utility 排序取前 `max_candidates_per_round` 个未探测候选并行探测（同一时间最多 `max_parallel`）；

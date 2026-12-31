@@ -360,6 +360,76 @@ EXTRA_TOOLS = [
         "entry": "v2/tools/web/23_noalnum/noalnum_exploit.py", "status": "ready",
         "args": common_web_args([targ("cmd", "执行命令", default="cat /flag")]),
     },
+    {
+        "id": "nosql_scan", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "NoSQL 注入扫描", "desc": "尝试 $regex/$ne/$gt/$exists 等 NoSQL 操作符（查询串或 JSON 体），从登录响应中识别绕过或 flag。",
+        "entry": "v2/tools/web/09_nosql/nosql_scan.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("data", "POST JSON/表单数据", advanced=True),
+            targ("field", "JSON 注入字段（默认同 param）", advanced=True),
+            targ("payload", "自定义操作符值", advanced=True),
+        ]),
+    },
+    {
+        "id": "nosql_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "NoSQL 注入利用取 flag", "desc": "自动尝试 $regex/$ne/$gt 等操作符载荷（可自定义 payload），命中 flag 即停并导出复现步骤。",
+        "entry": "v2/tools/web/09_nosql/nosql_exploit.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("data", "POST JSON 基础数据", advanced=True),
+            targ("field", "JSON 注入字段（默认同 param）", advanced=True),
+            targ("payload", "自定义操作符值（非空只试它）", placeholder='{"$regex":".*"}'),
+        ]),
+    },
+    {
+        "id": "crlf_scan", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "CRLF 响应头注入扫描", "desc": "投递 %0d%0a / 双重编码换行载荷，检查 302/200 响应头与正文中的注入标记或 flag。",
+        "entry": "v2/tools/web/19_hdr/crlf_scan.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("data", "POST 表单数据", advanced=True),
+            targ("payload", "自定义 CRLF payload", advanced=True),
+            targ("all-params", "扫描全部参数", typ="check", advanced=True),
+        ]),
+    },
+    {
+        "id": "crlf_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "CRLF 响应头注入利用取 flag", "desc": "投递带 X-Boss/X-Injected 的换行载荷（不跟随 3xx），从响应头或响应体抓 flag。",
+        "entry": "v2/tools/web/19_hdr/crlf_exploit.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("data", "POST 表单数据", advanced=True),
+            targ("payload", "自定义 CRLF payload（非空只试它）", placeholder="%0d%0aX-Boss: 1%0d%0aX-Injected: W7XK"),
+        ]),
+    },
+    {
+        "id": "hdr_scan", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "HDR（LDAP/XPath）注入扫描", "desc": "尝试 LDAP 通配/闭合与 XPath 永真载荷，从登录响应中识别绕过、报错或 flag。",
+        "entry": "v2/tools/web/19_hdr/hdr_scan.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("kind", "注入类型", typ="select", default="auto", allow_custom=True,
+                 options=[{"value": "auto", "label": "auto（先 LDAP 后 XPath）"},
+                          {"value": "ldap", "label": "ldap"}, {"value": "xpath", "label": "xpath"}]),
+            targ("data", "POST 表单数据", advanced=True),
+            targ("payload", "自定义 payload", advanced=True),
+            targ("all-params", "扫描全部参数", typ="check", advanced=True),
+        ]),
+    },
+    {
+        "id": "hdr_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "HDR（LDAP/XPath）注入利用取 flag", "desc": "按 URL 特征自动选择 LDAP 或 XPath 绕过载荷（可自定义 kind/payload），命中 flag 即停。",
+        "entry": "v2/tools/web/19_hdr/hdr_exploit.py", "status": "ready",
+        "args": common_web_args([
+            METHOD_ARG,
+            targ("kind", "注入类型", typ="select", default="auto", allow_custom=True,
+                 options=[{"value": "auto", "label": "auto"},
+                          {"value": "ldap", "label": "ldap"}, {"value": "xpath", "label": "xpath"}]),
+            targ("data", "POST 表单数据", advanced=True),
+            targ("payload", "自定义 payload（非空只试它）", placeholder="' or '1'='1"),
+        ]),
+    },
 ]
 
 WEB_SCAN_TOOLS = {
@@ -371,6 +441,9 @@ WEB_SCAN_TOOLS = {
     "xxe_scan": ("xxe_exploit", {"rows": True}),
     "upload_scan": ("upload_exploit", {"rows": False}),
     "noalnum_scan": ("noalnum_exploit", {"rows": False}),
+    "nosql_scan": ("nosql_exploit", {"rows": True}),
+    "crlf_scan": ("crlf_exploit", {"rows": True}),
+    "hdr_scan": ("hdr_exploit", {"rows": True}),
 }
 WEB_EXPLOIT_TOOLS = {
     "xss_exploit": {"alt": {"payload": "<img src=x onerror=document.cookie>"}},
@@ -383,6 +456,9 @@ WEB_EXPLOIT_TOOLS = {
         produce("web.uploaded_url", "uploaded_url", "上传后的访问地址"),
     ]},
     "noalnum_exploit": {"alt": {"cmd": "cat /flag"}},
+    "nosql_exploit": {"alt": {"payload": '{"$regex":".*"}'}},
+    "crlf_exploit": {"alt": {"payload": "%250d%250aX-Boss: 1%0d%0aX-Injected: W7XK"}},
+    "hdr_exploit": {"alt": {"kind": "xpath", "payload": "' or '1'='1"}},
 }
 
 WEB_BRANCH_FOR_SCAN = [

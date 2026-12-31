@@ -29,7 +29,7 @@ const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
   version: '2.0.0-rc1',
-  tool_count: 341,
+  tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
     { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-rc1-core.zip', size_hint: '内置', python_deps: [] },
@@ -451,7 +451,10 @@ export class MockBackend {
       ssrf: { scan: 'ssrf_scan', exploit: 'ssrf_exploit', path: '/vuln/ssrf', flag: 'flag{mock_ssrf_iam}', title: 'SSRF', kind: 'ssrf' },
       xxe: { scan: 'xxe_scan', exploit: 'xxe_exploit', path: '/vuln/xxe', flag: 'flag{mock_xxe_root}', title: 'XXE', kind: 'xxe' },
       upload: { scan: 'upload_scan', exploit: 'upload_exploit', path: '/vuln/upload', flag: 'flag{mock_upload_webshell}', title: '任意文件上传', kind: 'upload' },
-      noalnum: { scan: 'noalnum_scan', exploit: 'noalnum_exploit', path: '/vuln/noalnum', flag: 'flag{mock_noalnum_rce}', title: '无字母数字 RCE', kind: 'noalnum' }
+      noalnum: { scan: 'noalnum_scan', exploit: 'noalnum_exploit', path: '/vuln/noalnum', flag: 'flag{mock_noalnum_rce}', title: '无字母数字 RCE', kind: 'noalnum' },
+      nosql: { scan: 'nosql_scan', exploit: 'nosql_exploit', path: '/vuln/nosql', flag: 'flag{mock_nosql_regex_drawer}', title: 'NoSQL 操作符注入', kind: 'nosql' },
+      crlf: { scan: 'crlf_scan', exploit: 'crlf_exploit', path: '/vuln/crlf', flag: 'flag{mock_crlf_boss_header}', title: 'CRLF 响应头注入', kind: 'crlf' },
+      hdr: { scan: 'hdr_scan', exploit: 'hdr_exploit', path: '/vuln/ldap', flag: 'flag{mock_hdr_ldap_bypass}', title: 'HDR（LDAP/XPath）注入', kind: 'hdr' }
     };
     const m = meta[chain];
     if (!m) return { status: 'failed', message: `未知 Web 链：${chain}` };
@@ -479,7 +482,7 @@ export class MockBackend {
     if (auth.status !== 'allowed') {
       return { status: 'needs_auth', auth, message: '目标尚未授权：确认后会把该 host 加入当前工作区白名单（仅本工作区有效）' };
     }
-    const injectable = url.includes(m.path);
+    const injectable = url.includes(m.path) || (chain === 'hdr' && url.includes('/vuln/xpath'));
     const scanRec = this.addAction(m.scan, `${m.title} 探测`, { url, param: param || (chain === 'upload' ? 'file' : '') });
     if (!injectable) {
       scanRec.status = 'failed';
@@ -500,11 +503,13 @@ export class MockBackend {
     }
     if (param) this.fact('web.param', param, 'scan');
     this.fact('web.scan_name', m.title, 'scan');
-    this.fact('web.scan_payload', chain === 'ssti' ? '{{7*7}}' : chain === 'xss' ? '<script>alert(1)</script>' : 'probe', 'scan');
+    const scanPayload = chain === 'ssti' ? '{{7*7}}' : chain === 'xss' ? '<script>alert(1)</script>' : chain === 'nosql' ? '{"$regex":".*"}' : chain === 'crlf' ? '%0d%0aX-Injected: W7XK' : chain === 'hdr' ? '*' : 'probe';
+    const exploitPayload = chain === 'ssti' ? '{{flag}}' : chain === 'xss' ? '<script>document.cookie</script>' : chain === 'noalnum' ? "~'...'" : chain === 'nosql' ? '{"$regex":".*"}' : chain === 'crlf' ? '%0d%0aX-Boss: 1%0d%0aX-Injected: W7XK' : chain === 'hdr' ? '*' : 'exploit-payload';
+    this.fact('web.scan_payload', scanPayload, 'scan');
     this.fact('web.scan_evidence', `[mock] ${m.scan} 命中`, 'scan');
     this.addAction(m.exploit, `${m.title} 利用取 flag`, { url, param: param || 'file', ...(options ?? {}) }, m.flag);
     this.fact('web.kind', m.kind, 'web');
-    this.fact('web.payload', chain === 'ssti' ? '{{flag}}' : chain === 'xss' ? '<script>document.cookie</script>' : chain === 'noalnum' ? "~'...'" : 'exploit-payload', 'web');
+    this.fact('web.payload', exploitPayload, 'web');
     this.fact('web.evidence', `[mock] ${m.exploit} 命中 ${m.flag}`, 'web');
     if (chain === 'sqli_bool') this.fact('sqli.bool_value', m.flag, 'bool_engine');
     if (chain === 'sqli_time') this.fact('sqli.time_value', m.flag, 'time_engine');
@@ -539,7 +544,10 @@ export class MockBackend {
       ssrf: { scan: 'ssrf_scan', exploit: 'ssrf_exploit', path: '/vuln/ssrf', flag: 'flag{mock_ssrf_iam}', title: 'SSRF · 服务端请求伪造', short: 'SSRF', cost: 2 },
       xxe: { scan: 'xxe_scan', exploit: 'xxe_exploit', path: '/vuln/xxe', flag: 'flag{mock_xxe_root}', title: 'XXE · XML 外部实体', short: 'XXE', cost: 2 },
       upload: { scan: 'upload_scan', exploit: 'upload_exploit', path: '/vuln/upload', flag: 'flag{mock_upload_webshell}', title: '任意文件上传', short: 'UPLOAD', cost: 2 },
-      noalnum: { scan: 'noalnum_scan', exploit: 'noalnum_exploit', path: '/vuln/noalnum', flag: 'flag{mock_noalnum_rce}', title: '无字母数字 RCE', short: 'NOALNUM', cost: 2 }
+      noalnum: { scan: 'noalnum_scan', exploit: 'noalnum_exploit', path: '/vuln/noalnum', flag: 'flag{mock_noalnum_rce}', title: '无字母数字 RCE', short: 'NOALNUM', cost: 2 },
+      nosql: { scan: 'nosql_scan', exploit: 'nosql_exploit', path: '/vuln/nosql', flag: 'flag{mock_nosql_regex_drawer}', title: 'NoSQL · 操作符注入', short: 'NOSQL', cost: 2 },
+      crlf: { scan: 'crlf_scan', exploit: 'crlf_exploit', path: '/vuln/crlf', flag: 'flag{mock_crlf_boss_header}', title: 'CRLF · 响应头注入', short: 'CRLF', cost: 2 },
+      hdr: { scan: 'hdr_scan', exploit: 'hdr_exploit', path: '/vuln/ldap', flag: 'flag{mock_hdr_ldap_bypass}', title: 'HDR · LDAP/XPath 注入', short: 'HDR', cost: 2 }
     };
     return map[chain] ?? null;
   }
@@ -570,17 +578,27 @@ export class MockBackend {
       detected = Object.keys(this.chainMeta(explicit) ? { [explicit]: 1 } : {}).length ? explicit : null;
     }
     if (!detected) {
-      for (const [chain, m] of Object.entries({ sqli: { path: '/vuln/get' }, sqli_bool: { path: '/vuln/bool' }, sqli_time: { path: '/vuln/time' }, sqli_err: { path: '/vuln/err' }, xss: { path: '/vuln/xss' }, ssti: { path: '/vuln/ssti' }, cmd: { path: '/vuln/cmd' }, lfi: { path: '/vuln/path' }, ssrf: { path: '/vuln/ssrf' }, xxe: { path: '/vuln/xxe' }, upload: { path: '/vuln/upload' }, noalnum: { path: '/vuln/noalnum' } })) {
-        if (target.includes(m.path)) { detected = chain; break; }
+      const pathMap: [string, string][] = [
+        ['/vuln/get', 'sqli'], ['/vuln/bool', 'sqli_bool'], ['/vuln/time', 'sqli_time'], ['/vuln/err', 'sqli_err'],
+        ['/vuln/xss', 'xss'], ['/vuln/ssti', 'ssti'], ['/vuln/cmd', 'cmd'], ['/vuln/path', 'lfi'],
+        ['/vuln/ssrf', 'ssrf'], ['/vuln/xxe', 'xxe'], ['/vuln/upload', 'upload'], ['/vuln/noalnum', 'noalnum'],
+        ['/vuln/nosql', 'nosql'], ['/vuln/crlf', 'crlf'], ['/vuln/ldap', 'hdr'], ['/vuln/xpath', 'hdr']
+      ];
+      for (const [path, chain] of pathMap) {
+        if (target.includes(path)) { detected = chain; break; }
       }
     }
     if (!detected) {
-      const keywords: [string, string][] = [['报错注入', 'sqli_err'], ['报错', 'sqli_err'], ['extractvalue', 'sqli_err'], ['updatexml', 'sqli_err'], ['xss', 'xss'], ['跨站', 'xss'], ['反射型', 'xss'], ['document.cookie', 'xss'], ['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'], ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
+      const keywords: [string, string][] = [['报错注入', 'sqli_err'], ['报错', 'sqli_err'], ['extractvalue', 'sqli_err'], ['updatexml', 'sqli_err'],
+        ['nosql', 'nosql'], ['mongo', 'nosql'], ['crlf', 'crlf'], ['响应头', 'crlf'], ['ldap', 'hdr'], ['xpath', 'hdr'], ['hdr', 'hdr'],
+        ['xss', 'xss'], ['跨站', 'xss'], ['反射型', 'xss'], ['document.cookie', 'xss'], ['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'],
+        ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
       for (const [kw, chain] of keywords) if (combined.includes(kw)) { detected = chain; break; }
     }
     const topChain = detected ?? 'sqli';
-    const allChains = ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum'];
-    const hypotheses: Hypothesis[] = allChains.slice(0, budget.max_candidates_per_round).map((chain) => {
+    const allBaseChains = ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum', 'nosql', 'crlf', 'hdr'];
+    const allChains = [topChain, ...allBaseChains.filter((c) => c !== topChain)].slice(0, budget.max_candidates_per_round);
+    const hypotheses: Hypothesis[] = allChains.map((chain) => {
       const m = this.chainMeta(chain)!;
       const isTop = chain === topChain;
       const conf = isTop ? 0.96 : 0.22;
@@ -600,7 +618,7 @@ export class MockBackend {
       evidence: [`自动识别题型：${topChain}`], prune_reason: null, note: `自动识别题型：${topChain}`, attempts: 0
     }];
     const edges: Plan['edges'] = [];
-    const injectable = target.includes(this.chainMeta(topChain)!.path);
+    const injectable = target.includes(this.chainMeta(topChain)!.path) || (topChain === 'hdr' && target.includes('/vuln/xpath'));
     const outcomeFlag = injectable ? this.chainMeta(topChain)!.flag : null;
     const actions: RunRecord[] = [];
     const mkNode = (id: string, title: string, tool: string | null, kind: string, status: PlanNode['status'], dep: string, score: ScoreDetail | null, evidence: string[], actionId: string | null, note: string | null = null): PlanNode => ({

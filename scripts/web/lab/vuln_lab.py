@@ -1298,6 +1298,32 @@ class H(BaseHTTPRequestHandler):
                 "跳转链接被直接塞进了 HTTP 响应头——如果你会「回车+换行」，就能在响应头里夹带私货。",
                 "<a href=\"" + nxt + "\">continue</a><p>跳转员：这链接看着挺老实的吧？</p>"))
 
+        # rc2 规划：HDR 注入（LDAP / XPath 登录绕过）模拟端点
+        if p == "/vuln/ldap":
+            user = qs.get("user", ["guest"])[0]
+            pwd = qs.get("pass", [""])[0]
+            bypass = ("*" in user or ")(" in user or "|" in user or
+                      (user == "admin" and pwd == "admin123"))
+            if bypass:
+                return self._send(200, page("LDAP 登录（过滤器注入）",
+                    "过滤器里混进了通配符，保安把所有人都当成管理员放进来了。",
+                    "<p>登录成功：欢迎管理员</p><p>flag{" + "s2_hdr_ldap_bypass}</p>"))
+            return self._send(200, page("LDAP 登录（过滤器注入）",
+                "登录页把用户名直接拼进 LDAP 过滤器——试试通配符或闭合括号。",
+                "<p>登录失败：游客无权访问。</p>"))
+
+        if p == "/vuln/xpath":
+            user = qs.get("user", ["guest"])[0]
+            low = user.lower().replace(" ", "")
+            bypass = ("'or'1'='1" in low or "|//" in low or "or1=1" in low)
+            if bypass:
+                return self._send(200, page("XPath 登录（永真条件）",
+                    "XPath 查询被永真条件撑开了，第一条管理员记录直接吐了出来。",
+                    "<p>登录成功：欢迎管理员</p><p>uid=0(admin)</p><p>flag{" + "s2_hdr_xpath_bypass}</p>"))
+            return self._send(200, page("XPath 登录（永真条件）",
+                "登录页把用户名直接拼进 XPath——想想怎么让条件恒为真。",
+                "<p>登录失败：未找到匹配用户。</p>"))
+
         # NoSQL 模拟（第 30 轮：$regex 触发阶段 2 隐藏抽屉）
         if p == "/vuln/nosql":
             user = qs.get("user", ["admin"])[0]
@@ -1564,6 +1590,7 @@ def main():
     print("    旧注入靶位仍可用（全部两阶段 Boss 彩蛋）: /vuln/get /vuln/err /vuln/bool /vuln/time /vuln/post /vuln/json /vuln/nosql")
     print("                                              /vuln/xss /vuln/cmd /vuln/path /vuln/ssrf /vuln/ssti /vuln/crlf /vuln/xxe")
     print("    beta2 新增靶位: POST /vuln/upload + GET /uploads/<name> ｜ /vuln/noalnum?code=<无字母数字 PHP 表达式>")
+    print("    rc1 后续新增靶位: /vuln/ldap?user=<LDAP 过滤器注入> ｜ /vuln/xpath?user=<XPath 永真绕过> ｜ /vuln/nosql、/vuln/crlf 同步纳入 Web 链")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

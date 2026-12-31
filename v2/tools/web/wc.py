@@ -103,6 +103,59 @@ def request(url, method="GET", body=None, headers=None, timeout=15):
         return 0, msg, {}, time.time() - t0
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def request_noredirect(url, method="GET", body=None, headers=None, timeout=15):
+    """不跟随 3xx 的请求（CRLF 响应头注入的 flag/证据常在被 302 响应头里）。"""
+    h = {"User-Agent": "CTFkit-2.0-rc1"}
+    h.update(headers or {})
+    data = body.encode("utf-8", "replace") if isinstance(body, str) else body
+    t0 = time.time()
+    req = urllib.request.Request(url, data=data, headers=h, method=method.upper())
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+            return r.status, raw, dict(r.headers), time.time() - t0
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        return e.code, raw, dict(e.headers or {}), time.time() - t0
+    except Exception as e:  # noqa: BLE001
+        kind = classify_net_error(e)
+        msg = "[net:%s] %s" % (kind, e)
+        print("[net:%s] 请求失败: %s (%s)" % (kind, url[:120], e), file=sys.stderr)
+        return 0, msg, {}, time.time() - t0
+
+
+def header_text(headers):
+    return "\n".join("%s: %s" % (k, v) for k, v in (headers or {}).items())
+
+
+def find_flags_in_headers(headers):
+    out = []
+    for k, v in (headers or {}).items():
+        for f in find_flags("%s: %s" % (k, v)):
+            if f not in out:
+                out.append(f)
+    return out
+
+
+def write_scan(args, rows):
+    """扫描工具统一 JSON 输出：{"rows":[...]}（与 web_scan_contract 的 rows[0].* 契约一致）。"""
+    path = getattr(args, "json_out", "")
+    if path:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"rows": rows}, f, ensure_ascii=False, indent=1)
+    if not getattr(args, "quiet", False):
+        if rows:
+            print("[+] 命中 %d 条：%s" % (len(rows), rows[0].get("name") or rows[0].get("cat") or "hit"))
+        else:
+            print("[-] 未命中")
+
+
 def parse_headers(items):
     h = {}
     for item in items or []:

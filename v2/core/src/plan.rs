@@ -32,7 +32,7 @@ pub struct PlanInput {
     pub target: String,
     /// 附件路径（zip / pcap / 文本等；beta2 记录并参与识别，后续方向包复用）
     pub attachment: String,
-    /// 题型：auto / web / sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
+    /// 题型：auto / web / sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum / nosql / crlf / hdr
     pub problem_type: String,
     /// 题目描述/目标说明（关键词参与题型识别）
     pub description: String,
@@ -436,7 +436,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 12] = [
+pub const CHAIN_METAS: [ChainMeta; 15] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -526,6 +526,27 @@ pub const CHAIN_METAS: [ChainMeta; 12] = [
         needs_query_param: true,
         follow_nodes: &[("noalnum_exploit", "用 ~ 位运算构造无字母数字 payload")],
     },
+    ChainMeta {
+        id: "nosql", title: "NoSQL · 操作符注入", family: "web", probe_tool: "nosql_scan",
+        exploit_tool: Some("nosql_exploit"), base_confidence: 0.16, cost: 2.0,
+        keywords: &["nosql", "mongo", "mongodb", "$ne", "$regex", "$gt", "操作符注入"],
+        needs_query_param: true,
+        follow_nodes: &[("nosql_exploit", "投递 NoSQL 操作符载荷并抓 flag")],
+    },
+    ChainMeta {
+        id: "crlf", title: "CRLF · 响应头注入", family: "web", probe_tool: "crlf_scan",
+        exploit_tool: Some("crlf_exploit"), base_confidence: 0.14, cost: 2.0,
+        keywords: &["crlf", "响应头注入", "响应头", "换行注入", "%0d%0a", "header injection"],
+        needs_query_param: true,
+        follow_nodes: &[("crlf_exploit", "投递 CRLF 换行载荷注入响应头并抓 flag")],
+    },
+    ChainMeta {
+        id: "hdr", title: "HDR · LDAP/XPath 注入", family: "web", probe_tool: "hdr_scan",
+        exploit_tool: Some("hdr_exploit"), base_confidence: 0.12, cost: 2.0,
+        keywords: &["hdr", "ldap", "xpath", "目录注入", "ldap注入", "xpath注入"],
+        needs_query_param: true,
+        follow_nodes: &[("hdr_exploit", "投递 LDAP/XPath 永真载荷并抓 flag")],
+    },
 ];
 
 pub fn chain_meta(id: &str) -> Option<&'static ChainMeta> {
@@ -557,14 +578,21 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("xml", "xxe"),
         ("上传", "upload"), ("文件上传", "upload"),
         ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
+        ("nosql", "nosql"), ("mongo", "nosql"), ("mongodb", "nosql"),
+        ("crlf", "crlf"), ("crlf注入", "crlf"), ("响应头注入", "crlf"), ("响应头", "crlf"),
+        ("hdr", "hdr"), ("ldap", "hdr"), ("xpath", "hdr"), ("ldap注入", "hdr"), ("xpath注入", "hdr"),
     ];
     for (k, v) in exact {
         if s == *k {
             return Some((*v).to_string());
         }
     }
-    // 2) 模糊包含：更具体的链名/关键词排前，避免 `sqli` 吞掉 `sqli_bool` / `sqli_time`。
+    // 2) 模糊包含：更具体的链名/关键词排前，避免 `sqli` 吞掉 `sqli_bool` / `sqli_time`，
+    //    同时避免 `sql` 吞掉 `nosql`。
     let contains: &[(&str, &str)] = &[
+        ("nosql", "nosql"), ("mongo", "nosql"),
+        ("crlf", "crlf"), ("响应头注入", "crlf"),
+        ("ldap", "hdr"), ("xpath", "hdr"), ("hdr", "hdr"),
         ("sqli_bool", "sqli_bool"), ("布尔盲注", "sqli_bool"), ("布尔", "sqli_bool"), ("bool", "sqli_bool"),
         ("sqli_time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"), ("time", "sqli_time"),
         ("sqli_err", "sqli_err"), ("报错注入", "sqli_err"), ("报错", "sqli_err"),
@@ -590,7 +618,8 @@ fn path_hint(url: &str) -> Option<&'static str> {
     let low = url.to_ascii_lowercase();
     for (needle, chain) in [
         ("/vuln/get", "sqli"), ("/vuln/bool", "sqli_bool"), ("/vuln/time", "sqli_time"),
-        ("/vuln/err", "sqli_err"),
+        ("/vuln/err", "sqli_err"), ("/vuln/nosql", "nosql"), ("/vuln/crlf", "crlf"),
+        ("/vuln/ldap", "hdr"), ("/vuln/xpath", "hdr"),
         ("/vuln/xss", "xss"),
         ("/vuln/ssti", "ssti"), ("/vuln/cmd", "cmd"), ("/vuln/path", "lfi"),
         ("/vuln/lfi", "lfi"), ("/vuln/ssrf", "ssrf"), ("/vuln/xxe", "xxe"),
@@ -663,7 +692,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
         // URL 路径特征
         if url_hint == Some(meta.id) {
             conf = conf.max(0.96);
-            signals.push(format!("URL 路径命中 /vuln/{} 特征", meta.id));
+            signals.push(format!("URL 路径命中 {} 特征", meta.id));
         }
         // 关键词
         for kw in meta.keywords {
@@ -1717,6 +1746,32 @@ impl Session {
                 }
                 signals.push("xss_scan 未检测到原样反射".into());
                 evidence.push(format!("xss_scan 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.24, signals, evidence)
+            }
+            "nosql" | "crlf" | "hdr" => {
+                if scan_hit(rec) {
+                    let desc = match chain {
+                        "nosql" => "nosql_scan 检测到 NoSQL 操作符注入",
+                        "crlf" => "crlf_scan 检测到 CRLF 响应头注入",
+                        _ => "hdr_scan 检测到 LDAP/XPath 注入",
+                    };
+                    signals.push(desc.into());
+                    if let Some(p) = self.ws.facts.get("web.scan_name") {
+                        evidence.push(format!("命中类型={p}"));
+                    }
+                    if let Some(p) = self.ws.facts.get("web.scan_payload") {
+                        evidence.push(format!("命中载荷={p}"));
+                    }
+                    if let Some(p) = self.ws.facts.get("web.param") {
+                        let p = p.to_string();
+                        if !p.is_empty() && p != "POST body" {
+                            evidence.push(format!("命中参数={p}"));
+                        }
+                    }
+                    return (0.92, 0.90, signals, evidence);
+                }
+                signals.push(format!("{chain}_scan 未命中"));
+                evidence.push(format!("{chain}_scan 状态={} exit={:?}", rec.status, rec.exit_code));
                 (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.24, signals, evidence)
             }
             _ => {
@@ -2846,7 +2901,7 @@ impl Session {
             "id": h.id, "chain": h.chain, "title": h.title, "status": h.status, "score": h.score,
             "confidence": h.confidence, "evidence": h.evidence, "prune_reason": h.prune_reason
         })).collect();
-        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|sqli_err|xss|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
+        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|sqli_err|xss|ssti|cmd|lfi|ssrf|xxe|upload|noalnum|nosql|crlf|hdr\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
         let user = format!(
             "阶段：{stage}\n目标：{}\n题型：{}\n描述：{}\n当前候选假设与证据：{}\n请给出 0-2 条新的语义候选假设或反思。",
             plan.input.target, plan.input.problem_type, plan.input.description,
@@ -3132,6 +3187,14 @@ mod tests {
         assert_eq!(normalize_chain_hint("xss").as_deref(), Some("xss"));
         assert_eq!(normalize_chain_hint("反射型XSS").as_deref(), Some("xss"));
         assert_eq!(normalize_chain_hint("跨站脚本").as_deref(), Some("xss"));
+        assert_eq!(normalize_chain_hint("nosql").as_deref(), Some("nosql"));
+        assert_eq!(normalize_chain_hint("NoSQL 注入").as_deref(), Some("nosql"));
+        assert_eq!(normalize_chain_hint("MongoDB").as_deref(), Some("nosql"));
+        assert_eq!(normalize_chain_hint("crlf").as_deref(), Some("crlf"));
+        assert_eq!(normalize_chain_hint("响应头注入").as_deref(), Some("crlf"));
+        assert_eq!(normalize_chain_hint("hdr").as_deref(), Some("hdr"));
+        assert_eq!(normalize_chain_hint("LDAP 注入").as_deref(), Some("hdr"));
+        assert_eq!(normalize_chain_hint("XPath").as_deref(), Some("hdr"));
         assert_eq!(normalize_chain_hint("SQLi · 布尔盲注"), Some("sqli_bool".to_string()));
         assert_eq!(normalize_chain_hint("布尔盲注").as_deref(), Some("sqli_bool"));
         assert_eq!(normalize_chain_hint("sql注入").as_deref(), Some("sqli"));
@@ -3168,6 +3231,28 @@ mod tests {
         assert_eq!(meta.exploit_tool, Some("xss_exploit"));
         assert!(meta.follow_nodes.iter().any(|(t, _)| *t == "xss_exploit"));
         assert!(validate_dag(&p.nodes, &p.edges).is_ok());
+    }
+
+    #[test]
+    fn explicit_nosql_crlf_hdr_urls_detected_with_follow_nodes() {
+        for (url, chain, scan, exploit) in [
+            ("http://127.0.0.1:8899/vuln/nosql?user=admin", "nosql", "nosql_scan", "nosql_exploit"),
+            ("http://127.0.0.1:8899/vuln/crlf?next=/", "crlf", "crlf_scan", "crlf_exploit"),
+            ("http://127.0.0.1:8899/vuln/ldap?user=guest", "hdr", "hdr_scan", "hdr_exploit"),
+            ("http://127.0.0.1:8899/vuln/xpath?user=guest", "hdr", "hdr_scan", "hdr_exploit"),
+        ] {
+            let p = build_plan(test_input(url, "auto", ""), PlanBudget::default());
+            assert_eq!(p.detected.chain.as_deref(), Some(chain), "{url} 应识别为 {chain}");
+            assert!(p.hypotheses.iter().any(|h| h.chain == chain && h.probe_tool.as_deref() == Some(scan)),
+                "{url} 应有 {scan} 探测候选");
+            assert!(p.hypotheses.iter().any(|h| h.chain == chain && h.confidence > 0.9),
+                "{url} 主链置信度应 >0.9");
+            let meta = CHAIN_METAS.iter().find(|m| m.id == chain).expect("meta");
+            assert_eq!(meta.probe_tool, scan);
+            assert_eq!(meta.exploit_tool, Some(exploit));
+            assert!(meta.follow_nodes.iter().any(|(t, _)| *t == exploit));
+            assert!(validate_dag(&p.nodes, &p.edges).is_ok());
+        }
     }
 
     #[test]

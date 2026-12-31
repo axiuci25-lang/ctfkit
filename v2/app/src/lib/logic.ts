@@ -50,12 +50,12 @@ export const FACT_HINTS: Record<string, string> = {
   'sqli.time_value': '时间盲注逐位取回的值',
   'sqli.err_func': '报错注入探测到的可用报错函数（extractvalue 等）',
   'sqli.err_value': '报错注入分段取回的值',
-  'web.chain': '当前使用的 Web 链（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum/sqli_bool/sqli_time/sqli_err）',
+  'web.chain': '当前使用的 Web 链（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum/nosql/crlf/hdr/sqli_bool/sqli_time/sqli_err）',
   'web.param': '扫描命中的注入参数名',
   'web.scan_name': '扫描命中的漏洞类型',
   'web.scan_payload': '扫描阶段命中的探测载荷（如 {{7*7}} / <script>alert(1)</script>）',
   'web.scan_evidence': '扫描阶段证据片段',
-  'web.kind': '漏洞类型（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum）',
+  'web.kind': '漏洞类型（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum/nosql/crlf/hdr）',
   'web.payload': '最终利用载荷',
   'web.evidence': '利用阶段证据片段',
   'web.flag': '利用阶段取到的 flag',
@@ -160,6 +160,27 @@ export const WEB_CHAINS: WebChainInfo[] = [
     labUrl: 'http://127.0.0.1:8899/vuln/noalnum?code=1',
     steps: ['noalnum_scan', 'noalnum_exploit', '→ flag'],
     optionsPlaceholder: 'cmd=cat /flag', sqlLike: false
+  },
+  {
+    id: 'nosql', label: 'NoSQL · 操作符注入', short: 'NOSQL',
+    hint: 'nosql_scan 探测 $regex/$ne/$gt 操作符绕过 → nosql_exploit 投递操作符载荷并抓 flag',
+    labUrl: 'http://127.0.0.1:8899/vuln/nosql?user=admin',
+    steps: ['nosql_scan', 'nosql_exploit', '→ flag'],
+    optionsPlaceholder: 'payload={"$regex":".*"}; method=GET', sqlLike: false
+  },
+  {
+    id: 'crlf', label: 'CRLF · 响应头注入', short: 'CRLF',
+    hint: 'crlf_scan 探测换行响应头 → crlf_exploit 投递 X-Boss/X-Injected 载荷并抓 flag',
+    labUrl: 'http://127.0.0.1:8899/vuln/crlf?next=/',
+    steps: ['crlf_scan', 'crlf_exploit', '→ flag'],
+    optionsPlaceholder: 'payload=%0d%0aX-Boss: 1%0d%0aX-Injected: W7XK; method=GET', sqlLike: false
+  },
+  {
+    id: 'hdr', label: 'HDR · LDAP/XPath 注入', short: 'HDR',
+    hint: 'hdr_scan 探测 LDAP 通配/闭合或 XPath 永真绕过 → hdr_exploit 投递载荷并抓 flag',
+    labUrl: 'http://127.0.0.1:8899/vuln/ldap?user=guest',
+    steps: ['hdr_scan', 'hdr_exploit', '→ flag'],
+    optionsPlaceholder: "kind=auto; payload=' or '1'='1", sqlLike: false
   }
 ];
 
@@ -284,7 +305,7 @@ export function parseGlobalInput(text: string): { target?: string; attachment?: 
 
 export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = [
   { id: 'auto', label: '自动识别', hint: '按 URL 路径 / 描述关键词 / 附件识别' },
-  { id: 'web', label: 'Web 通用', hint: '多假设并行打分：SQLi / XSS / SSTI / CMD / LFI / SSRF / XXE / Upload / NoAlnum' },
+  { id: 'web', label: 'Web 通用', hint: '多假设并行打分：SQLi / XSS / SSTI / CMD / LFI / SSRF / XXE / Upload / NoAlnum / NoSQL / CRLF / HDR' },
   { id: 'sqli', label: 'SQLi · UNION', hint: 'UNION 回显注入闭环' },
   { id: 'sqli_bool', label: 'SQLi · 布尔盲注', hint: '自动校准引号 + 逐位二分' },
   { id: 'sqli_time', label: 'SQLi · 时间盲注', hint: '校准 sleep + 逐位提取' },
@@ -296,7 +317,10 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'ssrf', label: 'SSRF', hint: '云元数据/内网' },
   { id: 'xxe', label: 'XXE', hint: 'XML 外部实体' },
   { id: 'upload', label: '文件上传', hint: 'webshell 上传' },
-  { id: 'noalnum', label: '无字母数字 RCE', hint: '~ 位运算绕过' }
+  { id: 'noalnum', label: '无字母数字 RCE', hint: '~ 位运算绕过' },
+  { id: 'nosql', label: 'NoSQL · 操作符注入', hint: '$regex/$ne/$gt 操作符绕过' },
+  { id: 'crlf', label: 'CRLF · 响应头注入', hint: '%0d%0a 换行写响应头' },
+  { id: 'hdr', label: 'HDR · LDAP/XPath', hint: 'LDAP 通配/闭合或 XPath 永真绕过' }
 ];
 
 export function planChainLabel(chain: string): string {
