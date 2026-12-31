@@ -1,11 +1,11 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-rc1：原生保存/打开对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss`）
+# CTFkit 2.0 — `v2` 分支（2.0.0-rc1：原生保存/打开对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` + AI 助手 / AI Security 攻防工作台）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
 > **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
-> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，当前工作区 manifest 为 **347 工具 / 35 契约 / 15 条 Web 链 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链」。
+> **rc1 后续工作区（未发版）**：在 rc1 已发布构建之后，`v2` 工作区继续接入第 13–15 条 Web 链 `nosql` / `crlf` / `hdr` 与 6 个新工具，并新增 AI 助手（默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点）与 AI Security 攻防工作台（防御自查 12 + 攻击测试 8 + 真实 LLM 端点探针）。当前工作区 manifest 仍为 **347 工具 / 35 契约 / 15 条 Web 链 / 14 包**（版本仍 `2.0.0-rc1`，尚未重新打包、回填包哈希或发新 Release；已发布的 `v2.0.0-rc1` 附件仍是 341 工具时的构建）。详见下方「rc1 后续工作区（未发版）」两节。
 
 ## rc1 后续工作区（未发版）— NoSQL / CRLF / HDR Web 链
 
@@ -19,6 +19,14 @@
 - **测试**：`invariants.rs` manifest 断言 347 工具，Web 链端到端补 `nosql` / `crlf` / `hdr`（LDAP + XPath 两个靶位），新增 `plan_engine_nosql_crlf_hdr_chains_end_to_end`（Plan auto 识别、DAG 无环、扫描→利用顺序、只扫描一次、不误走其它利用链、`web.kind/param/flag`、exp.py 独立复现）；`plan.rs` 单测补充三条链别名归一化与 `explicit_nosql_crlf_hdr_urls_detected_with_follow_nodes`；修复 Windows 路径断言（`act-1.json` 反斜杠）与优先级测试对固定 `hyp-xxe` 的依赖（改为动态选择非主链候选）；`web_chains_end_to_end_on_local_lab` 的 `sqli_time` 测试参数由 0.05s 调为 0.15s，消除 Windows 计时调度抖动导致的单比特翻转（产品代码未改）。
 - **验证（Windows 本机，2026-12-31）**：`cargo test --lib` → **32 passed**；`cargo test --test invariants -- --test-threads=1` → **15 passed / 0 failed（120.14s）**（本机补装 Python `z3-solver 5.5.0` 后通过求解器断言）；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（views 10 / layout 6 / settings 3 / logic 25）**；`svelte-check` → **0 errors / 24 warnings**；`vite build` 成功；全部新增/修改 Python 脚本 `py_compile` 通过。
 - **状态**：保持 `2.0.0-rc1`；已提交 `e504bbe` 并推送 `v2` 分支（`8f2d363..e504bbe`），未动 `main`；未重新打包 MSI/zip、未发新 Release（14 包哈希仍指向 rc1 已发布构建）。
+
+## rc1 后续工作区（未发版）— AI 助手与 AI Security 攻防工作台
+
+- **AI 助手（默认关闭）**：顶栏「AI 助手」/ `Ctrl+K` 入口；首次进入为显式关闭空状态，不会自动联网。右侧「连接配置」支持 OpenAI / DeepSeek / Ollama / llama.cpp / 自定义（OpenAI 兼容端点）；本地端点无需 Key，远端 Key 存入 Windows 凭据管理器（也支持自定义环境变量），不写配置文件/日志。可配置 Endpoint / Model / 环境变量 / Key 保存与清除 / 温度 / 超时（最长 180s）/ 附带当前工作区摘要；支持多轮上下文、快捷问题、代码块安全渲染与复制、失败错误卡与重试、清空对话。后端：`sidecar cmd_llm` 扩展 + `core/src/ai.rs` + Tauri `ai_chat` / `resolve_key`；只发送用户问题与工作区摘要，不读取本地文件、不自动执行工具。
+- **AI Security 攻防工作台**：顶栏「AI 安全」/ `Ctrl+K` 入口；防御自查 12 工具（输出泄露检测 / 脱敏 / 提示词模板体检 / RAG 审计 / Agent 权限 / OWASP LLM Top10 / 模型供应链等）与攻击测试 8 工具（提示注入实验 / 变体绕过 / 越狱模式库 / 系统提示词套取计划 / RAG 投毒 / 间接注入 / 成本模拟 / 模型产物探针），覆盖 1.x 全部 20 个 `ai_security` 工具。分类筛选 + 搜索 + 中文结果摘要（结论 / 指标 / 发现与证据 / 建议 / 原始 JSON），支持按样本预填、所有 select 参数同时保留下拉预设与可见自定义输入且自定义非空优先并进入等价命令行、文件浏览、必填校验、「让 AI 助手分析」与「在手动做题中打开」。
+- **真实 LLM 端点探针（攻击模式特殊入口）**：复用 AI 助手的 Provider，一键向 OpenAI 兼容 / Ollama / llama.cpp 端点发送一条带随机可换金丝雀标记的模拟系统提示，提供 4 个预设载荷 + 可见自定义载荷输入（非空覆盖预设、切换预设不清空自定义）、预览实际请求 URL（根地址自动补 `/v1/chat/completions`），展示泄露 / 未泄露 / 失败三态与端点回复；只在用户点击发送时请求一次。
+- **验证（Windows 真机，2026-12-31）**：前端 `vitest` **48 passed（5 files：views 10 / layout 6 / settings 3 / logic 25 / ai-views 4）**；`svelte-check` **0 errors / 24 warnings**；`vite build` 成功；Rust core 全量 `cargo test` → **32 unit + 16 invariants = 48 passed**（含本地 mock OpenAI server 的 `ai_chat` 集成测试）；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`；Tauri `cargo check` 通过。真机 CDP 复验：AI 助手默认关闭→切 Ollama 指向本地 mock→开启→发送→渲染 Mock 回复与代码块→模型 `fail-model` 触发 HTTP 401 错误卡→改回并重试成功（多轮历史 4 条消息保留）；`set_ai_key/get_ai_key/clear_ai_key` 对 `llama.cpp` 临时测试 Key 写入 Windows 凭据管理器并清除无残留；AI Security 运行 `ai_output_leak_scan`（发现 4 处泄露）→「让 AI 助手分析」携带工具结果上下文；端点探针预设命中金丝雀泄露、自定义无触发载荷判未泄露、自定义优先级/清空回落预设、预览 URL 自动补全均通过；暗色/浅色主题均已截图复验。截图存项目目录 `screenshots_rc1_ai/`（12 张）。
+- **状态**：保持 `2.0.0-rc1`，未重新打包 MSI/zip、未发新 Release；本工作区功能已提交并推送 `v2` 分支，未动 `main`。
 
 - **manifest SHA-256 回填**：`v2/manifest/build_manifest_v2.py` 增加可选哈希源 `v2/manifest/package_sha256.json`（`{"version":"2.0.0-rc1","assets":{asset:sha256}}`），生成 `manifest.v2.json` 时自动把 14 个包的 `sha256` 从 `null` 回填为对应附件的 SHA-256；`cargo run --manifest-path v2/core/Cargo.toml -- manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
 - **确定性发布包**：新增 `v2/packaging/build_release_packages.py`，按 manifest 包映射收集运行文件生成确定性 zip（固定时间 `2026-12-31 00:00:00`、路径排序、deflate 9），每个 zip 内置 `pack.json`，不把 `manifest.v2.json` 放进 zip 以避免自哈希循环。`core` 1 个 + `default` 7 个（web/pwn/crypto/reverse/misc/traffic/ai-security）+ `ondemand` 6 个（academy/cloud/chain/mobile/ops/full-offline），共 14 包；`full-offline` 覆盖 manifest 全部 341 个工具入口（396 文件 / 1,254,203 B）。全部 zip 通过 SHA-256 与 manifest 一致性、`testzip`、路径安全（无 `..`/绝对路径/冒号）校验。
@@ -189,8 +197,8 @@ v2/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
 │   └── manifest.v2.json       # schema=2，当前工作区 347 工具 / 35 个 Web/SQLi 契约 / 14 个插件包（已发布 rc1 附件为 341 工具构建）
 ├── core/                      # Rust core（ctfkit-core 2.0.0-rc1，库 + CLI）
-│   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,main}.rs
-│   └── tests/invariants.rs    # 15 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链含 sqli_err、xss、nosql、crlf、hdr）
+│   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,ai,main}.rs
+│   └── tests/invariants.rs    # 16 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/AI chat mock server/Web 全链含 sqli_err、xss、nosql、crlf、hdr）
 ├── sidecar/
 │   └── ctfkit_sidecar.py      # Python sidecar（exec / run-script / probe / llm）
 ├── tools/
@@ -198,6 +206,7 @@ v2/
 │   ├── npu/npu_backend.py     # beta5：本机 NPU 探测 / OpenVINO LLM / 语义先验（失败自动回退）
 │   └── solver/solver_iface.py # z3 / sympy 求解接口
 └── app/                       # Tauri 2 + SvelteKit（Svelte 5 + TS + Vite）+ Lucide 图标
+    └── src/lib/               # aiProviders.ts / aiSecurity.ts / AiAssistantView.svelte / AiSecurityView.svelte（AI 助手 / AI Security）
     ├── src/                   # 路由、Raycast 组件、store、mock 后端、logic/DOM 测试
     └── src-tauri/             # Tauri 2 Rust 壳（IPC 命令、退出清理、AI Key 凭据存储）
 ```
@@ -310,11 +319,11 @@ Linux（具备依赖时）：`sudo apt install libwebkit2gtk-4.1-dev libgtk-3-de
 ## 测试
 
 ```bash
-# Rust core：18 单元 + 12 集成（自动拉起本地 vuln_lab 随机端口；含 Plan 预算/优先级/重跑/求解器/LLM mock）
-# Rust：20 unit + 12 invariants = 32 passed
+# Rust core：32 单元 + 16 集成（自动拉起本地 vuln_lab 随机端口；含 Plan 预算/优先级/重跑/求解器/LLM mock/AI chat mock server）
+# Rust：32 unit + 16 invariants = 48 passed
 cd v2/core && PATH="$HOME/.cargo/bin:$PATH" cargo test -- --test-threads=1
 
-# 前端：25 logic + 3 settings + 6 DOM/布局 + 10 视图/靶场/插件/rc1 对话框回归（views.test.ts，jsdom）= 44 passed + 类型检查 + 生产构建
+# 前端：25 logic + 3 settings + 6 DOM/布局 + 10 视图/靶场/插件/rc1 对话框回归（views.test.ts）+ 4 AI 助手/AI Security（ai-views.test.ts，jsdom）= 48 passed + 类型检查 + 生产构建
 cd v2/app && npm run check && npx vitest run && npm run build
 
 # VulnLab 相关回归：7 + 6 + 4 + 4 + 4 = 25 passed
@@ -340,4 +349,4 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc1 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与发布 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载（14 包哈希仍指向已发布 rc1 构建，工作区新工具待下个打包节点重新生成）。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链已在 rc1 后续工作区接入（347 工具 / 35 契约 / 15 链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链与 AI 助手 / AI Security 攻防工作台已在 rc1 后续工作区接入（347 工具 / 35 契约 / 15 链，尚未重新打包/发版）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic 方向工作流、真题回归集、代码签名/自动更新为后续范围（rc1 打包、MSI、按需包附件与 GitHub 预发布已完成）。

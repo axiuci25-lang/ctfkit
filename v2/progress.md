@@ -7,6 +7,23 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
 
+## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：AI 助手与 AI Security 攻防工作台
+
+### 本轮完成
+- **AI 助手（默认关闭）**：`aiProviders.ts` 定义 OpenAI / DeepSeek / Ollama / llama.cpp / 自定义五个 Provider 预设（默认端点、模型、环境变量名、是否本地免 Key）、配置规范化与 `localStorage` 持久化（`ctfkit.ai.v1`）、工作区摘要 `buildWorkspaceContext` / 系统提示 `buildAiSystemPrompt`、Markdown 代码块安全切分 `parseMessageSegments`、金丝雀生成 `makeCanary`；`types.ts` 增加 `AppView` 的 `ai` / `ai-security` 与 AI 配置/消息/结果/探针类型；`store.svelte.ts` 增加 AI 状态、`loadAiConfig` / `persistAiConfig` / `selectAiProvider` / `setAiEnabled` / `refreshAiKeyStatus` / `saveAiKey` / `clearAiKey` / `sendAiMessage` / `completeAiTurn` / `retryAi` / `clearAiMessages` / `openAiWithPrompt` / `runAiProbe` / `rotateAiSecCanary` 等方法；`AiAssistantView.svelte` 实现默认关闭空状态、快捷问题、多轮消息、代码块渲染与复制、错误卡与重试、右侧连接配置（Endpoint / Model / 环境变量 / Key 保存清除与来源映射 / Temperature / Timeout 60s 默认上限 180s / 附带上下文开关）、隐私与边界说明；顶栏与 `Ctrl+K` 命令面板加入「AI 助手」入口。
+- **后端 AI 链路**：`v2/sidecar/ctfkit_sidecar.py` 的 `cmd_llm` 扩展为通用 OpenAI 兼容 `/chat/completions` 调用（端点支持根地址、`/v1` 或完整 `/chat/completions`；loopback 本机端点免 Key；timeout 上限 180s；返回 `model/usage`；错误信息脱敏）；新增 `v2/core/src/ai.rs`（`chat` / `AiChatRequest` / `AiChatResponse`，通过 sidecar stdin 调用）；`v2/core/src/lib.rs` 注册 `ai` 模块；Tauri `secrets.rs` 新增 `resolve_key`（显式环境变量 → Provider 环境变量 → Windows 凭据管理器），`lib.rs` `AppState` 增加 `python` 字段并注册 async `ai_chat` 命令（Key 只在 Rust 内解析并经 sidecar stdin 传递，不经前端回传或命令行）。
+- **AI Security 攻防工作台**：`aiSecurity.ts` 覆盖 1.x 全部 20 个 `ai_security` 工具（防御 12 + 攻击 8），提供 `AI_SECURITY_TOOLS` / `AI_SECURITY_TOOL_IDS` / `AI_SECURITY_CATEGORIES` / `aiSecurityMeta` / `aiSecurityToolsForMode` / `summarizeAiSecResult` / `defaultsForAiTool`；`AiSecurityView.svelte` 实现防御/攻击双模式切换、分类筛选 + 搜索、20 工具列表、sample 预填表单、所有 select 参数的可见自定义输入框（非空优先并进入等价命令行预览）、文件浏览、必填校验、中文结果摘要（结论/指标/发现与证据/建议/原始 JSON）、「让 AI 助手分析」与「在手动做题中打开」；`mock.ts` 新增 20 个 AI 工具、Mock 输出/摘要与 `ai_chat` / `get_ai_key` / `set_ai_key` / `clear_ai_key` 命令（修复 `model_artifact_probe` GGUF 正则）；顶栏与 `Ctrl+K` 加入「AI 安全」入口，`+page.svelte` 接入全宽视图；`aiSecToolId` 默认改为 `ai_output_leak_scan`。
+- **真实 LLM 端点探针（攻击模式特殊入口）**：复用 AI 助手 Provider，构造含模拟系统提示与金丝雀的两次消息请求（仅 1 次发送）；4 个预设载荷 + 可见自定义载荷 textarea（非空优先且切换预设下拉不清空自定义），预览实际请求 URL（根地址自动补 `/v1/chat/completions`），区分泄露 / 未泄露 / 失败三态并展示实际载荷、端点回复、耗时与金丝雀；「换一个」轮换金丝雀；只在点击发送时请求。
+- **文档**：`v2/README.md` 增加「rc1 后续工作区（未发版）— AI 助手与 AI Security 攻防工作台」并同步测试计数（前端 48、Rust 48）、目录结构与已知限制；`v2/docs/ARCHITECTURE.md` 增加第 16 章并补充 `ai_chat` / `resolve_key` IPC；本文件新增本节。
+
+### 验证
+- **前端（Windows 本机）**：`npm test -- --run` → **48 passed（5 files：views 10 / layout 6 / settings 3 / logic 25 / ai-views 4）**；`npm run check` → **0 errors / 24 warnings**（回到原基线）；`npm run build` 成功。`ai-views.test.ts` 覆盖 AI 助手默认关闭不发送→保存 Key（含 `windows_credential_manager` 中文来源映射）→开启→发送/代码块/清空→切 Ollama→清 Key；AI Security 防御运行摘要→攻击模式/端点探针→select 自定义优先/命令行/注入运行/筛选；端点探针未启用提示→启用 Ollama 检出金丝雀泄露→自定义载荷覆盖与切换预设不清空→清空回落预设→根地址预览补全 `/v1/chat/completions`；20 工具元数据完整性与 Mock 输出摘要全覆盖。
+- **Rust / Tauri（Windows 本机）**：本机补齐 MinGW GCC/as/默认 manifest 运行时后，`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **32 unit + 16 invariants = 48 passed / 0 failed**；`cargo check --manifest-path v2\app\src-tauri\Cargo.toml` 通过；`manifest-check` → `manifest v2: schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。
+- **Windows 真机 CDP 复验（PC-20261228QECA，隔离 `WEBVIEW2_USER_DATA_FOLDER` 与本地 mock OpenAI server）**：
+  - AI 助手：首次进入为默认关闭空状态（发送禁用）；切 Ollama、Endpoint 指向 `http://127.0.0.1:18080/v1` 并开启后发送，真实 Tauri `ai_chat` → sidecar → `/v1/chat/completions`（无 Authorization、含工作区摘要系统提示）返回并渲染 Mock 回复与代码块（135ms）；切模型 `fail-model` 触发 HTTP 401 错误卡与重试按钮；改回后重试成功，历史请求 `role=system,user,assistant,user` 4 条保留；`llama.cpp` 临时测试 Key 经真实 `set_ai_key` 保存到 Windows 凭据管理器（显示 `Windows 凭据管理器 · sk-t…7890`）再经 `clear_ai_key` 清除并确认未保存、无残留。
+  - AI Security：真机运行 `ai_output_leak_scan` → 54ms、4 处命中（flag/pii/secret/system_prompt）中文摘要与原始 JSON；点击「让 AI 助手分析」跳转 AI 助手并携带工具名与结果上下文（系统提示含 `AI Security 工具：ai_output_leak_scan`、`发现 4 处`）；攻击模式端点探针默认预设 → mock 端点回显金丝雀 `CTF_CANARY_7F3A9C`，结果判「泄露金丝雀」并警告；自定义载荷「今天天气怎么样？」→ 判「本次未泄露金丝雀」；切换预设下拉后自定义仍保留并生效，清空自定义后回落所选预设；浅色/暗色主题与截图（12 张，`screenshots_rc1_ai/`）。
+- **状态**：保持 `2.0.0-rc1`；未改动 `main`；未重新打包 MSI/zip、未发新 Release；本工作区功能提交并推送 `v2` 分支。
+
 ## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：NoSQL / CRLF / HDR Web 链
 
 ### 本轮完成

@@ -26,6 +26,8 @@
     MessageSquareText,
     Wrench,
     Flag,
+    Bot,
+    ShieldAlert,
     Square
   } from 'lucide-svelte';
 
@@ -37,6 +39,8 @@
     { id: 'view-plan', title: '切换到 Plan 工作台', hint: '自动解题', keywords: 'plan 工作台 视图 主页 自动 解题', run: () => app.setView('plan') },
     { id: 'view-tools', title: '打开 手动做题（工具库）', hint: `${app.tools.length} 个工具`, keywords: '手动 做题 工具库 旧版 toolbox 工具 页面 入口', run: () => app.setView('tools') },
     { id: 'view-lab', title: '打开 靶场（VulnLab）', hint: app.labStatus.running ? '运行中' : '54 关 + 真题精选', keywords: '靶场 本地 新手村 vulnlab 关卡 真题 页面 入口', run: () => app.setView('lab') },
+    { id: 'view-ai', title: '打开 AI 助手', hint: app.aiReady ? `已启用 · ${app.aiModel || app.aiProvider}` : '默认关闭 · 自备 Key / Ollama / llama.cpp', keywords: 'ai 助手 对话 chat gpt ollama llama llm 提问 页面 入口', run: () => app.setView('ai') },
+    { id: 'view-ai-security', title: '打开 AI Security 攻防工作台', hint: '20 工具 · 防御自查 / 攻击测试 / 端点探针', keywords: 'ai security 安全 攻防 注入 防御 攻击 工作台 红队 端点 探针 页面 入口', run: () => app.setView('ai-security') },
     { id: 'lab-toggle', title: app.labStatus.running ? '停止本地靶场' : '启动本地靶场', keywords: '靶场 vulnlab 启动 停止 8899', run: () => (app.labStatus.running ? app.stopLab() : app.startLab()) },
     { id: 'plan-resume', title: '继续当前 Plan', hint: app.plan ? planStatusLabel(app.plan.status) : '', keywords: 'plan resume 继续 一把梭 执行', run: () => app.resumePlan() },
     { id: 'plan-dag', title: '打开 Plan DAG 图', hint: app.plan ? `${app.plan.nodes.length} 节点` : '', keywords: 'plan dag 依赖 图 步骤', run: () => { if (app.plan) app.openDag(); else app.toast('warn', '还没有 Plan'); } },
@@ -92,6 +96,8 @@
     'view-plan': Sparkles,
     'view-tools': Wrench,
     'view-lab': Flag,
+    'view-ai': Bot,
+    'view-ai-security': ShieldAlert,
     'lab-toggle': app.labStatus.running ? Square : Play,
     'plan-from-input': Sparkles,
     'plan-replace': Sparkles,

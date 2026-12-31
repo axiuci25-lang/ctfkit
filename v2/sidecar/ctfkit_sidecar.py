@@ -11,6 +11,7 @@
     python3 ctfkit_sidecar.py exec        <<< {"script": "...", "argv": [], "cwd": "...", "timeout_s": 120}
     python3 ctfkit_sidecar.py run-script  <<< {"lang": "python|javascript", "code": "...", "name": "exp.py", "cwd": "...", "timeout_s": 120}
     python3 ctfkit_sidecar.py probe       <<< {}
+    python3 ctfkit_sidecar.py llm         <<< {"provider": "openai|ollama|llamacpp", "endpoint": "...", "model": "...", "messages": [...], "timeout_s": 60}
 """
 import json
 import os
@@ -160,11 +161,11 @@ def cmd_run_script(req):
 
 
 def cmd_llm(req):
-    """OpenAI 兼容 Chat Completions 反思调用（标准库 urllib，不引入额外依赖）。
+    """OpenAI 兼容 Chat Completions 调用（标准库 urllib，不引入额外依赖）。
 
-    请求：{"endpoint","model","api_key","api_key_env","temperature","messages","timeout_s"}
-    返回：{"ok": true, "content": "...", "parsed": {...}} 或 {"ok": false, "error": "..."}
-    说明：LLM 只是可选增强；未配置 endpoint / API Key 或网络失败时返回 ok=false，算法引擎独立继续。
+    请求：{"endpoint","model","api_key","api_key_env","temperature","messages","timeout_s","provider"}
+    返回：{"ok": true, "content": "...", "parsed": {...}, "model": "...", "usage": {...}} 或 {"ok": false, "error": "..."}
+    说明：LLM 只是可选增强 / 用户显式开启的 AI 助手；未配置 endpoint / API Key 或网络失败时返回 ok=false。
     """
     import urllib.request
     import urllib.error
@@ -179,6 +180,7 @@ def cmd_llm(req):
         url += "/chat/completions"
     else:
         url += "/v1/chat/completions"
+    provider = str(req.get("provider") or "").strip().lower()
     key = req.get("api_key") or ""
     if not key:
         env_name = req.get("api_key_env") or ""
@@ -189,7 +191,10 @@ def cmd_llm(req):
             key = os.environ.get(env_name, "")
             if key:
                 break
-    is_local = any(h in url for h in ("127.0.0.1", "localhost", "0.0.0.0"))
+    is_local = (
+        provider in ("ollama", "llamacpp", "llama.cpp", "local")
+        or any(h in url for h in ("127.0.0.1", "localhost", "0.0.0.0", "[::1]"))
+    )
     if not key and not is_local:
         return {"ok": False, "error": "未配置 LLM API Key（可填 api_key / 环境变量 / 对本地 Ollama·llama.cpp 留空）"}
     payload = {
@@ -200,7 +205,7 @@ def cmd_llm(req):
     }
     try:
         timeout = float(req.get("timeout_s", 20) or 20)
-        timeout = max(3.0, min(timeout, 60.0))
+        timeout = max(3.0, min(timeout, 180.0))
     except Exception:
         timeout = 20.0
     http_req = urllib.request.Request(
@@ -228,7 +233,14 @@ def cmd_llm(req):
             parsed = json.loads(content)
         except Exception:  # noqa: BLE001
             parsed = {}
-    return {"ok": True, "content": content, "parsed": parsed, "url": url}
+    return {
+        "ok": True,
+        "content": content,
+        "parsed": parsed,
+        "url": url,
+        "model": payload["model"],
+        "usage": obj.get("usage") if isinstance(obj, dict) else None,
+    }
 
 
 def cmd_probe(_req):

@@ -9,6 +9,7 @@
 //! - solver：SQLi 一把梭状态机（探测 → orderby → union_probe → union_extract → flag）
 //! - flags：flag 正则提取
 
+pub mod ai;
 pub mod facts;
 pub mod flags;
 pub mod manifest;
@@ -19,6 +20,7 @@ pub mod runner;
 pub mod solver;
 pub mod workspace;
 
+pub use ai::{AiChatMessage, AiChatRequest, AiChatResponse};
 pub use facts::{Fact, FactStore};
 pub use manifest::{ArgDef, Contract, ManifestV2, ProduceRule, ToolDef};
 pub use packages::{PackageStatus, InstalledMeta};

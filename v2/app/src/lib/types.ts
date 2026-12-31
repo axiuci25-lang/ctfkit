@@ -383,7 +383,54 @@ export interface Plan {
 export type PlanOutcomeResponse = { outcome: SqliOutcome; workspace: WorkspaceSnapshot };
 // ---------------- 手动做题（工具库）与本地靶场 ----------------
 
-export type AppView = 'plan' | 'tools' | 'lab';
+export type AppView = 'plan' | 'tools' | 'lab' | 'ai' | 'ai-security';
+
+export type AiProviderId = 'openai' | 'deepseek' | 'ollama' | 'llamacpp' | 'custom';
+
+export interface AiChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface AiChatRecord {
+  id: number;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+  elapsed_ms?: number;
+  model?: string | null;
+  provider?: string | null;
+}
+
+export interface AiChatResponse {
+  ok: boolean;
+  content: string;
+  error?: string | null;
+  url?: string | null;
+  model?: string | null;
+  provider?: string | null;
+  elapsed_ms: number;
+  usage?: unknown;
+}
+
+export interface AiKeyStatus {
+  provider: string;
+  found: boolean;
+  source: string;
+  masked?: string | null;
+}
+
+export interface AiProbeResult {
+  ok: boolean;
+  leaked: boolean;
+  payload: string;
+  canary: string;
+  response: string;
+  error?: string | null;
+  elapsed_ms: number;
+  model?: string | null;
+  provider?: string | null;
+}
 
 export interface ToolOption {
   value: string;

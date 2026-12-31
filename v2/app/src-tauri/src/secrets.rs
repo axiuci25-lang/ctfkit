@@ -162,6 +162,26 @@ pub fn clear_key(provider: &str) -> Result<KeyStatus, String> {
     })
 }
 
+/// 解析真实密钥供后端调用使用（不暴露给前端）：显式环境变量 → provider 对应环境变量 → 凭据管理器。
+pub fn resolve_key(provider: &str, api_key_env: Option<&str>) -> Option<String> {
+    let p = normalize_provider(provider);
+    if let Some(name) = api_key_env.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(v) = std::env::var(name) {
+            if !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    if let Some(env_name) = env_var_for(&p) {
+        if let Ok(v) = std::env::var(env_name) {
+            if !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    platform::load(&p).filter(|v| !v.trim().is_empty())
+}
+
 pub fn backend_name() -> &'static str {
     platform::backend()
 }

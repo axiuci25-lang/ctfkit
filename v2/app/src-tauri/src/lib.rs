@@ -3,6 +3,7 @@
 
 mod secrets;
 
+use ctfkit_core::ai::{AiChatMessage, AiChatRequest, AiChatResponse};
 use ctfkit_core::manifest::ManifestV2;
 use ctfkit_core::plan::{LlmConfig, PlanBudget, PlanInput};
 use ctfkit_core::policy::{TargetDecision, WhitelistEntry};
@@ -49,6 +50,7 @@ pub struct AppState {
     lab: Mutex<Option<LabProcess>>,
     repo: PathBuf,
     manifest: ManifestV2,
+    python: String,
     sidecar: PathBuf,
     scripts: PathBuf,
     /// 插件包本地缓存目录（可按需包解压位置 + <id>.meta.json）
@@ -103,11 +105,13 @@ impl AppState {
                 .map(|p| p.join("packages"))
                 .unwrap_or_else(|_| repo.join("v2/.packages"))
         };
+        let python = detect_python();
         Ok(Self {
             session: Mutex::new(None),
             lab: Mutex::new(None),
             repo,
             manifest,
+            python,
             sidecar,
             scripts,
             pkg_dir,
@@ -117,7 +121,7 @@ impl AppState {
     fn make_session(&self) -> Result<Session, String> {
         let ws = Workspace::create_temp()?;
         let runner = Runner::new(
-            detect_python(),
+            self.python.clone(),
             self.sidecar.clone(),
             self.scripts.clone(),
             self.manifest.clone(),
@@ -946,6 +950,38 @@ fn open_external(url: String) -> Result<(), String> {
     }
 }
 
+// ---------------- AI 助手对话（显式开启；凭据只在本机解析后交给 sidecar） ----------------
+
+#[tauri::command(rename_all = "snake_case")]
+async fn ai_chat(
+    state: tauri::State<'_, AppState>,
+    provider: String,
+    endpoint: String,
+    model: String,
+    messages: Vec<AiChatMessage>,
+    temperature: Option<f64>,
+    timeout_s: Option<u64>,
+    api_key_env: Option<String>,
+) -> Result<AiChatResponse, String> {
+    let req = AiChatRequest {
+        provider: provider.clone(),
+        endpoint,
+        model,
+        api_key_env: api_key_env.clone(),
+        temperature,
+        timeout_s,
+        messages,
+    };
+    let key = secrets::resolve_key(&provider, api_key_env.as_deref());
+    let python = state.python.clone();
+    let sidecar = state.sidecar.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        ctfkit_core::ai::chat_direct(&python, &sidecar, &req, key.as_deref())
+    })
+    .await
+    .map_err(|e| format!("AI 请求任务失败：{e}"))
+}
+
 // ---------------- AI API Key（Windows Credential Manager；默认 AI 助手关闭） ----------------
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1055,6 +1091,7 @@ pub fn run() {
             lab_start,
             lab_stop,
             open_external,
+            ai_chat,
             set_ai_key,
             get_ai_key,
             clear_ai_key

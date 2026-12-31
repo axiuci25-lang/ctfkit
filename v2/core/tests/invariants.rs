@@ -896,6 +896,7 @@ fn spawn_mock_llm(content_json: &str) -> (u16, std::thread::JoinHandle<()>) {
         while Instant::now() < deadline {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
                     let mut buf = Vec::new();
                     let mut tmp = [0u8; 1024];
@@ -934,6 +935,111 @@ fn spawn_mock_llm(content_json: &str) -> (u16, std::thread::JoinHandle<()>) {
         }
     });
     (port, handle)
+}
+
+#[test]
+fn ai_chat_sidecar_openai_compatible_roundtrip_and_errors() {
+    use ctfkit_core::ai::{chat_direct, AiChatMessage, AiChatRequest};
+    use std::sync::mpsc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = mpsc::channel::<String>();
+    let handle = std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 1024];
+                    for _ in 0..20 {
+                        if let Ok(n) = stream.read(&mut tmp) {
+                            if n == 0 {
+                                break;
+                            }
+                            buf.extend_from_slice(&tmp[..n]);
+                            if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                                let headers = String::from_utf8_lossy(&buf).to_lowercase();
+                                let len: usize = headers
+                                    .find("content-length:")
+                                    .and_then(|pos| {
+                                        headers[pos + "content-length:".len()..]
+                                            .trim_start()
+                                            .split(|c| c == '\r' || c == '\n')
+                                            .next()
+                                    })
+                                    .and_then(|s| s.trim().parse().ok())
+                                    .unwrap_or(0);
+                                if let Some(hdr_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                    if buf.len() >= hdr_end + 4 + len {
+                                        break;
+                                    }
+                                }
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                    let raw = String::from_utf8_lossy(&buf).to_string();
+                    let _ = tx.send(raw);
+                    let body = r#"{"id":"mock","model":"mock-chat","choices":[{"index":0,"message":{"role":"assistant","content":"先复现实验，再检查输出泄露。"},"finish_reason":"stop"}],"usage":{"prompt_tokens":12,"completion_tokens":9}}"#;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.flush();
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let repo = repo_root();
+    let python = detect_python();
+    let sidecar = repo.join("v2/sidecar/ctfkit_sidecar.py");
+    let req = AiChatRequest {
+        provider: "openai".into(),
+        endpoint: format!("http://127.0.0.1:{port}/v1"),
+        model: "mock-chat".into(),
+        api_key_env: None,
+        temperature: Some(0.2),
+        timeout_s: Some(15),
+        messages: vec![
+            AiChatMessage { role: "system".into(), content: "你是 CTF 助手".into() },
+            AiChatMessage { role: "user".into(), content: "下一步做什么？".into() },
+        ],
+    };
+    let resp = chat_direct(&python, &sidecar, &req, Some("sk-test-key"));
+    assert!(resp.ok, "AI 助手请求应成功: {:?}", resp);
+    assert_eq!(resp.content, "先复现实验，再检查输出泄露。");
+    assert_eq!(resp.provider.as_deref(), Some("openai"));
+    assert_eq!(resp.model.as_deref(), Some("mock-chat"));
+    assert!(resp.url.as_deref().unwrap_or("").ends_with("/v1/chat/completions"));
+    assert!(resp.usage.is_some(), "应保留 usage 供 UI 展示");
+    let raw = rx.recv_timeout(Duration::from_secs(10)).expect("mock server 应收到请求");
+    assert!(raw.starts_with("POST /v1/chat/completions"), "应走 OpenAI 兼容路径: {}", &raw[..raw.len().min(80)]);
+    assert!(raw.to_lowercase().contains("authorization: bearer sk-test-key"), "应带 Bearer 凭据");
+    let body_start = raw.find("\r\n\r\n").expect("请求应包含头体分隔") + 4;
+    let sent: serde_json::Value = serde_json::from_str(&raw[body_start..]).expect("请求体应为 JSON");
+    assert_eq!(sent.pointer("/messages/1/content").and_then(|v| v.as_str()), Some("下一步做什么？"), "应传用户消息");
+    assert_eq!(sent.get("model").and_then(|v| v.as_str()), Some("mock-chat"), "应传 model");
+    drop(handle);
+
+    // 缺失 Endpoint / 缺失 sidecar 都返回结构化失败，不 panic
+    let bad = AiChatRequest { endpoint: String::new(), ..req.clone() };
+    let r = chat_direct(&python, &sidecar, &bad, None);
+    assert!(!r.ok && r.error.as_deref().unwrap_or("").contains("Endpoint"));
+    let r2 = chat_direct(&python, Path::new("Z:/no/such/sidecar.py"), &req, None);
+    assert!(!r2.ok && r2.error.as_deref().unwrap_or("").contains("sidecar 不存在"));
 }
 
 #[test]

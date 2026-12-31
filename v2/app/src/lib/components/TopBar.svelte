@@ -15,7 +15,9 @@
     Rows3,
     Sparkles,
     Wrench,
-    Flag
+    Flag,
+    Bot,
+    ShieldAlert
   } from 'lucide-svelte';
 </script>
 
@@ -35,7 +37,7 @@
       ><Sparkles size={14} /><span>Plan</span></button>
       <button
         class="view-tab {app.view === 'tools' ? 'active' : ''}"
-        data-tip="手动做题：旧版工具库，手动填参逐个运行 347 个工具"
+        data-tip={`手动做题：旧版工具库，手动填参逐个运行 ${app.tools.length || 347} 个工具`}
         aria-current={app.view === 'tools' ? 'page' : undefined}
         onclick={() => app.setView('tools')}
       ><Wrench size={14} /><span>手动做题</span></button>
@@ -45,6 +47,18 @@
         aria-current={app.view === 'lab' ? 'page' : undefined}
         onclick={() => app.setView('lab')}
       ><Flag size={14} /><span>靶场</span></button>
+      <button
+        class="view-tab {app.view === 'ai' ? 'active' : ''}"
+        data-tip="AI 助手：默认关闭，自备 Key / Ollama / llama.cpp，OpenAI 兼容端点"
+        aria-current={app.view === 'ai' ? 'page' : undefined}
+        onclick={() => app.setView('ai')}
+      ><Bot size={14} /><span>AI 助手</span></button>
+      <button
+        class="view-tab {app.view === 'ai-security' ? 'active' : ''}"
+        data-tip="AI Security 攻防工作台：20 个防御/攻击工具 + 真实 LLM 端点探针"
+        aria-current={app.view === 'ai-security' ? 'page' : undefined}
+        onclick={() => app.setView('ai-security')}
+      ><ShieldAlert size={14} /><span>AI 安全</span></button>
     </nav>
     {#if app.view === 'plan'}
       <span class="topbar-sep"></span>

@@ -196,7 +196,8 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `manifest_info` / `manifest_tools` / `probe_runtimes` | 版本、工具数、插件包元数据 / 全部工具定义 / 运行时探测 |
 | `package_status` / `package_install(id,url?,sha256?)` / `package_import(id,path,sha256?)` / `package_remove(id)` / `open_package_dir` | 插件包状态 / GitHub 或镜像下载（async + spawn_blocking）/ 离线 zip 导入 / 卸载 / 打开本地缓存目录 |
 | `lab_status` / `lab_start(port?)` / `lab_stop` / `open_external(url)` | 本地 VulnLab 起停与状态 / 打开 http(s) 外部链接 |
-| `set_ai_key` / `get_ai_key` / `clear_ai_key` | AI Key：Windows 存 Credential Manager（keyring 3 `windows-native`），不写配置文件；读取兼容环境变量；非 Windows beta1 仅进程内存 |
+| `set_ai_key` / `get_ai_key` / `clear_ai_key` / `resolve_key` | AI Key：Windows 存 Credential Manager（keyring 3 `windows-native`），不写配置文件；读取兼容环境变量；`resolve_key` 在 Rust 内解析（显式环境变量 → Provider 环境变量 → 凭据管理器），Key 不经过前端回传 |
+| `ai_chat(provider, endpoint, model, messages, temperature, timeout_s, api_key_env)` | AI 助手对话：`core/src/ai.rs` 调用 sidecar `cmd_llm`（OpenAI 兼容 `/chat/completions`，超时上限 180s，本地端点免 Key），返回 `{content, model, usage, elapsed_ms}`；错误以中文串返回且不泄漏 Key |
 
 > 所有自定义命令使用 `#[tauri::command(rename_all = "snake_case")]`，与前端传入的 snake_case 参数键一致。
 
@@ -344,3 +345,18 @@ Plan {
 - **产品包**：`releases_v2.0.0-rc1/CTFkit-2.0.0-rc1-x64.msi`（8,462,099 B，SHA-256 `b8984ab2bd8a0670cac026522bdbf31a399e3c2706adcdd3edd9016861ca9a53`）+ 14 个 `ctfkit-2.0.0-rc1-*.zip` + `SHA256SUMS.txt`；附件哈希同时写入 `manifest.v2.json` 与 `package_sha256.json`，随 `v2.0.0-rc1` GitHub 预发布。
 - **安装件验证路径**：核心 CLI/Plan 可用 `ctfkit-core --repo "<安装目录>"` 直接以安装目录的 manifest/sidecar/scripts/v2/tools 为根运行；安装目录与仓库 manifest 字节一致，rc1 真机已凭此跑通 `xss` / `sqli_err` 从安装目录资源命中 flag。已安装 exe 的 WebView2 会覆盖 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`，无法用环境变量启 CDP，GUI 冒烟使用真实桌面截图 + 后端全链路。
 
+## 16. AI 助手与 AI Security 攻防工作台（rc1 后续工作区，2026-12-31）
+
+### 16.1 AI 助手（默认关闭）
+- **后端**：`v2/sidecar/ctfkit_sidecar.py` 的 `cmd_llm` 扩展为 OpenAI 兼容 `/chat/completions` 调用（endpoint 支持根地址 / `/v1` / 完整 `/chat/completions`，本地 loopback 免 Key，timeout 上限 180s，返回 `model/usage`）；`v2/core/src/ai.rs` 通过 sidecar 调用并结构化解析；Tauri `ai_chat` 为 async 命令，使用 `secrets::resolve_key` 解析 Key 后经 stdin payload 传给 sidecar，Key 不出现在命令行或日志。
+- **前端**：`aiProviders.ts`（Provider 预设 OpenAI / DeepSeek / Ollama / llama.cpp / 自定义、配置规范化与持久化 `ctfkit.ai.v1`、工作区摘要构造、系统提示、代码块切分 `parseMessageSegments`、金丝雀生成）；`AiAssistantView.svelte` 提供默认关闭空状态、快捷问题、多轮消息、代码块安全渲染与复制、错误卡重试、右侧连接配置（Endpoint / Model / 环境变量 / Key 保存与清除 / Temperature / Timeout / 附带上下文开关）与隐私说明；仅用户点击发送时才请求，不读本地文件、不自动执行工具。
+
+### 16.2 AI Security 攻防工作台
+- **元数据与摘要**：`aiSecurity.ts` 收录 1.x 全部 20 个 `ai_security` 工具（防御 12 + 攻击 8）：`AiSecMode`、`AI_SECURITY_TOOLS`、`AI_SECURITY_TOOL_IDS`、`AI_SECURITY_CATEGORIES`、`aiSecurityMeta`、`aiSecurityToolsForMode`、`defaultsForAiTool`、`summarizeAiSecResult`；`summarizeAiSecResult` 将各脚本 JSON 归一为结论 / 指标 / 发现与证据 / 建议，无法解析时回退原始输出摘要。
+- **工作台 UI**：`AiSecurityView.svelte` 防御 / 攻击双模式、分类筛选、搜索、工具列表、详情表单（sample 预填、select 参数同时渲染下拉与可见自定义输入框、自定义非空优先并进入等价命令行预览、文件浏览、必填校验）、运行结果中文摘要、「让 AI 助手分析」、「在手动做题中打开」。
+- **真实 LLM 端点探针**：攻击模式特殊入口 `__endpoint_probe__`；复用 AI 助手 Provider，构造含模拟系统提示与随机金丝雀标记的两次消息请求（仅 1 次发送），提供 4 个预设载荷 + 可见自定义载荷（非空优先、切换预设不清空自定义），预览实际请求 URL，结果区分泄露 / 未泄露 / 失败三态并显示端点回复与耗时。
+- **安全边界**：AI 助手与探针只在显式开启且用户点击发送时请求配置的端点；Key 仅保存到系统凭据管理器或环境变量；探针使用非敏感金丝雀标记，不携带真实秘密；AI Security 工具运行仍走 Rust Runner 白名单与授权流程。
+
+### 16.3 验证与入口
+- 入口：顶栏新增「AI 助手」「AI 安全」tab，`Ctrl+K` 命令面板新增打开 AI 助手与 AI Security 工作台命令，`+page.svelte` 全宽视图承载。
+- 测试：`ai-views.test.ts`（4 个 jsdom 视图测试：AI 助手默认关闭 / Key / 开关 / 对话 / 代码块 / 清空 / 切换 Provider / 清 Key；AI Security 防御运行 / 攻击模式 / select 自定义优先 / 端点探针三态 / 金丝雀轮换；20 工具元数据与 Mock 摘要覆盖）；`core/tests/invariants.rs` 新增 `ai_chat_sidecar_openai_compatible_roundtrip_and_errors`（本地 mock OpenAI server 验证请求路径、Bearer、messages、model 与错误分支）。全量结果：前端 5 files / 48 passed；Rust core 32 unit + 16 invariants = 48 passed；`manifest-check` 347 tools / 14 packages / 2.0.0-rc1 OK；Windows 真机 CDP 复验 AI 助手对话 / 错误重试 / 凭据保存清除 / AI Security 工具 / 端点探针 / 暗浅主题（截图 `screenshots_rc1_ai/`）。
