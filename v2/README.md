@@ -1,12 +1,18 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-canary3：插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
+# CTFkit 2.0 — `v2` 分支（2.0.0-rc1：原生保存/打开对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss`）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
-> 本次更新为 **2.0.0-canary3 节点**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载；版本号统一到 `2.0.0-canary3` 并重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
-> **rc1 推进中（2026-12-31，基于 canary3，暂未升版本号）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）。详见下方「rc1 推进」。
+> 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
+> **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）。版本号已统一到 `2.0.0-rc1`、manifest 重建为 **341 工具 / 29 契约 / 14 包**，并完成 Rust/前端全量回归与 Windows 真机版本校验；仍在 `v2` 分支，**未动 main、未打包 MSI、未发 GitHub Release**。详见下方「2.0.0-rc1」各节。
 
-## rc1 推进（基于 canary3，暂未升版本号）— 原生保存 / 打开对话框
+## 2.0.0-rc1 节点收尾 — 版本统一、文档与 Windows 真机校验
+
+- **版本统一**：前端 `package.json` / `package-lock.json` / `app.html` / `mock.ts` / `TopBar` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`，Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`npu_backend.py`、`ARCHITECTURE.md` 全部从 `2.0.0-canary3` 升级为 `2.0.0-rc1`；窗口标题与页面 `<title>` 统一为 `CTFkit 2.0 rc1`；`manifest.v2.json` 重新生成（341 工具 / 29 契约 / 14 包 / `2.0.0-rc1`，资产名 `ctfkit-2.0.0-rc1-*.zip`）。
+- **验证**：Windows Rust core `cargo test --lib` → **31 passed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（views 10 / layout 6 / settings 3 / logic 25）**、`svelte-check` **0 errors / 24 warnings**、`vite build` 成功；VM Rust core 全量 → **31 unit + 14 invariants = 45 passed / 0 failed**；Windows 真机（PC-20261228QECA）`manifest_info` 返回 `version=2.0.0-rc1`、`tool_count=341`、`packages=14`、页面品牌版本 `2.0.0-rc1`，进程窗口标题与页面标题均为 `CTFkit 2.0 rc1`；验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`，1420/8899/9222 端口已释放。详见 `screenshots_rc1_version/REPORT.md`。
+- **发布状态**：已提交并推送 `v2` 分支；未动 `main`、未打包 MSI、未发 Release（等待单独确认）。
+
+## rc1 变更（2.0.0-rc1）— 原生保存 / 打开对话框
 
 - **Rust / Tauri**：`v2/app/src-tauri/Cargo.toml` 新增 `tauri-plugin-dialog = "2"`（锁定 2.9.0），`lib.rs` 注册插件并新增三个 async 命令：`pick_save_path(suggested_name, filter_name, extensions, title?)`、`pick_open_path(filter_name, extensions, title?)`、`pick_folder_path(title?)`；使用插件阻塞 API 在异步命令线程中调用系统对话框，取消返回 `null`，`FilePath` 统一转字符串回传。
 - **导出接入**：`export_exp(dest?)` / `export_writeup(dest?)` 仍先生成工作区产物（保证产物列表与编辑器有 `scripts/exp.py` / `writeup.md`），若传入用户选定路径则复制到该路径并返回绝对路径；不传时保持返回工作区相对路径，兼容旧调用。`save_zip` 仍支持手填路径直接保存，路径为空时前端弹原生保存框（默认名 `ctfkit-pack-YYYYMMDD-HHMMSS.zip`）。
@@ -20,32 +26,32 @@
   - 截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）；测试后已移除临时 CDP `additionalBrowserArgs` 并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
 - **rc1 剩余清单（未完成）**：旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（NoSQL / CRLF / HDR、auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
 
-## rc1 推进（基于 canary3，暂未升版本号）— 反射型 XSS 全自动链 `xss`
+## rc1 变更（2.0.0-rc1）— 反射型 XSS 全自动链 `xss`
 
 - **新工具 `xss_exploit`**（`v2/tools/web/13_xss/xss_exploit.py`）：投递 XSS 载荷并从反射响应抓 flag。内置 5 个 `document.cookie` 变体（`<script>document.cookie</script>`、闭合 script、`<img src=x onerror=document.cookie>`、`<svg onload=...>`、`Image` 外带），逐个尝试直至命中；`--payload` 自定义时只试自定义载荷（适合真实题外带回调）；同时支持 `--method GET/POST`、`--data`、cookie/header 与 `--json` 输出 `steps`（供导出独立 `exp.py` 完整重放请求）。未取到 flag 但载荷原样回显时 `ok=true` 保留证据（提示可能需要管理员访问/外带回调）。
-- **Manifest**：`WEB_SCAN_TOOLS` 新增 `xss_scan → xss_exploit`（`xss_scan` 原脚本不动，补 JSON 契约）；`EXTRA_TOOLS` 新增 `xss_exploit`，`WEB_EXPLOIT_TOOLS` 定义备用载荷 `<img src=x onerror=document.cookie>`；`manifest.v2.json` 重新生成（**341 工具 / 29 契约 / 14 包 / `2.0.0-canary3`**）。
+- **Manifest**：`WEB_SCAN_TOOLS` 新增 `xss_scan → xss_exploit`（`xss_scan` 原脚本不动，补 JSON 契约）；`EXTRA_TOOLS` 新增 `xss_exploit`，`WEB_EXPLOIT_TOOLS` 定义备用载荷 `<img src=x onerror=document.cookie>`；`manifest.v2.json` 重新生成（**341 工具 / 29 契约 / 14 包 / `2.0.0-rc1`**）。
 - **Solver**：`CHAINS` 扩到 11 条非 UNION 链，`chain_spec("xss")` 使用 `xss_scan → xss_exploit`（`defaults=[]` 让利用阶段自动轮询 5 个内置载荷，不先入为主锁死 `<script>`；备用载荷走 `img onerror`；重扫用 `all-params`）；`stage_web_scan → stage_web_exploit` 全自动；exp.py 导出走通用请求重放，保留 `document.cookie` 载荷。
 - **Plan 引擎**：`CHAIN_METAS` 扩到 **12 条**（`xss`：probe `xss_scan`、exploit `xss_exploit`、成本 2、follow `[("xss_exploit", ...)]`）；`/vuln/xss` 路径特征、`xss/跨站脚本/跨站/反射型/document.cookie` 关键词与精确别名；`plan_probe_evidence` 增加 XSS 分支（原样回显 → 0.93/0.91，证据含反射载荷与命中参数）；LLM 反思系统提示词同步列出 `xss`。
 - **前端**：`WebChain` 加 `xss`；`WEB_CHAINS` 新增 `XSS · 反射型跨站脚本`（`XSS`、默认靶场 `http://127.0.0.1:8899/vuln/xss?q=hi`、步骤 `xss_scan/xss_exploit/→ flag`）；`PLAN_TYPE_OPTIONS` 扩到 **14 项**（新增 `XSS`）；`FACT_HINTS` 更新 `web.chain/web.kind/web.scan_payload` 示例；MockBackend 的 `oneclick_web`、`chainMeta`、路径/关键词识别、`allChains`、`buildMockPlan` 同步支持 `xss`（`web.scan_payload=<script>alert(1)</script>`、`web.payload=<script>document.cookie</script>`、mock flag `flag{mock_xss_cookie_heist}`）；`tool_count` 与顶栏手动做题提示同步 341。
 - **测试**：`invariants.rs` 将 `xss` 加入 `web_chains_end_to_end_on_local_lab`（动作顺序 `xss_scan → xss_exploit`、`web.kind=xss`、`web.payload` 含 `document.cookie`、`web.final_url` 指向 `/vuln/xss?q=` 且带载荷、exp.py 独立复现、writeup/zip），新增 `plan_engine_xss_chain_end_to_end`（Plan 自动识别 `xss`、DAG 无环、只扫描一次 `xss_scan`、不误走其它利用链、exp.py 复现）；`plan.rs` 单测新增 `normalize_chain_hint` 的 xss 断言与 `explicit_xss_url_detected_and_follow_node_ready`；manifest 契约断言 341 工具并把 `xss_scan/xss_exploit` 纳入 Web 链契约检查。
 - **验证（VM 全量 + Windows 真机）**：
-  - VM Rust core：`cargo test` → **31 unit + 14 invariants = 45 passed / 0 failed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-canary3 OK`。
+  - VM Rust core：`cargo test` → **31 unit + 14 invariants = 45 passed / 0 failed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
   - Windows 前端：`vitest` **44 passed**（4 files：views 10 / layout 6 / settings 3 / logic 25，含 xss 链元数据/13→14 题型断言与 11 条非 UNION Mock 链全链）；`svelte-check` **0 errors / 24 warnings**；`vite build` 成功；`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）。
   - **Windows 真机（PC-20261228QECA）**：Tauri 应用 Plan 页题型选择 `XSS`，目标 `http://127.0.0.1:8899/vuln/xss?q=hi`，首次授权确认后自动完成：`xss_scan` 命中「反射型 XSS（原样回显）」（`<script>alert(1)</script>`）→ `xss_exploit` 自动命中 `script cookie` 载荷 `document.cookie` 并取到 `flag{s2_xss_cookie_heist}`；Plan 状态 `flag_found`，**17 条事实**（`web.chain=xss`、`web.kind=xss`、`web.param=q`、`web.scan_name=反射型 XSS（原样回显）`、`web.scan_payload=<script>alert(1)</script>`、`web.payload=<script>document.cookie</script>`、`web.evidence=script cookie：...flag{...}`、`web.final_url=http://127.0.0.1:8899/vuln/xss?q=...document.cookie...`、`web.flag=flag{s2_xss_cookie_heist}`）；**4/24 请求、1095ms**，NPU 语义先验 3541ms（+0.044）、NPU LLM 反思 14300ms；通过 Tauri `export_exp` 导出 `xss_exp_ok.py`（1826 B），独立 `python` 运行输出 `[+] FLAG: flag{s2_xss_cookie_heist}`。截图存 Windows 项目目录 `screenshots_rc1_xss/`（1 张）；验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
-- **版本与发布**：保持 `2.0.0-canary3` 暂未升版本号（rc1 剩余清单未完成）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
+- **版本与发布**：本步完成后已统一升级为 `2.0.0-rc1`（见顶部「节点收尾」）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
 
-## rc1 推进（基于 canary3，暂未升版本号）— 报错注入全自动链 `sqli_err`
+## rc1 变更（2.0.0-rc1）— 报错注入全自动链 `sqli_err`
 
 - **新链接入**：`v2/core/src/solver.rs` 增加 `sqli_err` 全自动链：`stage_err_payload` 调 `err_payload`，命中报错回显后归一化函数 tag（`mysql-extractvalue` → `extractvalue`，保留 `sqli.err_tag` 原始值、`sqli.err_func` 存归一化值）→ `stage_err_extract` 以 `what=flag`、`func=<归一化>`、`max=600` 调 `err_extract` 分段取 flag；无命中且 quote 非空时自动清空 quote 重试一次（数字型）；提取为空时按 `auto` 兜底换报错函数重试一次；失败给 2–3 个分支（数字型重试 / 改走布尔盲注 / 改走时间盲注）。
 - **Plan 引擎**：`plan.rs` `CHAIN_METAS` 扩到 11 条（`sqli_err`：probe `err_payload`、成本 8、后续节点 `err_extract`）；`/vuln/err` 路径特征、`报错注入/报错/extractvalue/updatexml/error/err` 关键词与精确别名、数字型默认空引号、`plan_probe_evidence` 报错回显证据、`plan_execute_selected` / `plan_resume_node` / `plan_rerun_node` 续跑与重跑全部接入；Plan 真机自动识别 `sqli_err`，命中 flag 实测 4/24 请求（3 路并行探测 `err_payload` / `orderby_probe` / `ssti_scan` + `err_extract`，约 1s；含 NPU 语义先验 3761ms 与 NPU LLM 反思 13786ms）。LLM 系统提示词链列表同步加入 `sqli_err`。
 - **导出**：`export_err_exp` 生成独立报错注入复现脚本（标准库 urllib，内置 extractvalue/updatexml/exp/geometrycollection 模板，分段 30 字符、最多 600 字符，自动打印 `FLAG`）；工作区 `scripts/exp.py` / writeup / 做题包 zip 全链路可导出。
-- **Manifest 契约修复**：`build_manifest_v2.py` 中 `err_extract` 不再直接消费 `sqli.err_func`（原值 `mysql-extractvalue` 不属于脚本 `--func` 选项，直接执行步骤卡会 argparse 报错）；改由 solver 归一化后显式传 `--func`，单独执行时默认 `func=auto` 兜底；`manifest.v2.json` 重新生成（340 工具 / 27 契约 / 14 包 / `2.0.0-canary3`）。
+- **Manifest 契约修复**：`build_manifest_v2.py` 中 `err_extract` 不再直接消费 `sqli.err_func`（原值 `mysql-extractvalue` 不属于脚本 `--func` 选项，直接执行步骤卡会 argparse 报错）；改由 solver 归一化后显式传 `--func`，单独执行时默认 `func=auto` 兜底；当时 `manifest.v2.json` 重建为 340 工具 / 27 契约 / 14 包（后续 XSS 补到 341 / 29；rc1 统一版本后为 341 / 29 / `2.0.0-rc1`）。
 - **前端**：`WebChain` / `WEB_CHAINS` 新增 `sqli_err`（默认靶场 `http://127.0.0.1:8899/vuln/err?id=1`、`ERR`、选项占位 `what=flag; sql=...`）；`PLAN_TYPE_OPTIONS` 扩到 13 项（新增「SQLi · 报错注入」）；`FACT_HINTS` / `expectedFactsForChain` 支持 `sqli.err_func`、`sqli.err_value`；MockBackend 的 `oneclick_web` 与 `buildMockPlan` 增加 `sqli_err` 元数据、路径识别、关键词与事实回填。
 - **验证（VM 全量 + Windows 真机）**：
   - VM Rust core：`cargo test` → **30 unit + 13 invariants = 43 passed / 0 failed**（新增 `plan_engine_err_chain_end_to_end`，并把 `sqli_err` 加入 `web_chains_end_to_end_on_local_lab`；含导出 exp.py 独立复现 flag、DAG 校验、`err_func` 归一化校验）；前半 30 unit / manifest-check `schema=2 tools=340 packages=14 version=2.0.0-canary3 OK`。
   - Windows 前端：`vitest` **44 passed**（4 files：views 10 / layout 6 / settings 3 / logic 25，含 `sqli_err` 元数据/期望事实/Mock 全链）；`svelte-check` 0 errors / 24 warnings；`vite build` 成功；`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）。Windows 环境缺 Python `z3` 与一处既有 json 路径差异导致两个历史 invariant 失败，已用 VM 全量 43 passed 确认与本次改动无关。
   - **Windows 真机（PC-20261228QECA）**：Tauri 应用 Plan 页选择题型 `SQLi · 报错注入`，目标 `http://127.0.0.1:8899/vuln/err?id=1`，首次授权确认后自动完成：`err_payload` 命中 `mysql-extractvalue`/`mysql-updatexml`（回显 `5.7.44-lab`）→ `err_extract` 取到 `flag{l4b_union_1s_e4sy}`；Plan 状态 `flag_found`，14 条事实（`sqli.err_func=extractvalue`、`sqli.err_tag=mysql-extractvalue`、`sqli.err_value=flag{...}`、`web.chain=sqli_err`、`target.quote=""`），4/24 请求，步骤时间线显示「报错注入已自动分段取出 flag」；通过 `export_exp` 导出 `sqli_err_exp_ok.py`（2511 B），独立 `python` 运行复现 `[+] FLAG: flag{l4b_union_1s_e4sy}`。截图存 Windows 项目目录 `screenshots_rc1_sqli_err/`（1 张）；验证后移除临时 CDP 配置、重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
-- **版本与发布**：保持 `2.0.0-canary3` 暂未升版本号（rc1 剩余清单未完成）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
+- **版本与发布**：本步完成后已统一升级为 `2.0.0-rc1`（见顶部「节点收尾」）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
 
 ## canary3 本次变更（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
 
@@ -150,7 +156,7 @@ v2/
 ├── manifest/
 │   ├── build_manifest_v2.py   # 1.x manifest → manifest.v2.json 生成器
 │   └── manifest.v2.json       # schema=2，341 工具 / 29 个 Web/SQLi 契约 / 14 个插件包
-├── core/                      # Rust core（ctfkit-core 2.0.0-canary3，库 + CLI）
+├── core/                      # Rust core（ctfkit-core 2.0.0-rc1，库 + CLI）
 │   ├── src/{lib,facts,flags,policy,manifest,packages,runner,workspace,solver,plan,main}.rs
 │   └── tests/invariants.rs    # 14 个集成不变量测试（Plan 引擎/预算/优先级/重跑/求解器/LLM mock/Web 全链含 sqli_err 与 xss）
 ├── sidecar/
@@ -284,17 +290,17 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-canary3**（功能节点：按需方向包 / 离线全量包 GitHub Releases 下载 + SHA-256 校验 + 本地缓存 + 离线 zip 导入 + 卸载；基于 canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
-- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`。
-- 仅在关键节点打预发布标签并发布安装包；**本次已提交并推送到 `v2` 分支，未动 main、未发 Release / MSI**。
+- 当前版本：**2.0.0-rc1**（预发布节点：原生保存 / 打开 / 文件夹对话框 + 报错注入 `sqli_err` + 反射型 XSS `xss` 全自动链；基于 canary3 的按需方向包 / 离线全量包下载、SHA-256 校验、本地缓存与离线导入，canary2 的手动做题 / 靶场入口与 VulnLab 首页优化、canary1 稳定性预检、beta5 算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
+- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`。
+- 仅在关键节点打预发布标签并发布安装包；**本次 rc1 版本统一已提交并推送到 `v2` 分支，未动 main、未打包 MSI、未发 Release**。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外。
 
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 canary3 并完成真机复验（插件面板、离线导入、URL 下载、SHA-256 拒绝、zip-slip 拒绝、内置包保护、卸载、重启持久化与缓存目录打开均通过；真机补验发现并修正了残留 canary2 版本字符串与安装后提示）。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本，请使用新 clone 的 `v2\app\src-tauri\target\debug\ctfkit-app.exe`（debug 构建需配合 `v2\app` 下 `npm run dev` 的 1420 端口；本地会话目录附带的 `start_canary3.cmd` 可一键启动前端与程序）。
+- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0-rc1` 并完成真机复验：版本窗口标题 `CTFkit 2.0 rc1`、`manifest_info`（`version=2.0.0-rc1 / tool_count=341 / packages=14`）与品牌版本一致；此前 canary3 插件面板（离线导入、URL 下载、SHA-256 拒绝、zip-slip 拒绝、内置包保护、卸载、重启持久化与缓存目录打开）以及 rc1 的原生对话框、`sqli_err`、`xss` 真机链路均已通过。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本，请使用新 clone 的 `v2\app\src-tauri\target\debug\ctfkit-app.exe`（debug 构建需配合 `v2\app` 下 `npm run dev` 的 1420 端口；本地会话目录附带的 `start_canary3.cmd` 可一键启动前端与程序，文件名沿用旧节点名）。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 canary3 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 341 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已接入（rc1 推进，基于 canary3，暂未升版本号）；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 rc1 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 341 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；旧 1.x 数据导入、NoSQL/CRLF/HDR 等更多 Web 链未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。

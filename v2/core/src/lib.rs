@@ -28,4 +28,4 @@ pub use plan::{Plan, PlanBudget, PlanInput, PlanNode, ScoreDetail};
 pub use solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
 pub use workspace::{Artifact, Workspace, WorkspaceKind};
 
-pub const VERSION: &str = "2.0.0-canary3";
+pub const VERSION: &str = "2.0.0-rc1";

@@ -3,9 +3,23 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-canary3`
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`
-- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
+- 当前版本：`2.0.0-rc1`
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
+- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未打包 MSI、未发 Release**
+
+## 2026-12-31 · 2.0.0-rc1（预发布节点：原生对话框 + `sqli_err` + `xss`）
+
+### 本轮完成
+- **版本统一**：17 个源码/配置/文档文件（前端 `package.json` / `package-lock.json` / `app.html` / `mock.ts` / `TopBar.svelte` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`，Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`npu_backend.py`、`ARCHITECTURE.md`）以及 `manifest.v2.json`、README/progress 全部从 `2.0.0-canary3` 升级为 `2.0.0-rc1`；窗口标题与页面 `<title>` 统一为 `CTFkit 2.0 rc1`。
+- **Manifest**：`manifest.v2.json` 重新生成：**341 工具（331 + 10）/ 29 个 Web/SQLi 契约 / 14 包 / `2.0.0-rc1`**；14 个包资产名统一为 `ctfkit-2.0.0-rc1-*.zip`。
+- **节点内容**：本节点包含下面三节已完成并真机复验的 rc1 变更——原生保存 / 打开 / 文件夹对话框（`pick_save_path/pick_open_path/pick_folder_path` + 导出/浏览保留手填输入框）、第 11 条 Web 链 `sqli_err`（报错注入自动取 flag）、第 12 条 Web 链 `xss`（反射型 XSS 5 载荷自动取 flag）；旧 canary3/此前 rc1 段落中的「未升版本号」为当时过程记录，当前状态以本段为准。
+- **文档**：README 标题/节点说明/rc1 三节标题、版本与发布规则、已知限制、`core` 注释和 `ARCHITECTURE.md` 计数同步到 `2.0.0-rc1`；rc1 剩余清单（旧 1.x 数据导入、Windows `py -3` 精确参数、更多 Web 链、AI 助手、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包 SHA-256 回填）保留为后续范围。
+
+### 验证
+- **Windows 单测/前端**：Rust core `cargo test --lib` → **31 passed / 0 failed**；`manifest-check` → `manifest v2: schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`；前端 `vitest` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`svelte-check` → **0 errors / 24 warnings**；`vite build` 成功；`cargo build` 成功（仅 `.rsrc merge failure` 链接警告），验证后移除临时 CDP 配置并重建干净 `ctfkit-app.exe`。
+- **VM 全量**：`cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **31 unit + 14 invariants = 45 passed / 0 failed**；`manifest-check` → `schema=2 tools=341 packages=14 version=2.0.0-rc1 OK`。
+- **Windows 真机版本校验（PC-20261228QECA）**：带临时 CDP 启动 → `manifest_info` 返回 `version=2.0.0-rc1`、`tool_count=341`、`package_count=14`（directions 13 个），页面品牌版本 `2.0.0-rc1`、页面标题 `CTFkit 2.0 rc1`、进程窗口标题 `CTFkit 2.0 rc1`；移除 CDP 重建干净 exe 后再次启动，窗口标题仍为 `CTFkit 2.0 rc1`，桌面实拍显示标题栏与 `CTFkit` 品牌；截图与报告存 `screenshots_rc1_version/`（2 张 + REPORT.md）；停止应用/Vite/VulnLab，1420/8899/9222 无监听。
+- **版本与发布**：统一提交并推送 `v2` 分支（基于 `361d155`），未动 `main`（保持 `8d7f077` v1.14.0）、未打包 MSI、未发 GitHub Release。
 
 ## 2026-12-31 · rc1 推进（基于 canary3，未升版本号）：反射型 XSS 全自动链 `xss`
 
