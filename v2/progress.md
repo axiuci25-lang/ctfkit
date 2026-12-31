@@ -25,7 +25,7 @@
 - Manifest：`cargo run --manifest-path v2/core/Cargo.toml -- --repo <repo> manifest-check` → `manifest v2: schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。
 - 前端：`npm test -- --run` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
 - Python：全部新增/修改脚本、`wc.py`、`vuln_lab.py`、`build_manifest_v2.py` `py_compile` 通过。
-- **状态**：保持 `2.0.0-rc1`；改动尚未 commit/push、未重新打包 MSI/zip、未发新 Release。用户验收后再决定提交推送与下一节点打包/发版。
+- **状态**：保持 `2.0.0-rc1`；已提交 `e504bbe` 并推送 `v2` 分支（`8f2d363..e504bbe`），未动 `main`；未重新打包 MSI/zip、未发新 Release（14 包哈希仍指向 rc1 已发布构建）。
 
 ## 2026-12-31 · 2.0.0-rc1 打包与 GitHub 预发布（预发布候选版 rc1，关键节点）
 
