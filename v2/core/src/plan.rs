@@ -439,7 +439,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 19] = [
+pub const CHAIN_METAS: [ChainMeta; 22] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -578,7 +578,33 @@ pub const CHAIN_METAS: [ChainMeta; 19] = [
         needs_query_param: false,
         follow_nodes: &[],
     },
+    ChainMeta {
+        id: "crypto_triage", title: "Crypto · 本地文件密码自动编排", family: "crypto", probe_tool: "crypto_unicode_escape",
+        exploit_tool: None, base_confidence: 0.74, cost: 3.0,
+        keywords: &["crypto", "密码", "密码学", "加密", "解密", "rsa", "xor", "base64", "古典", "hash", "哈希", "编码", "cipher", "encoding", "unicode"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
+    ChainMeta {
+        id: "misc_triage", title: "Misc · 隐写 / 媒体 / 归档分诊", family: "misc", probe_tool: "misc_file_magic",
+        exploit_tool: None, base_confidence: 0.74, cost: 3.0,
+        keywords: &["misc", "杂项", "隐写", "stego", "取证", "图片", "图像", "png", "jpg", "jpeg", "gif", "bmp", "wav", "mp3", "mp4", "音频", "压缩包", "zip", "pdf", "forensics", "whitespace", "blank"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
+    ChainMeta {
+        id: "traffic_triage", title: "Traffic · PCAP 流量分析与取证", family: "traffic", probe_tool: "traffic_pcap_summary",
+        exploit_tool: None, base_confidence: 0.80, cost: 4.0,
+        keywords: &["traffic", "流量", "pcap", "pcapng", "抓包", "数据包", "wireshark", "http", "dns", "icmp", "ftp", "tls", "webshell", "tcp", "beacon"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
 ];
+
+/// 本地文件方向（走文件目标注入与文件型 Plan 编排，不走 URL 白名单/SQLi 求解）。
+pub fn is_file_family(family: &str) -> bool {
+    matches!(family, "reverse" | "pwn" | "crypto" | "misc" | "traffic")
+}
 
 pub fn chain_meta(id: &str) -> Option<&'static ChainMeta> {
     CHAIN_METAS.iter().find(|c| c.id == id)
@@ -620,6 +646,13 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("pwn", "pwn_triage"), ("二进制", "pwn_triage"), ("二进制作战", "pwn_triage"),
         ("栈溢出", "pwn_triage"), ("堆", "pwn_triage"), ("heap", "pwn_triage"), ("rop", "pwn_triage"),
         ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
+        // Crypto / Misc / Traffic 本地文件链（triage 作为各自方向入口）
+        ("crypto", "crypto_triage"), ("cryptography", "crypto_triage"), ("密码", "crypto_triage"), ("密码学", "crypto_triage"),
+        ("编码", "crypto_triage"), ("encoding", "crypto_triage"), ("rsa", "crypto_triage"), ("xor", "crypto_triage"),
+        ("misc", "misc_triage"), ("杂项", "misc_triage"), ("隐写", "misc_triage"), ("stego", "misc_triage"),
+        ("取证", "misc_triage"), ("forensics", "misc_triage"),
+        ("traffic", "traffic_triage"), ("pcap", "traffic_triage"), ("pcapng", "traffic_triage"),
+        ("流量", "traffic_triage"), ("流量分析", "traffic_triage"), ("wireshark", "traffic_triage"), ("抓包", "traffic_triage"),
     ];
     for (k, v) in exact {
         if s == *k {
@@ -649,6 +682,9 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("逆向", "reverse_format"), ("reverse", "reverse_format"),
         ("栈溢出", "pwn_triage"), ("堆溢出", "pwn_triage"), ("pwn", "pwn_triage"), ("rop", "pwn_triage"),
         ("加壳", "reverse_pack"), ("upx", "reverse_pack"),
+        ("crypto_triage", "crypto_triage"), ("crypto", "crypto_triage"), ("密码", "crypto_triage"), ("rsa", "crypto_triage"), ("xor", "crypto_triage"),
+        ("misc_triage", "misc_triage"), ("misc", "misc_triage"), ("杂项", "misc_triage"), ("隐写", "misc_triage"), ("stego", "misc_triage"),
+        ("traffic_triage", "traffic_triage"), ("traffic", "traffic_triage"), ("pcap", "traffic_triage"), ("流量", "traffic_triage"), ("抓包", "traffic_triage"),
     ];
     for (k, v) in contains {
         if s.contains(*k) {
@@ -680,6 +716,10 @@ const LOCAL_FILE_EXTS: &[&str] = &[
     ".bin", ".elf", ".so", ".exe", ".dll", ".out", ".o", ".pyc", ".pyo", ".py", ".zip", ".apk",
     ".wasm", ".class", ".dex", ".jar", ".macho", ".dylib", ".png", ".jpg", ".jpeg", ".gif", ".bmp",
     ".pcap", ".pcapng", ".txt", ".md", ".json", ".xml", ".html", ".php", ".js", ".ice", ".pkl",
+    ".wav", ".mp3", ".mp4", ".mov", ".avi", ".webp", ".tif", ".tiff", ".ico", ".pdf", ".docx",
+    ".xlsx", ".pptx", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".cap", ".pem", ".crt",
+    ".key", ".enc", ".dat", ".sqlite", ".db", ".log", ".csv", ".yaml", ".yml", ".toml", ".svg",
+    ".ttf", ".otf", ".woff", ".woff2", ".eml",
 ];
 
 /// 仅 http/https 视为 Web 目标；避免 `C:\path\chall` 被 url crate 解析成 scheme="c" 抢走文件模式。
@@ -751,10 +791,22 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
         "{} {} {} {}",
         input.problem_type, input.description, input.attachment, file_name
     ).to_ascii_lowercase();
+    let target_ext = Path::new(&input.target)
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy().to_ascii_lowercase()))
+        .unwrap_or_default();
+    let ext_family: Option<&'static str> = match target_ext.as_str() {
+        ".pcap" | ".pcapng" | ".cap" => Some("traffic"),
+        ".png" | ".jpg" | ".jpeg" | ".gif" | ".bmp" | ".webp" | ".tif" | ".tiff" | ".ico"
+        | ".wav" | ".mp3" | ".mp4" | ".mov" | ".avi" | ".zip" | ".rar" | ".7z" | ".tar"
+        | ".gz" | ".bz2" | ".xz" | ".pdf" | ".docx" | ".xlsx" | ".pptx" => Some("misc"),
+        ".txt" | ".md" | ".json" | ".pem" | ".crt" | ".key" | ".enc" | ".dat" => Some("crypto"),
+        _ => None,
+    };
     let parsed = Url::parse(&input.target).ok().filter(|u| matches!(u.scheme(), "http" | "https"));
     let file_mode = parsed.is_none() && looks_like_file_path(&input.target);
     let raw_explicit = normalize_chain_hint(&input.problem_type);
-    let is_file_chain = |id: &str| chain_meta(id).map(|m| matches!(m.family, "reverse" | "pwn")).unwrap_or(false);
+    let is_file_chain = |id: &str| chain_meta(id).map(|m| is_file_family(m.family)).unwrap_or(false);
     let explicit = raw_explicit.clone().filter(|id| if file_mode { is_file_chain(id) } else { !is_file_chain(id) });
     let url_hint = path_hint(&input.target);
     let qs: Vec<(String, String)> = parsed
@@ -768,7 +820,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
     if explicit.is_some() {
         reasons.push(format!("题型指定={}", input.problem_type.trim()));
     } else if raw_explicit.is_some() {
-        reasons.push("本地文件模式仅支持 Reverse/Pwn，已忽略 Web 题型提示并按文件特征识别".into());
+        reasons.push("本地文件模式仅支持 Reverse/Pwn/Crypto/Misc/Traffic 文件方向，已忽略 Web 题型提示并按文件特征识别".into());
     }
     if let Some(h) = url_hint {
         reasons.push(format!("URL 特征匹配 {h}"));
@@ -778,7 +830,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
     }
 
     for meta in CHAIN_METAS.iter() {
-        let is_file_chain = matches!(meta.family, "reverse" | "pwn");
+        let is_file_chain = is_file_family(meta.family);
         if file_mode != is_file_chain {
             continue;
         }
@@ -795,6 +847,31 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
                 conf += 0.16;
                 signals.push(format!("关键词命中 `{kw}`"));
                 break;
+            }
+        }
+        // 文件模式：扩展名方向先验，避免 PNG/WAV/ZIP/PCAP 被通用逆向或其它方向抢跑
+        if file_mode && ext_family == Some(meta.family) {
+            let ext_boost = match meta.family {
+                "traffic" => 0.32,
+                "misc" => 0.30,
+                "crypto" => {
+                    if matches!(target_ext.as_str(), ".pem" | ".crt" | ".key" | ".enc" | ".dat") { 0.24 } else { 0.14 }
+                }
+                _ => 0.0,
+            };
+            if ext_boost > 0.0 {
+                conf += ext_boost;
+                signals.push(format!("扩展名 {} 匹配 {} 方向", target_ext, meta.family));
+            }
+        }
+        // 文件模式自动识别：扩展名已明确指向某一方向时，压低其它方向（尤其是通用 reverse_format 的
+        // 「png/zip」等重叠关键词 + 低 cost 优势），避免 PNG/ZIP 被 Reverse 抢跑；显式题型在下方覆盖。
+        if file_mode && explicit.is_none() {
+            if let Some(ext_fam) = ext_family {
+                if meta.family != ext_fam {
+                    conf *= 0.45;
+                    signals.push(format!("扩展名 {} 主方向为 {}，非该方向候选降权", target_ext, ext_fam));
+                }
             }
         }
         // 显式题型
@@ -877,9 +954,13 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
             }
         })
         .collect();
-    // 文件模式显式指定 pwn：只保留 pwn_triage 候选，避免 ELF 内嵌 flag 串/普通字符串让 reverse_flag_hunt 抢跑。
-    if file_mode && explicit.as_deref() == Some("pwn_triage") {
-        filtered.retain(|h| h.chain == "pwn_triage");
+    // 文件模式显式指定 pwn / crypto / misc / traffic：只保留该方向 triage 候选，避免其它方向抢跑。
+    if file_mode {
+        if let Some(ex) = explicit.as_deref() {
+            if matches!(ex, "pwn_triage" | "crypto_triage" | "misc_triage" | "traffic_triage") {
+                filtered.retain(|h| h.chain == ex);
+            }
+        }
     }
     let mut hypotheses = filtered;
     hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
@@ -896,7 +977,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
         hypotheses = CHAIN_METAS
             .iter()
             .filter(|m| {
-                let kind = matches!(m.family, "reverse" | "pwn");
+                let kind = is_file_family(m.family);
                 !m.needs_query_param && kind == file_mode
             })
             .map(|m| {
@@ -983,10 +1064,10 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
         PlanStatus::Draft
     };
     let message = if input.target.is_empty() {
-        "缺少目标：请在顶部全局输入栏或 Plan 输入区填写 URL / 本地文件路径 / 选择附件 / 题目描述（描述中出现 http(s):// 会自动提取；本地路径走 Reverse/Pwn 编排）".to_string()
+        "缺少目标：请在顶部全局输入栏或 Plan 输入区填写 URL / 本地文件路径 / 选择附件 / 题目描述（描述中出现 http(s):// 会自动提取；本地路径走 Reverse/Pwn/Crypto/Misc/Traffic 编排）".to_string()
     } else if file_mode {
         format!(
-            "本地文件模式（{}）：已生成 {} 个 Reverse/Pwn 候选假设；默认并发 {} 路、每轮最多 {} 个候选，预算 {} 次请求 / {}s",
+            "本地文件模式（{}）：已生成 {} 个文件方向候选假设；默认并发 {} 路、每轮最多 {} 个候选，预算 {} 次请求 / {}s",
             input.target, hypotheses.len(), budget.max_parallel, budget.max_candidates_per_round, budget.max_requests, budget.max_duration_s
         )
     } else if parsed.is_none() {
@@ -1296,12 +1377,18 @@ impl Session {
             // 新 Plan 重新开始，清除上一轮 flag 事实；历史 flags 仍保留在工作区列表
             self.ws.facts.remove("flag");
         }
-        // 清理上一轮 Plan 的链相关事实，避免重跑/切换题型后旧事实（如 rev.kind、pwn.*、web.chain）串台
+        // 清理上一轮 Plan 的链相关事实，避免重跑/切换题型后旧事实（如 rev.kind、pwn.*、crypto.*、web.chain）串台
         let file_target = !plan.input.target.trim().is_empty() && !is_http_url(&plan.input.target);
         let stale: Vec<String> = self.ws.facts.facts.keys()
             .filter(|k| {
                 let k = k.as_str();
-                if k.starts_with("rev.") || k.starts_with("pwn.") || k == "web.chain" {
+                if k.starts_with("rev.")
+                    || k.starts_with("pwn.")
+                    || k.starts_with("crypto.")
+                    || k.starts_with("misc.")
+                    || k.starts_with("traffic.")
+                    || k == "web.chain"
+                {
                     return true;
                 }
                 if file_target {
@@ -1337,17 +1424,17 @@ impl Session {
             let _ = self.ws.save_state();
             return SqliOutcome::Failed { message: msg };
         }
-        // 本地文件目标（Reverse/Pwn）：不走 URL 解析与 host 白名单，直接校验文件存在并进入文件链探测。
+        // 本地文件目标（Reverse/Pwn/Crypto/Misc/Traffic）：不走 URL 解析与 host 白名单，直接校验文件存在并进入文件链探测。
         if !is_http_url(&plan.input.target) {
             let target = plan.input.target.trim().to_string();
             let file_chain = chain_meta(plan.detected.chain.as_deref().unwrap_or(""))
-                .map(|m| matches!(m.family, "reverse" | "pwn"))
+                .map(|m| is_file_family(m.family))
                 .unwrap_or(false)
                 && looks_like_file_path(&target);
             if !file_chain || !Path::new(&target).is_file() {
                 plan.status = PlanStatus::Failed;
                 plan.message = if looks_like_file_path(&target) {
-                    format!("本地文件不存在或不可读：{target}（Reverse/Pwn 编排需要可读的本地题目文件）")
+                    format!("本地文件不存在或不可读：{target}（文件方向编排需要可读的本地题目文件）")
                 } else {
                     "目标既不是有效 URL 也不是本地文件路径：请检查 URL 格式（例如 http://127.0.0.1:8899/vuln/get?id=1），或选择本地二进制/附件".into()
                 };
@@ -2035,6 +2122,59 @@ impl Session {
                 evidence.push(format!("pwn_elf_checksec 状态={} exit={:?}", rec.status, rec.exit_code));
                 (if rec.status == "ok" { 0.16 } else { 0.08 }, 0.22, signals, evidence)
             }
+            "crypto_triage" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) {
+                        signals.push("crypto_unicode_escape 读取并预处理文件内容".into());
+                        if let Some(changed) = j["changed"].as_bool() {
+                            evidence.push(format!("Unicode 转义改写={changed}"));
+                        }
+                        if j["input"].is_string() {
+                            let n = j["input"].as_str().unwrap_or("").chars().count();
+                            evidence.push(format!("文本长度≈{n} 字符"));
+                        }
+                        return (0.78, 0.88, signals, evidence);
+                    }
+                }
+                signals.push("crypto_unicode_escape 未能解析输入文件".into());
+                evidence.push(format!("crypto_unicode_escape 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.24, signals, evidence)
+            }
+            "misc_triage" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) {
+                        let primary = j["primary"].as_str().unwrap_or("未知格式");
+                        signals.push(format!("misc_file_magic 识别载体：{primary}"));
+                        if let Some(ext) = j["ext"].as_str() {
+                            evidence.push(format!("ext={ext}"));
+                        }
+                        if let Some(size) = j["size"].as_u64() {
+                            evidence.push(format!("size={size} bytes"));
+                        }
+                        return (0.90, 0.90, signals, evidence);
+                    }
+                }
+                signals.push("misc_file_magic 未能读取文件".into());
+                evidence.push(format!("misc_file_magic 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.18 } else { 0.08 }, 0.24, signals, evidence)
+            }
+            "traffic_triage" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) {
+                        let fmt = j["format"].as_str().unwrap_or("pcap");
+                        let packets = j["packets"].as_u64().unwrap_or(0);
+                        signals.push(format!("traffic_pcap_summary 解析抓包成功（{fmt}，{packets} 包）"));
+                        if let Some(ports) = j["top_ports"].as_array() {
+                            let ps: Vec<String> = ports.iter().filter_map(|p| p["port"].as_u64().map(|n| n.to_string())).take(5).collect();
+                            if !ps.is_empty() { evidence.push(format!("Top 端口：{}", ps.join(", "))); }
+                        }
+                        return (0.94, 0.93, signals, evidence);
+                    }
+                }
+                signals.push("traffic_pcap_summary 未解析出抓包结构".into());
+                evidence.push(format!("traffic_pcap_summary 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.16 } else { 0.08 }, 0.24, signals, evidence)
+            }
             _ => {
                 if scan_hit(rec) {
                     signals.push(format!("{} 扫描命中", chain));
@@ -2181,6 +2321,9 @@ impl Session {
             }
             "reverse_flag_hunt" | "reverse_format" | "reverse_pack" => self.stage_reverse_chain(&chain),
             "pwn_triage" => self.stage_pwn_triage_then_decide(),
+            "crypto_triage" => self.stage_crypto_triage(),
+            "misc_triage" => self.stage_misc_triage(),
+            "traffic_triage" => self.stage_traffic_triage(),
             _ => {
                 if let Some(meta) = chain_meta(&chain) {
                     let exploit = meta.exploit_tool.unwrap_or("");
@@ -2385,7 +2528,7 @@ impl Session {
         let best_chain = best.as_ref().map(|h| h.chain.clone()).unwrap_or_else(|| "sqli".into());
         let best_probe = best.as_ref().and_then(|h| h.probe_tool.clone()).unwrap_or_else(|| "orderby_probe".into());
         let bt = chain_meta(&best_chain);
-        let file_mode = bt.map(|m| matches!(m.family, "reverse" | "pwn")).unwrap_or(false);
+        let file_mode = bt.map(|m| is_file_family(m.family)).unwrap_or(false);
         let alt_chain = if file_mode {
             match best_chain.as_str() {
                 "reverse_format" => "reverse_flag_hunt",
@@ -2582,7 +2725,7 @@ impl Session {
                 }
             }
             let best_id = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().max_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal)).map(|h| h.id.clone())).unwrap_or_else(|| "hyp-sqli".into());
-            let plan_file_mode = self.ws.plan.as_ref().and_then(|p| p.detected.chain.as_deref()).and_then(chain_meta).map(|m| matches!(m.family, "reverse" | "pwn")).unwrap_or(false);
+            let plan_file_mode = self.ws.plan.as_ref().and_then(|p| p.detected.chain.as_deref()).and_then(chain_meta).map(|m| is_file_family(m.family)).unwrap_or(false);
             if !plan_file_mode {
                 self.ws.facts.set("target.quote", "", "plan-branch");
             }
@@ -3694,7 +3837,8 @@ mod tests {
         let pyc = build_plan(test_input(r"C:\tmp\chall.pyc", "auto", "逆向题"), PlanBudget::default());
         assert_eq!(pyc.detected.family, "reverse", "pyc 应识别为 reverse: {:?}", pyc.detected);
         assert_eq!(pyc.detected.chain.as_deref(), Some("reverse_format"));
-        assert!(pyc.hypotheses.iter().all(|h| matches!(h.chain.as_str(), "reverse_flag_hunt" | "reverse_format" | "reverse_pack" | "pwn_triage")), "文件模式候选不应含 Web 链: {:?}", pyc.hypotheses.iter().map(|h| &h.chain).collect::<Vec<_>>());
+        let file_chains = ["reverse_flag_hunt", "reverse_format", "reverse_pack", "pwn_triage", "crypto_triage", "misc_triage", "traffic_triage"];
+        assert!(pyc.hypotheses.iter().all(|h| file_chains.contains(&h.chain.as_str())), "文件模式候选不应含 Web 链: {:?}", pyc.hypotheses.iter().map(|h| &h.chain).collect::<Vec<_>>());
         assert!(pyc.hypotheses.iter().any(|h| h.chain == "reverse_format" && h.probe_tool.as_deref() == Some("magic_sniff")));
         assert_eq!(pyc.status, PlanStatus::Draft);
         assert!(pyc.message.contains("本地文件模式"));
@@ -3703,7 +3847,7 @@ mod tests {
         assert_eq!(pwn.detected.chain.as_deref(), Some("pwn_triage"));
         assert_eq!(pwn.hypotheses[0].chain, "pwn_triage");
         assert_eq!(pwn.hypotheses[0].probe_tool.as_deref(), Some("pwn_elf_checksec"));
-        assert!(pwn.hypotheses.iter().all(|h| matches!(h.chain.as_str(), "reverse_flag_hunt" | "reverse_format" | "reverse_pack" | "pwn_triage")));
+        assert!(pwn.hypotheses.iter().all(|h| h.chain == "pwn_triage"));
 
         // 全局输入栏只填 attachment 时，target 为空 → 用 attachment 兜底为本地文件目标
         let mut att = test_input("", "auto", "");
@@ -3713,8 +3857,43 @@ mod tests {
         assert!(!from_att.hypotheses.is_empty());
         assert!(from_att.hypotheses.iter().any(|h| h.chain == "reverse_format"));
 
-        // URL 模式不混入 Reverse/Pwn 文件链
-        let url = build_plan(test_input("http://127.0.0.1:8899/vuln/get?id=1", "auto", "pwn reverse"), PlanBudget::default());
-        assert!(url.hypotheses.iter().all(|h| !matches!(h.chain.as_str(), "reverse_flag_hunt" | "reverse_format" | "reverse_pack" | "pwn_triage")));
+        // URL 模式不混入文件方向链
+        let url = build_plan(test_input("http://127.0.0.1:8899/vuln/get?id=1", "auto", "pwn reverse crypto misc traffic"), PlanBudget::default());
+        assert!(url.hypotheses.iter().all(|h| !file_chains.contains(&h.chain.as_str())));
+    }
+
+    #[test]
+    fn crypto_misc_traffic_aliases_and_file_plan_detection() {
+        assert_eq!(normalize_chain_hint("crypto").as_deref(), Some("crypto_triage"));
+        assert_eq!(normalize_chain_hint("密码学").as_deref(), Some("crypto_triage"));
+        assert_eq!(normalize_chain_hint("misc").as_deref(), Some("misc_triage"));
+        assert_eq!(normalize_chain_hint("隐写").as_deref(), Some("misc_triage"));
+        assert_eq!(normalize_chain_hint("traffic").as_deref(), Some("traffic_triage"));
+        assert_eq!(normalize_chain_hint("pcap").as_deref(), Some("traffic_triage"));
+        assert_eq!(normalize_chain_hint("流量分析").as_deref(), Some("traffic_triage"));
+
+        let crypto = build_plan(test_input(r"C:\tmp\chall.txt", "crypto", "RSA 加密题"), PlanBudget::default());
+        assert_eq!(crypto.detected.family, "crypto");
+        assert_eq!(crypto.detected.chain.as_deref(), Some("crypto_triage"));
+        assert_eq!(crypto.hypotheses.len(), 1);
+        assert_eq!(crypto.hypotheses[0].probe_tool.as_deref(), Some("crypto_unicode_escape"));
+
+        let misc = build_plan(test_input(r"C:\tmp\chall.png", "misc", "PNG 隐写"), PlanBudget::default());
+        assert_eq!(misc.detected.family, "misc");
+        assert_eq!(misc.detected.chain.as_deref(), Some("misc_triage"));
+        assert_eq!(misc.hypotheses[0].probe_tool.as_deref(), Some("misc_file_magic"));
+
+        let traffic = build_plan(test_input(r"C:\tmp\chall.pcap", "traffic", "HTTP 流量分析"), PlanBudget::default());
+        assert_eq!(traffic.detected.family, "traffic");
+        assert_eq!(traffic.detected.chain.as_deref(), Some("traffic_triage"));
+        assert_eq!(traffic.hypotheses[0].probe_tool.as_deref(), Some("traffic_pcap_summary"));
+
+        // 自动识别：扩展名先验确保 PNG → misc、PCAP → traffic、txt/RSA → crypto
+        let auto_png = build_plan(test_input(r"C:\tmp\chall.png", "auto", ""), PlanBudget::default());
+        assert_eq!(auto_png.detected.family, "misc", "PNG 自动识别应走 misc: {:?}", auto_png.hypotheses.iter().map(|h| (&h.chain, h.confidence, h.score)).collect::<Vec<_>>());
+        let auto_pcap = build_plan(test_input(r"C:\tmp\chall.pcap", "auto", ""), PlanBudget::default());
+        assert_eq!(auto_pcap.detected.family, "traffic", "PCAP 自动识别应走 traffic");
+        let auto_txt = build_plan(test_input(r"C:\tmp\rsa.txt", "auto", "RSA 加密题"), PlanBudget::default());
+        assert_eq!(auto_txt.detected.family, "crypto", "文本密码题自动识别应走 crypto");
     }
 }

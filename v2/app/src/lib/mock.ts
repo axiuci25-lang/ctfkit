@@ -994,7 +994,7 @@ export class MockBackend {
     return tok ?? '';
   }
 
-  /** Mock：本地文件（Reverse/Pwn）Plan，无 URL / 授权流程；返回结构对齐 Rust 文件模式 */
+  /** Mock：本地文件（Reverse/Pwn/Crypto/Misc/Traffic）Plan，无 URL / 授权流程；返回结构对齐 Rust 文件模式 */
   private buildMockLocalPlan(input: PlanInput, budgetInput: Partial<PlanBudget> | undefined, target: string): Plan {
     const budget: PlanBudget = {
       max_parallel: 3, max_candidates_per_round: 8, max_requests: 24, max_duration_s: 180, max_cost: 40,
@@ -1006,8 +1006,14 @@ export class MockBackend {
     const pwnStrong = ['pwn', 'rop', 'ret2', '栈溢出', '堆溢出', '溢出', 'canary', 'checksec', 'libc', 'got', 'exp'];
     const explicitReverse = ['reverse', 'reverse_format', 'reverse_flag_hunt', 'reverse_pack', '逆向', 'rev'].includes(explicit);
     const explicitPwn = ['pwn', 'pwn_triage', '二进制作战', '栈溢出', 'rop', 'ret2libc'].includes(explicit);
-    const isPwn = explicitPwn || (!explicitReverse && pwnStrong.some((k) => combined.includes(k)));
+    const explicitCrypto = ['crypto', 'crypto_triage', 'crypto_rsa', 'crypto_encoding', '密码', '密码学', 'rsa', 'xor', '古典密码'].includes(explicit);
+    const explicitMisc = ['misc', 'misc_triage', 'stego', '隐写', '杂项', '取证'].includes(explicit);
+    const explicitTraffic = ['traffic', 'traffic_triage', 'pcap', '流量', '流量分析', '抓包'].includes(explicit);
     const low = target.toLowerCase();
+    const autoTraffic = /\.(pcap|pcapng|cap)$/i.test(low);
+    const autoMisc = /\.(png|jpe?g|gif|bmp|webp|tiff?|wav|mp3|flac|mp4|mov|avi|zip|tar|gz|7z|rar|pdf|docx?|xlsx?|pptx)$/i.test(low);
+    const autoCrypto = /\.(pem|crt|cer|key|enc|cipher|rsa|txt)$/i.test(low);
+    const isPwn = explicitPwn || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && pwnStrong.some((k) => combined.includes(k)));
     const reverseKind = low.endsWith('.pyc') || low.endsWith('.pyo')
       ? 'Python 字节码 PYC'
       : (low.endsWith('.elf') || low.endsWith('.so') || low.endsWith('.bin') || low.endsWith('.out'))
@@ -1018,6 +1024,9 @@ export class MockBackend {
     this.flags = [];
     delete this.facts.flag;
     delete this.facts.flags;
+    for (const k of Object.keys(this.facts)) {
+      if (/^(rev|pwn|crypto|misc|traffic)\./.test(k)) delete this.facts[k];
+    }
     this.fact('target.file', target, 'plan');
     const algo: Plan['algorithm'] = {
       name: 'CTFkit Plan Engine', search: 'best-first search + 失败回溯（mock 本地文件模式）', heuristic: '响应差异 + 置信度 + 代价 + 人工优先级',
@@ -1054,6 +1063,125 @@ export class MockBackend {
         evidence, prune_reason: prune, source: 'heuristic', parallel_group: 'round-1'
       };
     };
+    // 简单本地文件链（Crypto/Misc/Traffic）通用 mock：root → probe → steps，统一命中 mock flag 验收展示
+    const finishSimpleLocal = (opts: {
+      chain: string; family: string; title: string; probeTool: string; probeTitle: string; probeEvidence: string;
+      steps: { tool: string; title: string; evidence: string; withFlag?: boolean }[];
+      hypotheses: Hypothesis[]; facts: [string, string][]; flag: string; message: string; rootReason: string;
+    }): Plan => {
+      const flag = opts.flag;
+      const probeAct = this.addAction(opts.probeTool, opts.probeTitle, { file: target });
+      probeAct.stdout = `[mock] ${opts.probeTool} ok`;
+      const nodes: PlanNode[] = [rootNode(opts.chain, opts.rootReason)];
+      const edges: Plan['edges'] = [];
+      let prev = `n-hyp-${opts.chain}-probe`;
+      nodes.push({
+        id: prev, title: `探测假设：${opts.title}`, tool: opts.probeTool, hypothesis_id: `hyp-${opts.chain}`, kind: 'probe', status: 'ok',
+        depends_on: ['n-root'], overrides: {}, action_id: probeAct.id, score: this.score(0.9, 0.92, 3, 0, [opts.probeEvidence]),
+        confidence: 0.92, cost: 3, evidence: [opts.probeEvidence], prune_reason: null, note: '第 1 轮并行探测', attempts: 1
+      });
+      edges.push({ id: 'e-1', from: 'n-root', to: prev, kind: 'dependency', label: '候选假设' });
+      opts.steps.forEach((s, i) => {
+        const act = this.addAction(s.tool, s.title, { file: target }, s.withFlag ? flag : null);
+        if (s.withFlag) act.stdout = `[mock] 命中 flag: ${flag}`;
+        const id = `n-hyp-${opts.chain}-step-${i + 1}`;
+        nodes.push({
+          id, title: s.title, tool: s.tool, hypothesis_id: `hyp-${opts.chain}`, kind: 'step', status: 'ok',
+          depends_on: [prev], overrides: {}, action_id: act.id, score: this.score(0.86, 0.9, 1, 0, [s.evidence]),
+          confidence: 0.9, cost: 1, evidence: [s.evidence], prune_reason: null, note: null, attempts: 1
+        });
+        edges.push({ id: `e-${i + 2}`, from: prev, to: id, kind: 'dependency', label: '下一步' });
+        prev = id;
+      });
+      for (const [k, v] of opts.facts) this.fact(k, v, 'plan');
+      this.fact('flag', flag, 'plan');
+      this.fact('flags', flag, 'plan');
+      this.flags = [flag];
+      return basePlan({
+        chain: opts.chain, family: opts.family, hypotheses: opts.hypotheses, nodes, edges,
+        status: 'flag_found', message: opts.message, decision: null, flag, active: `hyp-${opts.chain}`
+      });
+    };
+    if (explicitCrypto || (!explicitMisc && !explicitTraffic && !explicitReverse && !explicitPwn && autoCrypto && !isPwn)) {
+      let kind = '编码 / 古典密码';
+      let tool = 'crypto_encoding_tool';
+      let stepTitle = '多层编码自动递归解码';
+      let extraTool: string | null = null;
+      if (/rsa|\.pem|\.crt|\.cer/.test(`${combined} ${low}`)) {
+        kind = 'RSA'; tool = 'crypto_rsa_basic'; stepTitle = 'RSA 自动参数识别与解密'; extraTool = 'crypto_rsa_wiener';
+      } else if (/\bxor\b/.test(combined)) {
+        kind = 'XOR'; tool = 'crypto_xor_brute'; stepTitle = 'XOR 单字节 / 循环密钥爆破';
+      } else if (/hash|md5|sha1|sha256|\bhax\b/.test(combined)) {
+        kind = '哈希'; tool = 'crypto_hash_id'; stepTitle = '哈希算法识别与字典爆破'; extraTool = 'crypto_hash_crack';
+      }
+      const flag = 'flag{mock_crypto_6f1a}';
+      const steps: { tool: string; title: string; evidence: string; withFlag?: boolean }[] = [
+        { tool, title: stepTitle, evidence: `命中 flag: ${flag}`, withFlag: true }
+      ];
+      if (extraTool) steps.push({ tool: extraTool, title: '备选攻击 / 复核分支', evidence: '主步骤未命中时自动回退' });
+      return finishSimpleLocal({
+        chain: 'crypto_triage', family: 'crypto', title: 'Crypto · 本地文件密码自动编排', probeTool: 'crypto_unicode_escape', probeTitle: '读取并解码题目文件文本',
+        probeEvidence: `识别密码子类：${kind}`,
+        steps,
+        hypotheses: [
+          hypOf('crypto_triage', 'Crypto · 本地文件密码自动编排', 'crypto_unicode_escape', 'selected', 0.96, 3, [`识别：${kind}`]),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.32, 1, ['非本轮主链'], 'crypto_triage 主链优先'),
+          hypOf('misc_triage', 'Misc · 隐写 / 媒体 / 归档分诊', 'misc_file_magic', 'pruned', 0.25, 3, ['非本轮主链'], '综合评分低于最佳假设，剪枝'),
+          hypOf('traffic_triage', 'Traffic · PCAP 流量分析与取证', 'traffic_pcap_summary', 'pruned', 0.2, 4, ['非 PCAP 目标'], 'traffic_pcap_summary 不适用')
+        ],
+        facts: [['crypto.kind', kind], ['crypto.followups', [tool, extraTool].filter(Boolean).join(', ')]],
+        flag, message: `Crypto：${tool} 命中 flag（${kind}）`, rootReason: '本地文件（Crypto 密码链）'
+      });
+    }
+    if (explicitMisc || (!explicitCrypto && !explicitTraffic && !explicitReverse && !explicitPwn && autoMisc)) {
+      let kind = 'unknown';
+      let tool = 'misc_strings_entropy';
+      let stepTitle = 'strings / 熵值与隐藏串分析';
+      if (low.endsWith('.png')) { kind = 'png'; tool = 'misc_png_chunk'; stepTitle = 'PNG chunk 解析（tEXt / LSB）'; }
+      else if (/\.(jpe?g|gif|bmp|webp|tiff?)$/i.test(low)) { kind = 'image'; tool = low.endsWith('.bmp') ? 'misc_bmp_lsb' : 'misc_jpg_exif'; stepTitle = low.endsWith('.bmp') ? 'BMP 像素 LSB 隐写提取' : 'JPEG EXIF / 注释与尾随数据提取'; }
+      else if (/\.(wav|mp3|flac)$/i.test(low)) { kind = low.endsWith('.mp3') ? 'mp3' : 'wav'; tool = low.endsWith('.mp3') ? 'misc_mp3_id3' : 'misc_wav_lsb'; stepTitle = low.endsWith('.mp3') ? 'MP3 ID3 / 尾随数据解析' : 'WAV LSB 隐写提取'; }
+      else if (/\.(mp4|mov|avi)$/i.test(low)) { kind = 'mp4'; tool = 'misc_mp4_atoms'; stepTitle = 'MP4 atoms 遍历与附加数据提取'; }
+      else if (/\.(zip|tar|gz|7z|rar)$/i.test(low)) { kind = 'zip'; tool = 'misc_zip_probe'; stepTitle = '归档目录探测（注释 / 密码 / 嵌套包）'; }
+      else if (low.endsWith('.pdf')) { kind = 'pdf'; tool = 'misc_pdf_probe'; stepTitle = 'PDF 元数据 / 附件 / 隐写探测'; }
+      else if (low.endsWith('.txt')) { kind = 'text'; tool = 'misc_whitespace_stego'; stepTitle = '空白字符隐写与文本线索分析'; }
+      const flag = 'flag{mock_misc_4c2d}';
+      return finishSimpleLocal({
+        chain: 'misc_triage', family: 'misc', title: 'Misc · 隐写 / 媒体 / 归档分诊', probeTool: 'misc_file_magic', probeTitle: '文件魔数与类型识别',
+        probeEvidence: `载体识别：${kind}`,
+        steps: [
+          { tool, title: stepTitle, evidence: `命中 flag: ${flag}`, withFlag: true },
+          { tool: 'misc_eof_scan', title: 'EOF 尾随数据与追加流扫描', evidence: '无额外尾随数据（mock）' },
+          { tool: 'misc_strings_entropy', title: 'strings / 熵值与隐藏串分析', evidence: '未发现额外高熵隐藏串（mock）' }
+        ],
+        hypotheses: [
+          hypOf('misc_triage', 'Misc · 隐写 / 媒体 / 归档分诊', 'misc_file_magic', 'selected', 0.95, 3, [`载体：${kind}`]),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.4, 1, ['非本轮主链'], 'misc_triage 主链优先'),
+          hypOf('crypto_triage', 'Crypto · 本地文件密码自动编排', 'crypto_unicode_escape', 'pruned', 0.25, 3, ['非本轮主链'], '综合评分低于最佳假设，剪枝'),
+          hypOf('traffic_triage', 'Traffic · PCAP 流量分析与取证', 'traffic_pcap_summary', 'pruned', 0.2, 4, ['非 PCAP 目标'], 'traffic_pcap_summary 不适用')
+        ],
+        facts: [['misc.kind', kind], ['misc.magic', `${kind}（mock）`], ['misc.followups', `${tool}, misc_eof_scan, misc_strings_entropy`]],
+        flag, message: `Misc：${tool} 命中 flag（${kind} 载体）`, rootReason: '本地文件（Misc 隐写取证链）'
+      });
+    }
+    if (explicitTraffic || (!explicitCrypto && !explicitMisc && !explicitReverse && !explicitPwn && autoTraffic && !isPwn)) {
+      const flag = 'flag{mock_traffic_7e3b}';
+      return finishSimpleLocal({
+        chain: 'traffic_triage', family: 'traffic', title: 'Traffic · PCAP 流量分析与取证', probeTool: 'traffic_pcap_summary', probeTitle: 'PCAP 摘要与协议分布',
+        probeEvidence: '协议：TCP / HTTP · 服务：http',
+        steps: [
+          { tool: 'traffic_service_map', title: '端口 / 应用层服务识别', evidence: 'services=80(http)' },
+          { tool: 'traffic_secret_leak_scan', title: '流量敏感信息 / flag 扫描', evidence: `命中 flag: ${flag}`, withFlag: true }
+        ],
+        hypotheses: [
+          hypOf('traffic_triage', 'Traffic · PCAP 流量分析与取证', 'traffic_pcap_summary', 'selected', 0.96, 4, ['本地 PCAP 流量文件']),
+          hypOf('misc_triage', 'Misc · 隐写 / 媒体 / 归档分诊', 'misc_file_magic', 'pruned', 0.35, 3, ['非本轮主链'], 'traffic_triage 主链优先'),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.3, 1, ['非本轮主链'], '综合评分低于最佳假设，剪枝'),
+          hypOf('crypto_triage', 'Crypto · 本地文件密码自动编排', 'crypto_unicode_escape', 'pruned', 0.2, 3, ['非本轮主链'], '综合评分低于最佳假设，剪枝')
+        ],
+        facts: [['traffic.format', 'pcap'], ['traffic.packets', '1'], ['traffic.protocols', 'TCP, HTTP'], ['traffic.services', 'http(80)'], ['traffic.suspicious_services', '0'], ['traffic.followups', 'traffic_service_map, traffic_secret_leak_scan']],
+        flag, message: 'Traffic：traffic_secret_leak_scan 命中 flag（HTTP 流）', rootReason: '本地文件（Traffic PCAP 链）'
+      });
+    }
     if (isPwn) {
       const steps: { tool: string; title: string; evidence: string }[] = [
         { tool: 'secret_scan', title: '扫描 ELF 内嵌 flag / 敏感字符串', evidence: '未发现内嵌 flag' },
@@ -1312,7 +1440,7 @@ export class MockBackend {
       return { status: 'failed', message: '缺少目标：请输入 URL / 本地文件路径 / 附件路径 / 题目描述' };
     }
     if (!/^https?:\/\//i.test(target)) {
-      // 本地文件（Reverse/Pwn）模式：不走 URL 白名单授权
+      // 本地文件（Reverse/Pwn/Crypto/Misc/Traffic）模式：不走 URL 白名单授权
       this.plan = this.buildMockPlan(input, budget ?? undefined);
       if (this.plan.status === 'flag_found' && this.plan.flag) {
         this.decision = null;

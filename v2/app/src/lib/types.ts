@@ -22,7 +22,10 @@ export type WebChain =
   | 'reverse_flag_hunt'
   | 'reverse_format'
   | 'reverse_pack'
-  | 'pwn_triage';
+  | 'pwn_triage'
+  | 'crypto_triage'
+  | 'misc_triage'
+  | 'traffic_triage';
 
 export type Outcome = SqliOutcome;
 

@@ -538,10 +538,35 @@ REVERSE_FILE_TOOLS = [
     "archive_probe", "stego_check", "upx_helper",
 ]
 PWN_FILE_TOOLS = ["pwn_elf_checksec", "pwn_elf_got_symbols", "pwn_rop_find", "pwn_got_plan"]
+# Crypto / Misc / Traffic 编排：Crypto 以 unicode_escape 作为文件入口（其余算法工具由 stage 读文件后按文本参数调用）；
+# Misc/Traffic 的文件型工具全部绑定 target.file -> --file。
+CRYPTO_FILE_TOOLS = ["crypto_unicode_escape"]
+MISC_FILE_TOOLS = [
+    "misc_file_magic", "misc_zip_probe", "misc_pcap_prefilter", "misc_pdf_probe",
+    "misc_bin_grep", "misc_png_chunk", "misc_jpg_exif", "misc_stego_bits",
+    "misc_bmp_lsb", "misc_eof_scan", "misc_wav_lsb", "misc_morse_audio",
+    "misc_gif_info", "misc_mp3_id3", "misc_mp4_atoms", "misc_strings_entropy",
+    "misc_brainfuck", "misc_whitespace_stego",
+]
+TRAFFIC_FILE_TOOLS = [
+    "traffic_pcap_summary", "traffic_pcap_split", "traffic_tcp_streams",
+    "traffic_service_map", "traffic_conv_stats", "traffic_http_extract",
+    "traffic_webshell_analyze", "traffic_http_pairs", "traffic_http_replay",
+    "traffic_http_blob_list", "traffic_dns_extract", "traffic_icmp_extract",
+    "traffic_ftp_extract", "traffic_tls_sni", "traffic_tls_cert",
+    "traffic_file_restore", "traffic_arp_scan", "traffic_scan_detect",
+    "traffic_beacon_detect", "traffic_secret_leak_scan",
+]
 for tid in REVERSE_FILE_TOOLS:
     CONTRACTS[tid] = file_contract("reverse")
 for tid in PWN_FILE_TOOLS:
     CONTRACTS[tid] = file_contract("pwn")
+for tid in CRYPTO_FILE_TOOLS:
+    CONTRACTS[tid] = file_contract("crypto")
+for tid in MISC_FILE_TOOLS:
+    CONTRACTS[tid] = file_contract("misc")
+for tid in TRAFFIC_FILE_TOOLS:
+    CONTRACTS[tid] = file_contract("traffic")
 CONTRACTS["pwn_pie_leak_plan"] = {
     "direction": "pwn", "scan": False,
     "consumes": [
@@ -688,7 +713,7 @@ def main():
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个），{len(CONTRACTS)} 个 Web/Reverse/Pwn 契约，{len(PACKAGES)} 个插件包")
+    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个），{len(CONTRACTS)} 个 Web/Reverse/Pwn/Crypto/Misc/Traffic 契约，{len(PACKAGES)} 个插件包")
 
 
 if __name__ == "__main__":

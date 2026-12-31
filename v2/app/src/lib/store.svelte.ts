@@ -30,7 +30,7 @@ import type {
   WebChain,
   WorkspaceSnapshot
 } from './types';
-import { parseGlobalInput, validateHttpUrl, looksLikeLocalFilePath, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
+import { parseGlobalInput, validateHttpUrl, looksLikeLocalFilePath, isLocalFilePlanType, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
 import { DEMO_LAB_CHALLENGES } from './labRefs';
 import {
   AI_CONFIG_STORAGE_KEY,
@@ -1265,8 +1265,8 @@ class AppState {
   setPlanType(id: string) {
     this.planType = id;
     this.planCustomType = '';
-    // 切到本地文件链（Reverse/Pwn）时，清掉默认靶场 URL，让目标/附件走本地文件路径
-    if ((id === 'reverse' || id === 'pwn') && this.planTarget.trim() && !looksLikeLocalFilePath(this.planTarget)) {
+    // 切到本地文件链（Reverse/Pwn/Crypto/Misc/Traffic）时，清掉默认靶场 URL，让目标/附件走本地文件路径
+    if (isLocalFilePlanType(id) && this.planTarget.trim() && !looksLikeLocalFilePath(this.planTarget)) {
       this.planTarget = '';
     }
   }
@@ -1288,7 +1288,7 @@ class AppState {
       this.planAttachment = '';
     }
     if (parsed.attachment) {
-      // 全局输入是本地文件路径：清空默认 URL 并写入附件路径（后端 target 为空时用 attachment 兜底走 Reverse/Pwn）
+      // 全局输入是本地文件路径：清空默认 URL 并写入附件路径（后端 target 为空时用 attachment 兜底走本地文件链）
       this.planAttachment = parsed.attachment;
       this.planTarget = '';
     }
@@ -1305,7 +1305,7 @@ class AppState {
     }
     const targetIsFile = input.target ? looksLikeLocalFilePath(input.target) : false;
     // M2：前端 URL 格式校验 + 中文错误提示（避免非法 URL 触发后端/JS 裸 TypeError）；
-    // 本地文件目标（Reverse/Pwn）不走 URL 校验/白名单授权，直接交给后端校验文件存在。
+    // 本地文件目标（Reverse/Pwn/Crypto/Misc/Traffic）不走 URL 校验/白名单授权，直接交给后端校验文件存在。
     if (input.target && !targetIsFile) {
       const verdict = validateHttpUrl(input.target);
       if (!verdict.ok) {

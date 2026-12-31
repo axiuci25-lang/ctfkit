@@ -1,4 +1,4 @@
-# CTFkit 2.0 beta2 架构说明（beta1 基础 + Web 全链 + 通用 Plan 算法引擎 + Raycast GUI）
+# CTFkit 2.0 beta2 架构说明（beta1 基础 + Web/Reverse/Pwn/Crypto/Misc/Traffic 全链 + 通用 Plan 算法引擎 + Raycast GUI）
 
 ## 1. 总览
 
@@ -372,10 +372,13 @@ Plan {
 | `reverse_format` | Reverse · 文件格式识别与静态分流 | `magic_sniff` / `rev_compiler_id` → 按类型 follow-up | 命中 FlagFound；否则 Done（写 `rev.kind/compiler/followups`） |
 | `reverse_pack` | Reverse · 编译器/壳与熵值 | `rev_compiler_id` / `packer_id` / `entropy_map` → `upx_helper` | 命中 FlagFound；否则 Done |
 | `pwn_triage` | Pwn · 保护检查/泄露/ROP 编排 | `pwn_elf_checksec` → `secret_scan` → `pwn_elf_got_symbols` → `pwn_rop_find` → `pwn_pie_leak_plan` → `pwn_rop_planner` | 内嵌 flag → FlagFound；否则停在 `pwn_strategy` 决策卡 |
+| `crypto_triage` | Crypto · 本地文件密码自动编排 | `crypto_unicode_escape` → 自动判别 RSA/哈希/XOR/编码古典 → 对应子链 | 命中即 FlagFound；否则 Done（写 `crypto.kind/followups` 等） |
+| `misc_triage` | Misc · 隐写/媒体/归档分诊 | `misc_file_magic` → 按 PNG/WAV/JPEG/MP3/MP4/ZIP/PDF/TEXT 分流 | 命中即 FlagFound；否则 Done（写 `misc.kind/magic/followups`） |
+| `traffic_triage` | Traffic · PCAP 流量分析与取证 | `traffic_pcap_summary` → `traffic_service_map` → `traffic_secret_leak_scan` → 协议展开/通用会话分析 | 命中即 FlagFound；否则 Done（写 `traffic.*` 事实） |
 
 ### 17.2 Manifest 文件契约
-- `build_manifest_v2.py` 新增 `file_contract()`：为本地文件工具生成 `consumes: [{"fact":"target.file","arg":"--file","required":true}]` 与各工具 `--json` 的 `produces`；`REVERSE_FILE_TOOLS`（17）与 `PWN_FILE_TOOLS`（4）全量补契约，`pwn_pie_leak_plan / pwn_overflow_template / pwn_rop_planner` 显式 consumes 保护/架构/GOT/gadgets 等事实。
-- 当前 manifest：**347 工具 / 59 契约（Web 35 + 文件 24）/ 14 包 / `2.0.0-rc1`**；重新构建后 `manifest-check` 通过。Runner 执行 Plan 节点时按契约把 `target.file` 映射成 `--file <path>`，解决旧 manifest 缺 consumes 导致真机全跑成 usage error 的问题（Tauri debug 资源副本需在 `cargo build` 后手动同步 `v2\manifest\manifest.v2.json` 到 `target\debug\v2\manifest\`）。
+- `build_manifest_v2.py` 新增 `file_contract()`：为本地文件工具生成 `consumes: [{"fact":"target.file","arg":"--file","required":true}]` 与各工具 `--json` 的 `produces`；Reverse/Pwn 之后扩展 `CRYPTO_FILE_TOOLS`（1）、`MISC_FILE_TOOLS`（18）、`TRAFFIC_FILE_TOOLS`（20）。
+- 当前 manifest：**347 工具 / 98 契约（Web 35 + Reverse 17 + Pwn 7 + Crypto 1 + Misc 18 + Traffic 20）/ 14 包 / `2.0.0-rc1`**；重新构建后 `manifest-check` 通过（校验 98 个契约工具均确有 `--file` 参数）。Runner 执行 Plan 节点时按契约把 `target.file` 映射成 `--file <path>`，解决旧 manifest 缺 consumes 导致真机全跑成 usage error 的问题（Tauri debug 资源副本需在 `cargo build` 后手动同步 `v2\manifest\manifest.v2.json` 到 `target\debug\v2\manifest\`）。
 
 ### 17.3 引擎实现（`plan.rs` + `plan_rev_pwn.rs`）
 - **识别与校验**：`plan_start_with_budget` 对非 http(s) 目标按文件路径处理：要求 `looks_like_file_path` 且文件存在，跳过 URL 解析与 `policy.check` 白名单；`target.file` 写入事实；`PlanInput.attachment` 在 target 为空时兜底。题型显式 `pwn`/`reverse` 走别名归一化；显式 `pwn` 只保留 `pwn_triage` 候选（避免 ELF 含 flag 串时 `reverse_flag_hunt` 以 0.94+ 抢跑）。
@@ -396,3 +399,13 @@ Plan {
 - Rust 全量：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **34 unit + 22 invariants = 56 passed / 0 failed**；文件链集成测试：`plan_engine_reverse_flag_hunt_end_to_end`、`plan_engine_reverse_format_pyc_triage_runs_followups`（含 Done 后无 pending 节点）、`plan_engine_reverse_rerun_same_workspace_ignores_previous_actions_and_flags`、`plan_engine_pwn_triage_ret2libc_decision_and_template`、`plan_engine_pwn_weak_nx_off_recommends_ret2text_and_manual_branch`、`plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts`；`manifest-check` 347 tools / 14 packages / 2.0.0-rc1 OK。
 - 前端：`npm test -- --run` → **54 passed / 6 files**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
 - Windows 真机（Tauri debug + 生产构建 `vite preview` 1420 + CDP）：Reverse sample.bin 命中 `flag{rev_pwn_fixture_9a2c}`（5/5）；同工作区 `nflag.pyc` 静态分流 Done（7/7、100%）；Pwn `elf_hard_clean.elf` 7/7 停在 `pwn_strategy` 决策卡（推荐 ret2libc），选择推荐后生成 `scripts/exp.py`、8/8、status=done、flag=null、artifacts 含 `scripts/exp.py`；PYC → Pwn 切换后旧 `rev.kind` 已清理。截图 `screenshots_rc1_rev_pwn/`（6 张）+ `REPORT.md`。
+
+### 17.6 rc1 后续工作区 — Crypto / Misc / Traffic 本地文件 Plan 编排
+- **引擎**：新增 `v2/core/src/plan_directions.rs`（`stage_crypto_triage` / `stage_misc_triage` / `stage_traffic_triage`），`plan.rs` `CHAIN_METAS` 扩到 22 条、新增 `is_file_family()` 与 `crypto/misc/traffic` 别名、`LOCAL_FILE_EXTS` 扩到音频/视频/文档/归档/证书等。`build_plan` 增加扩展名方向先验（traffic .32、misc .30、crypto .14/证书 .24），文件自动识别时对非扩展名主方向候选 `*0.45` 降权，避免 PNG/WAV/ZIP 被通用 `reverse_format` 抢跑；显式题型只保留对应 triage 候选。新 Plan 清理 `crypto.* / misc.* / traffic.*` 旧事实并沿用 action/flag 基线。
+- **Crypto**：读文件 → 识别（RSA 参数哈希/XOR/哈希/编码古典）→ RSA `crypto_rsa_basic --action auto`（后备 wiener / shared_prime，写 `crypto.rsa.*`）→ 哈希 `crypto_hash_id`（已破解 Done，否则 `crypto_hash_crack`）→ XOR `crypto_xor_brute` single→repeating → 编码 `crypto_encoding_tool auto`→`crypto_base_variants auto`→`crypto_classical_cipher railfence auto`→`crypto_affine_playfair affine brute`→条件 `bacon decode`；写 `crypto.kind/encoding_chain/followups` 等。
+- **Misc**：`misc_file_magic` 识别载体（png/jpg/gif/bmp/wav/mp3/mp4/zip/pdf/pcap/text/unknown），按载体执行去重静态分诊（PNG：`png_chunk --lsb`→`stego_bits bit0`→`eof_scan`→`strings_entropy`→`bin_grep`；WAV：`wav_lsb extract bits1`→`morse_audio`→EOF/strings；ZIP/JPEG/MP3/MP4/PDF/TEXT 对应 probe/隐写/strings/条件 brainfuck），命中即 FlagFound，否则 Done。
+- **Traffic**：`traffic_pcap_summary` → `traffic_service_map` → `traffic_secret_leak_scan`（命中即 FlagFound）；未命中按端口/协议展开 HTTP（`http_extract/http_pairs/webshell_analyze/http_replay/http_blob_list`）、DNS、ICMP、FTP、TLS SNI/证书、ARP，再通用会话统计/TCP 流/扫描/心跳检测，Done 写 `traffic.followups`。
+- **前端与 Mock**：`types.ts` 共 22 条链、`FILE_CHAINS` 7 条；`logic.ts` 补 `crypto/misc/traffic` FACT_HINTS / expectedFacts / 路径扩展名 / `isLocalFilePlanType`，`PLAN_TYPE_OPTIONS` 19→22 且保留自定义输入；`store.setPlanType` 切本地文件题型时清空非本地 URL；`PlanView` 目标/附件/空状态提示更新；`mock.ts` 新增三条 mock 文件链及对应 flow；`rev-pwn.test.ts` / `logic.test.ts` 更新到 58 tests。
+- **验证**：Rust 全量 `cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **35 unit + 26 invariants = 61 passed / 0 failed**；新增 4 条端到端：`plan_engine_crypto_encoding_affine_and_hash_end_to_end`、`plan_engine_crypto_rsa_and_xor_end_to_end`、`plan_engine_misc_png_wav_zip_text_end_to_end`、`plan_engine_traffic_http_flag_and_no_flag_deep_pipeline`（编码链/base64、affine、hash Done、180bit RSA、XOR 0x42、PNG tEXt、WAV LSB、ZIP 注释、纯文本、HTTP flag 与无 flag 深链 Done；均断言 DAG 无环、无 pending、重建 Plan 清旧事实/旧 flag）。`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0-rc1 OK`。前端 `npm test -- --run` → **58 passed / 6 files**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- **Windows 真机验收（Tauri debug + `vite preview` 1420 + 临时 CDP，2026-12-31）**：Crypto 显式 `crypto_rsa_big.txt` → `flag{crypto_rsa_demo}`（3/3，`crypto.kind=RSA`、`crypto.rsa.n_bits=180`）；同工作区切 Misc `misc_stego.png` → `flag{misc_png_text_demo}`（3/3，旧 `crypto.*` 已清理）；切 Traffic `traffic_http.pcap` → `flag{traffic_http_demo}`（4/4，旧 `misc.*/crypto.*` 已清理）；自动识别 `crypto_classical_affine.txt` → `flag{hello_affine_demo}`（12/12 多步链）；自动识别 `misc_audio.wav` → `flag{misc_wav_lsb_demo}`（9/9）。截图 6 张 + `REPORT.md` 存 `screenshots_rc1_cmt/`。
+- **状态**：保持 `2.0.0-rc1`，未升版、未重新打包 MSI/zip、未发新 Release；`v2` 分支提交推送，未动 `main`。

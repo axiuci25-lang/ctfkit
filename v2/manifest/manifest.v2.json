@@ -13862,9 +13862,17 @@
    "examples": [],
    "checksum": "5502348d28116e2cca99504aa4540cac01c69e6e11b9251d961bf160217b49ec",
    "contract": {
-    "direction": null,
+    "direction": "crypto",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19303,9 +19311,17 @@
    "examples": [],
    "checksum": "a2a2e9e492e6d081529efbc5def3a61d77d9f29c0fac85c463ee226162894bc1",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19363,9 +19379,17 @@
    "examples": [],
    "checksum": "8dcd5a7afd03304c6c43767cd6b1fd9cd2feaf6104818fd2f8d1e3471b5a78f8",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19435,9 +19459,17 @@
    "examples": [],
    "checksum": "104e0cbcab517312079ef8e51f0cbafa7f27e7c5b0a895a54a429aedfca7378d",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19495,9 +19527,17 @@
    "examples": [],
    "checksum": "b46587d086fa9020e273a124adb11a81e68695c6940c7396586a5b5b5e3ba64c",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19603,9 +19643,17 @@
    "examples": [],
    "checksum": "e70c90213f2adaab23a25704800b58dc47dc55ee4f747623f29b3ce31758481f",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19675,9 +19723,17 @@
    "examples": [],
    "checksum": "e66744935b4ba07975b7a3de351207ee276ba649b7ca162b5a66a1c0d6c8352d",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19735,9 +19791,17 @@
    "examples": [],
    "checksum": "42ccefcbb46afef11e03fb9d40ed1153222e1f16ad5fa5bfeb2f871ed53acc4e",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19864,9 +19928,17 @@
    "examples": [],
    "checksum": "73fb2b119ba1a926c8c5d4dc150c4419858faeb93c1e242679c91a9d17eed6c7",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -19981,9 +20053,17 @@
    "examples": [],
    "checksum": "b455cc8860c3c8b7a34bb5910762109d9d0e54edee00e0bb5ac857c36cc1b796",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20053,9 +20133,17 @@
    "examples": [],
    "checksum": "c57aa32dbf6812a2a3d7a9aa3453e4261e67cb380876ee18d67128edaf3d48e7",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20170,9 +20258,17 @@
    "examples": [],
    "checksum": "365161468eecebba166799b0eefc5176f0d9f05753bdccfda9c5ce3037ddd349",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20266,9 +20362,17 @@
    "examples": [],
    "checksum": "62d93bf519dbc104531c505e048c1d2b4bd2103d793f2f771fdc84233c470ffb",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20326,9 +20430,17 @@
    "examples": [],
    "checksum": "82f160d0025c48aa4f71ae8ba5562887f308e830b108fa4ddd4ed548ac096718",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20386,9 +20498,17 @@
    "examples": [],
    "checksum": "0ec35270221cd4a0f4831a835f975af4386378cabd922c94e38604ff22fc7a36",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20458,9 +20578,17 @@
    "examples": [],
    "checksum": "07315bd881899586a377de06f34edeff1f642e67048afe34b482e92077190df8",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20530,9 +20658,17 @@
    "examples": [],
    "checksum": "a4abf0fbe113494900d3a4f62e732612f4dc845d3ddac3ae2fbab9d675900908",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20626,9 +20762,17 @@
    "examples": [],
    "checksum": "7ca097f2d570f514215324f21cae2c46d1a39b7de531e145529f182d8012ce77",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20892,9 +21036,17 @@
    "examples": [],
    "checksum": "97beca27a80912b9dfd9c53ce10adcd47813fade675e4284f94c898129efdadd",
    "contract": {
-    "direction": null,
+    "direction": "misc",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -20964,9 +21116,17 @@
    "examples": [],
    "checksum": "e27ff0ba3cd20ff4852f039ccd27bffe00f2eafc79789a7eb76a0130153c31de",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21109,9 +21269,17 @@
    "examples": [],
    "checksum": "62b70f70a2a95cff4906110a4daa9021bb835f80b45fcaeaed24935962aa75fb",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21205,9 +21373,17 @@
    "examples": [],
    "checksum": "8e52e09c2264505497d4cf8692c17df35237f2be47c2947d7348b17fa3a54520",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21265,9 +21441,17 @@
    "examples": [],
    "checksum": "d4846f6ca8e232834cfba41ac1d2c395c68c1870a3e6a74f8ba8fdca9e61bbb1",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21349,9 +21533,17 @@
    "examples": [],
    "checksum": "19b06032bcd34d7c25686ab290b38e89b2979f71e18d80aceb6aaf14c4c3bc6d",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21433,9 +21625,17 @@
    "examples": [],
    "checksum": "8c666d250ac204d84a008e4e27ce52e85aefea21c3c48475bc07c146b8086ae4",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21517,9 +21717,17 @@
    "examples": [],
    "checksum": "b90d44c6eb5fe78894b8fe3cdb99b0c651867d387d9fa9ad7819e202e0424fa2",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21601,9 +21809,17 @@
    "examples": [],
    "checksum": "eb87defcd941e4f665fccddb3010d86040e5ac0a3f09c2cacbe841279e365743",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21673,9 +21889,17 @@
    "examples": [],
    "checksum": "d78a526f5c1b1061fcc09794ac2fc3ade350fa793848062613db92c6348c13fe",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21733,9 +21957,17 @@
    "examples": [],
    "checksum": "d299caa60d6053e419c17ec3e340133cb6c1471ac1f1e80416ea19b7c599a9f4",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21805,9 +22037,17 @@
    "examples": [],
    "checksum": "4c36a870342ddf8d3d22cdc8cb8ef16f7bbc75caf49ff9e87505c68a2bb93be1",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21889,9 +22129,17 @@
    "examples": [],
    "checksum": "2cbdb7b8360a088322c079475d86ec644fe72e365ff28118bda25c0558551556",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -21949,9 +22197,17 @@
    "examples": [],
    "checksum": "31b16daf4ef1f7fc38b697f3ef259f50583ac06dc5d0788f83746edf70dd2ee8",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22009,9 +22265,17 @@
    "examples": [],
    "checksum": "3edb721772d0f6214d457b96c470efe3b88e0432ac0166e87065813b72f16293",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22069,9 +22333,17 @@
    "examples": [],
    "checksum": "feec137b18e9ee9d9b301a4fbbbdd0505b97c1348bd75c03cb3b3e7bec831b88",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22141,9 +22413,17 @@
    "examples": [],
    "checksum": "a7537abf58a900ec9eeaef836c8ec4e98963e5d2a5f38e6fea5d5dac817650e5",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22213,9 +22493,17 @@
    "examples": [],
    "checksum": "8dfa0b412dc4769656d424b5054b0b1b8f5df92578d024bcbb01d5ef118d4d50",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22285,9 +22573,17 @@
    "examples": [],
    "checksum": "166e4e2539910025b3ef33545b6362ed2e7bea77b52602f84ea04b25b2af4bb9",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22369,9 +22665,17 @@
    "examples": [],
    "checksum": "ca660cc22b477fef598896fb0e89abda5ad41e320f6561ae7eb02e588ac52c1a",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []
@@ -22441,9 +22745,17 @@
    "examples": [],
    "checksum": "5c595891ac99205e5143bcae1377f5e7bb3c57131c34b0ed3a94f4187520a995",
    "contract": {
-    "direction": null,
+    "direction": "traffic",
     "scan": false,
-    "consumes": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
     "produces": [],
     "next": [],
     "branches": []

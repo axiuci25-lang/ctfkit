@@ -61,7 +61,7 @@ export const FACT_HINTS: Record<string, string> = {
   'web.flag': '利用阶段取到的 flag',
   'web.final_url': '可复现的最后一步请求 URL',
   'web.uploaded_url': '上传后的文件访问地址',
-  'target.file': '本地题目文件路径（Reverse/Pwn 文件模式，由目标输入或附件路径兜底）',
+  'target.file': '本地题目文件路径（Reverse/Pwn/Crypto/Misc/Traffic 文件模式，由目标输入或附件路径兜底）',
   'rev.kind': 'Reverse 静态分流识别出的载体类型（如 Python 字节码 PYC / ELF / PE / 图片）',
   'rev.compiler': 'rev_compiler_id 识别出的编译器 / 加壳特征',
   'rev.followups': 'Reverse 已执行的后续静态分析工具列表',
@@ -77,6 +77,29 @@ export const FACT_HINTS: Record<string, string> = {
   'pwn.tpl_style': '模板工具使用路线，可在事实黑板手动改后重生成',
   'pwn.tpl_arch': '模板架构（amd64 / i386）',
   'pwn.offset': '溢出偏移（默认 40，可在事实黑板改）',
+  'crypto.kind': 'Crypto 自动识别的子题型（RSA / 哈希 / XOR / 编码·古典密码）',
+  'crypto.rsa.n_bits': 'RSA 模数 n 的位数',
+  'crypto.rsa.action': 'RSA 自动求解采用的攻击动作（auto/decrypt/small_e/common_modulus…）',
+  'crypto.rsa.factored': 'RSA 是否已恢复 p/q（true/false）',
+  'crypto.hash_alg': '哈希识别/爆破确认的算法（md5/sha1/sha256…）',
+  'crypto.hash_plaintext': '哈希爆破恢复出的明文（非 flag 时也会写回）',
+  'crypto.hash_cracked': '哈希是否已在内置字典中恢复明文（true）',
+  'crypto.encoding_chain': '多层编码自动递归解码识别出的编码链（如 base64×2）',
+  'crypto.base_scheme': 'Base 变体探测命中的编码方案（base64url/base85/base91）',
+  'crypto.xor_mode': 'XOR 爆破模式（single / repeating）',
+  'crypto.xor_key_hex': 'XOR 爆破命中的密钥（十六进制）',
+  'crypto.followups': 'Crypto 已执行的子步骤工具列表',
+  'misc.kind': 'Misc 识别出的载体类型（png/jpg/gif/bmp/wav/mp3/mp4/zip/pdf/text/pcap/unknown）',
+  'misc.magic': 'misc_file_magic 识别出的文件类型（魔数/扩展名）',
+  'misc.followups': 'Misc 已执行的隐写/取证工具列表',
+  'traffic.format': '抓包文件格式（pcap/pcapng…）',
+  'traffic.packets': '抓包中的总数据包数',
+  'traffic.protocols': '抓包中出现的协议（TCP/UDP/HTTP/DNS/ICMP…）',
+  'traffic.services': '端口/服务识别出的应用层服务（http/dns/tls…）',
+  'traffic.suspicious_services': '端口服务识别出的可疑/后门常用端口数量',
+  'traffic.flag_count': 'secret_leak_scan 命中的 flag 数量',
+  'traffic.secret_hits': 'secret_leak_scan 命中的敏感信息总条数',
+  'traffic.followups': 'Traffic 已执行的协议/会话分析工具列表',
   flag: '命中 flag 后自动写入，可手动修正'
 };
 
@@ -229,6 +252,27 @@ export const FILE_CHAINS: WebChainInfo[] = [
     labUrl: '',
     steps: ['pwn_elf_checksec', 'secret_scan', 'pwn_elf_got_symbols', 'pwn_rop_find', 'pwn_pie_leak_plan', 'pwn_rop_planner', 'pwn_strategy → pwn_overflow_template'],
     optionsPlaceholder: '本地 ELF 链：目标填本地路径，或在附件路径选择 ELF 文件', sqlLike: false
+  },
+  {
+    id: 'crypto_triage', label: 'Crypto · 本地文件密码自动编排', short: 'CRYPTO',
+    hint: 'crypto_unicode_escape 读取 → 自动判别 RSA / 哈希 / XOR / 编码·古典密码 → 递归解码 / 爆破；命中 flag 即结束，否则 Done',
+    labUrl: '',
+    steps: ['crypto_unicode_escape', '自动判别 RSA / 哈希 / XOR / 编码', 'RSA: rsa_basic → wiener → shared_prime', '哈希: hash_id → hash_crack', 'XOR: single → repeating', '编码: encoding_tool → base_variants → railfence / affine'],
+    optionsPlaceholder: '本地密码链：目标填本地路径（如 rsa.txt / cipher.txt），或在附件路径选择文件', sqlLike: false
+  },
+  {
+    id: 'misc_triage', label: 'Misc · 隐写 / 媒体 / 归档分诊', short: 'MISC',
+    hint: 'misc_file_magic 识别载体 → 按 PNG/JPEG/WAV/MP3/MP4/ZIP/PDF/文本分流 chunk、LSB、EXIF、EOF、strings 等；命中 flag 即结束',
+    labUrl: '',
+    steps: ['misc_file_magic', 'PNG: png_chunk(LSB/tEXt) → stego_bits → eof_scan', 'WAV: wav_lsb → morse_audio → eof_scan', 'ZIP/PDF/媒体: zip_probe / pdf_probe / id3 / atoms', 'strings_entropy → bin_grep 兜底'],
+    optionsPlaceholder: '本地 Misc 链：目标填本地路径（如 stego.png / audio.wav / archive.zip），或在附件路径选择文件', sqlLike: false
+  },
+  {
+    id: 'traffic_triage', label: 'Traffic · PCAP 流量分析与取证', short: 'TRAFFIC',
+    hint: 'pcap_summary → service_map → secret_leak_scan；未命中时按协议展开 HTTP / DNS / ICMP / FTP / TLS / ARP 与会话/扫描/心跳分析',
+    labUrl: '',
+    steps: ['traffic_pcap_summary', 'traffic_service_map', 'traffic_secret_leak_scan', '按协议分流 HTTP / DNS / ICMP / FTP / TLS', 'conv_stats / tcp_streams / scan_detect / beacon_detect'],
+    optionsPlaceholder: '本地流量链：目标填本地路径（如 chall.pcap / capture.pcapng），或在附件路径选择文件', sqlLike: false
   }
 ];
 
@@ -276,6 +320,9 @@ export function expectedFactsForChain(chain: string): string[] {
   if (chain === 'pwn_triage') {
     return ['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path'];
   }
+  if (chain === 'crypto_triage') return ['target.file', 'crypto.kind', 'crypto.followups'];
+  if (chain === 'misc_triage') return ['target.file', 'misc.kind', 'misc.magic', 'misc.followups'];
+  if (chain === 'traffic_triage') return ['target.file', 'traffic.protocols', 'traffic.services', 'traffic.followups'];
   const info = chainInfo(chain);
   if (info.id === chain) return ['target.url', 'web.evidence', 'flag'];
   return SQLI_EXPECTED_FACTS;
@@ -351,7 +398,7 @@ export function filterCommands<T extends { title: string; keywords: string }>(it
 // ---------------- beta2 Plan 视图辅助（纯函数，可单测） ----------------
 
 const LOCAL_FILE_EXT_RE =
-  /\.(zip|tar|gz|tgz|7z|rar|pcap|pcapng|py|pyc|pyo|js|ts|txt|md|json|xml|html|apk|so|dll|dylib|macho|bin|elf|exe|out|o|wasm|class|dex|jar|png|jpe?g|gif|bmp|pdf|docx?|xlsx?)$/i;
+  /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|pcap|pcapng|cap|py|pyc|pyo|js|ts|txt|md|log|csv|json|xml|yaml|yml|toml|html|apk|so|dll|dylib|macho|bin|elf|exe|out|o|wasm|class|dex|jar|png|jpe?g|gif|bmp|webp|tiff?|ico|wav|mp3|mp4|mov|avi|pdf|docx?|xlsx?|pptx|pem|crt|key|enc|dat|sqlite|db|svg|ttf|otf|woff2?|eml)$/i;
 
 /** 本地文件路径判断（与 Rust looks_like_file_path 对齐，用于跳过 URL 校验/授权） */
 export function looksLikeLocalFilePath(raw: string): boolean {
@@ -390,8 +437,21 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'crlf', label: 'CRLF · 响应头注入', hint: '%0d%0a 换行写响应头' },
   { id: 'hdr', label: 'HDR · LDAP/XPath', hint: 'LDAP 通配/闭合或 XPath 永真绕过' },
   { id: 'reverse', label: 'Reverse · 本地文件逆向', hint: '本地 ELF/PE/PYC/WASM/APK/ZIP/图片静态分流；flag 猎取 / 编译器与壳识别（目标填本地路径或选附件）' },
-  { id: 'pwn', label: 'Pwn · 本地 ELF 编排', hint: 'checksec → 泄露函数 / ROP gadgets → 选择路线生成 scripts/exp.py 模板' }
+  { id: 'pwn', label: 'Pwn · 本地 ELF 编排', hint: 'checksec → 泄露函数 / ROP gadgets → 选择路线生成 scripts/exp.py 模板' },
+  { id: 'crypto', label: 'Crypto · 本地文件密码编排', hint: '本地文件自动判别 RSA / 哈希 / XOR / 编码·古典密码并依次尝试（目标填本地路径或选附件）' },
+  { id: 'misc', label: 'Misc · 隐写 / 媒体 / 归档分诊', hint: '本地 PNG/JPEG/WAV/MP3/MP4/ZIP/PDF/文本按载体分诊，执行 chunk/LSB/EXIF/EOF/strings 等（目标填本地路径或选附件）' },
+  { id: 'traffic', label: 'Traffic · PCAP 流量分析与取证', hint: '本地 pcap/pcapng：摘要 → 服务识别 → 敏感信息扫描 → 按协议展开 HTTP/DNS/ICMP/TLS/会话分析' }
 ];
+
+/** 题型预设是否属于本地文件编排家族（Reverse/Pwn/Crypto/Misc/Traffic） */
+export function isLocalFilePlanType(id: string): boolean {
+  const k = (id || '').trim().toLowerCase();
+  return [
+    'reverse', 'pwn', 'crypto', 'misc', 'traffic',
+    'reverse_format', 'reverse_flag_hunt', 'reverse_pack', 'pwn_triage',
+    'crypto_triage', 'misc_triage', 'traffic_triage', '逆向'
+  ].includes(k);
+}
 
 export function planChainLabel(chain: string): string {
   return ALL_CHAINS.find((c) => c.id === chain)?.label ?? chain ?? '-';
@@ -486,6 +546,14 @@ export function selectKeyFacts(
     'target.file',
     'pwn.protections',
     'pwn.arch',
+    'crypto.kind',
+    'crypto.encoding_chain',
+    'crypto.rsa.action',
+    'crypto.xor_key_hex',
+    'misc.kind',
+    'misc.magic',
+    'traffic.protocols',
+    'traffic.services',
     'target.param',
     'web.payload',
     'web.param',

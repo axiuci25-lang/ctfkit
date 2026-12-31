@@ -114,7 +114,7 @@ fn classify_reverse_kind(judge: &str, file: &str) -> (String, &'static str) {
 }
 
 impl Session {
-    fn rp_target_file(&self) -> Option<String> {
+    pub(crate) fn rp_target_file(&self) -> Option<String> {
         self.ws
             .facts
             .get("target.file")
@@ -128,7 +128,7 @@ impl Session {
             })
     }
 
-    fn rp_append_step(&mut self, tool: &str, title: &str, args: &Map<String, Value>) {
+    pub(crate) fn rp_append_step(&mut self, tool: &str, title: &str, args: &Map<String, Value>) {
         let Some(plan) = self.ws.plan.as_mut() else { return };
         let hyp = plan.active_hypothesis.clone().unwrap_or_default();
         let prev = plan
@@ -175,7 +175,7 @@ impl Session {
         });
     }
 
-    fn rp_do(
+    pub(crate) fn rp_do(
         &mut self,
         tool: &str,
         title: &str,
@@ -185,7 +185,7 @@ impl Session {
         self.run_step(tool, args)
     }
 
-    fn rp_flag_of(&self, rec: &RunRecord, before: usize) -> Option<String> {
+    pub(crate) fn rp_flag_of(&self, rec: &RunRecord, before: usize) -> Option<String> {
         if let Some(f) = &rec.flag {
             return Some(f.clone());
         }
@@ -203,14 +203,14 @@ impl Session {
         None
     }
 
-    fn rp_register_flag(&mut self, flag: &str) {
+    pub(crate) fn rp_register_flag(&mut self, flag: &str) {
         if !self.ws.flags.iter().any(|f| f == flag) {
             self.ws.flags.push(flag.to_string());
         }
         self.ws.facts.set("flag", flag, "plan");
     }
 
-    fn rp_latest_json(&self, tool: &str) -> Option<Value> {
+    pub(crate) fn rp_latest_json(&self, tool: &str) -> Option<Value> {
         let base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
         self.ws
             .actions
@@ -223,7 +223,7 @@ impl Session {
             .and_then(|a| a.json.clone())
     }
 
-    fn rp_latest_stdout(&self, tool: &str) -> String {
+    pub(crate) fn rp_latest_stdout(&self, tool: &str) -> String {
         let base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
         self.ws
             .actions
@@ -237,7 +237,7 @@ impl Session {
             .unwrap_or_default()
     }
 
-    fn rp_set_followups(&mut self, tools: &[String]) {
+    pub(crate) fn rp_set_followups(&mut self, tools: &[String]) {
         self.ws.facts.set("rev.followups", tools.join(", "), "plan");
     }
 

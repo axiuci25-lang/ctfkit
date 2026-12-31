@@ -266,11 +266,11 @@
         <div class="plan-inputs">
           <div class="field">
             <label for="plan-target"><Target size={12} /> 目标 URL / 本地文件</label>
-            <input id="plan-target" class="input" type="text" placeholder="http://127.0.0.1:8899/vuln/get?id=1 或 C:\ctf\chall.elf" bind:value={app.planTarget} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
+            <input id="plan-target" class="input" type="text" placeholder="http://127.0.0.1:8899/vuln/get?id=1 或本地文件 C:\ctf\chall.elf / rsa.txt / stego.png / chall.pcap" bind:value={app.planTarget} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
           </div>
           <div class="field">
             <label for="plan-attachment"><Paperclip size={12} /> 附件 / 本地文件路径</label>
-            <input id="plan-attachment" class="input" type="text" placeholder="可选：ELF / PYC / APK / zip / pcap 路径（Reverse/Pwn 离线文件）" bind:value={app.planAttachment} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
+            <input id="plan-attachment" class="input" type="text" placeholder="可选：ELF / PYC / APK / zip / png / wav / rsa.txt / pcap 路径（本地文件链离线文件）" bind:value={app.planAttachment} onkeydown={(e) => { if (e.key === 'Enter') app.startPlan(); }} />
           </div>
           <div class="field field-full">
             <label for="plan-type">题型</label>
@@ -303,7 +303,7 @@
       <div class="empty-state plan-empty">
         <Sparkles size={22} />
         <strong>还没有 Plan</strong>
-        <span>填写目标 URL 或本地文件路径（ELF/PYC/APK 等）后点「生成 Plan」；也可按 Ctrl+K 从任意位置输入目标、文件路径或题目描述。</span>
+        <span>填写目标 URL 或本地文件路径（Reverse/Pwn/Crypto/Misc/Traffic 等）后点「生成 Plan」；也可按 Ctrl+K 从任意位置输入目标、文件路径或题目描述。</span>
       </div>
     {:else}
       <!-- 单栏时间线步骤卡（Codex transcript 风格，默认优先） -->

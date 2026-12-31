@@ -1366,3 +1366,261 @@ fn plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts(
     assert!(validate_plan_dag(&plan2));
     s.ws.close().unwrap();
 }
+
+// ===================== rc1 Crypto / Misc / Traffic 本地文件编排 =====================
+
+fn hex_bytes(s: &str) -> Vec<u8> {
+    let t: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(t.len() % 2 == 0, "hex 长度应为偶数");
+    (0..t.len() / 2)
+        .map(|i| u8::from_str_radix(&t[i * 2..i * 2 + 2], 16).expect("合法 hex"))
+        .collect()
+}
+
+fn assert_plan_no_pending(plan: &ctfkit_core::Plan) {
+    let pending: Vec<String> = plan
+        .nodes
+        .iter()
+        .filter(|n| n.status == ctfkit_core::plan::NodeStatus::Pending)
+        .map(|n| format!("{} [{}]", n.id, n.title))
+        .collect();
+    assert!(pending.is_empty(), "完成后不应残留 pending 节点：{pending:?}");
+}
+
+const MISC_PNG_HEX: &str = "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63606060000000040001f61738550000002074455874436f6d6d656e7400666c61677b6d6973635f706e675f746578745f64656d6f7da22355000000000049454e44ae426082";
+const MISC_WAV_HEX: &str = "52494646b401000057415645666d74201000000001000100401f0000803e000002001000646174619001000000010101010100010001010101010001000101010101000101010101000100010001010101010001000100010001010100010101010100010001010101010101000101010101010101010001010101010001010101010001010101010001010100010101010100010101000100010101000101010101010100010001010101010001010101010001000100010101010100010101000101010101010101010101000101010101010100010101010101010001010101010001000100010001010100010101010101010001010101010001000101010001010101010101010101010001010101010001010101010001000100010101010101010001000101010101000101010101000100010001010100010001010100010101010101010101010100010101010100010001010100010001000101010101000100010101000101010001010101010001010101010001010100010101010100010101010101010101000101010101010101010101000101010001000100010001000100010001000100010001000100010001000100010001000100010001";
+const MISC_ZIP_HEX: &str = "504b0304140000000000919b9f5d93d9c1310c0000000c0000000a000000726561646d652e7478746e6f7468696e672068657265504b01021400140000000000919b9f5d93d9c1310c0000000c0000000a0000000000000000000000800100000000726561646d652e747874504b0506000000000100010038000000340000001b00666c61677b6d6973635f7a69705f636f6d6d656e745f64656d6f7d";
+const TRAFFIC_HTTP_PCAP_HEX: &str = "d4c3b2a1020004000000000000000000ffff00000100000000f1536500000000a8000000a800000000000000000000000000000008004500009a00000000400600000a0000010a0000023039005000000000000000005018000000000000474554202f6c6f67696e3f757365723d61646d696e26706173733d666c61677b747261666669635f687474705f64656d6f7d20485454502f312e310d0a486f73743a206578616d706c652e636f6d0d0a557365722d4167656e743a20780d0a436f6f6b69653a207369643d6162630d0a0d0a";
+
+#[test]
+fn plan_engine_crypto_encoding_affine_and_hash_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    // 1) 嵌套 base64 编码
+    let enc = ws_root.join("crypto_encoding.txt");
+    std::fs::write(&enc, "Wm14aFozdGpjbmx3ZEc5ZlpXNWpiMlJwYm1kZlpHVnRiMzA9\n").unwrap();
+    let out = s.plan_start_with_budget(plan_input(&enc.to_string_lossy(), "crypto", "多层编码解码"), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Crypto 编码链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status, a.stdout.chars().take(100).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{crypto_encoding_demo}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan.detected.family, "crypto");
+    assert_eq!(plan.detected.chain.as_deref(), Some("crypto_triage"));
+    assert_eq!(s.ws.facts.get("crypto.kind"), Some("编码/古典密码"));
+    assert!(s.ws.facts.get("crypto.encoding_chain").unwrap_or("").contains("base64"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    assert!(tools.contains(&"crypto_unicode_escape") && tools.contains(&"crypto_encoding_tool"), "编码链工具: {tools:?}");
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Crypto 编码 Plan DAG 必须无环");
+
+    // 2) 同一工作区重跑仿射密码（不被上一轮 flag/编码事实污染）
+    let affine = ws_root.join("affine.txt");
+    std::fs::write(&affine, "hlim{rclla_ihhwvc_xcqa}\n").unwrap();
+    let out2 = s.plan_start_with_budget(plan_input(&affine.to_string_lossy(), "crypto", "古典仿射密码"), None);
+    let flag2 = match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Crypto 仿射链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(5).map(|a| (&a.tool, &a.status, a.stdout.chars().take(100).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag2, "flag{hello_affine_demo}");
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan2.flag.as_deref(), Some("flag{hello_affine_demo}"));
+    assert_eq!(plan2.flag_baseline, 1, "上一轮 flag 基线应为 1");
+    assert!(s.ws.actions.iter().any(|a| a.tool == "crypto_affine_playfair"), "应执行仿射爆破");
+    assert_plan_no_pending(&plan2);
+    assert!(validate_plan_dag(&plan2), "Crypto 仿射 Plan DAG 必须无环");
+
+    // 3) 哈希识别/爆破：非 flag 明文应 Done 且写回明文事实（不沿用上一轮 flag）
+    let hash = ws_root.join("hash.txt");
+    std::fs::write(&hash, "5f4dcc3b5aa765d61d8327deb882cf99\n").unwrap();
+    let out3 = s.plan_start_with_budget(plan_input(&hash.to_string_lossy(), "crypto", "MD5 哈希爆破"), None);
+    assert!(matches!(out3, SqliOutcome::Done { .. }), "哈希链无 flag 应 Done，实际: {out3:?}");
+    let plan3 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan3.status, ctfkit_core::plan::PlanStatus::Done);
+    assert!(plan3.flag.is_none(), "哈希链不应带出旧 flag: {:?}", plan3.flag);
+    assert_eq!(s.ws.facts.get("crypto.kind"), Some("哈希"));
+    assert_eq!(s.ws.facts.get("crypto.hash_alg"), Some("md5"));
+    assert_eq!(s.ws.facts.get("crypto.hash_plaintext"), Some("password"));
+    assert_eq!(s.ws.facts.get("crypto.encoding_chain"), None, "新 Plan 应清理上一轮 crypto.* 编码事实");
+    assert!(s.ws.actions.iter().any(|a| a.tool == "crypto_hash_id" && a.status == "ok"));
+    assert_plan_no_pending(&plan3);
+    assert!(validate_plan_dag(&plan3), "Crypto 哈希 Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_crypto_rsa_and_xor_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    // RSA：p/q 相近，n=180bit，足够编码 flag{crypto_rsa_demo}（用 Python 计算大整数 c）
+    let rsa = ws_root.join("rsa.txt");
+    let py = detect_python();
+    let script = format!(
+        "import pathlib\np=1000000000000000000000000103\nq=1000000000000000000000002109\nn=p*q\ne=65537\nm=int.from_bytes(b'flag{{crypto_rsa_demo}}','big')\nc=pow(m,e,n)\npathlib.Path(r'{}').write_text(f'p = {{p}}\\nq = {{q}}\\nn = {{n}}\\ne = {{e}}\\nc = {{c}}\\n', encoding='utf-8')\n",
+        rsa.to_string_lossy()
+    );
+    let st = Command::new(&py).arg("-c").arg(script).status().expect("write rsa fixture");
+    assert!(st.success());
+    let out = s.plan_start_with_budget(plan_input(&rsa.to_string_lossy(), "crypto", "RSA 参数提取与解密"), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Crypto RSA 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status, a.stdout.chars().take(160).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{crypto_rsa_demo}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.family, "crypto");
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(s.ws.facts.get("crypto.kind"), Some("RSA"));
+    assert_eq!(s.ws.facts.get("crypto.rsa.n_bits"), Some("180"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "crypto_rsa_basic" && a.status == "ok"));
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Crypto RSA Plan DAG 必须无环");
+
+    // XOR 单字节（原始二进制，非文本）
+    let xor = ws_root.join("chall.bin");
+    let plain = b"hello flag{crypto_xor_single_demo} world";
+    let xored: Vec<u8> = plain.iter().map(|b| b ^ 0x42).collect();
+    std::fs::write(&xor, &xored).unwrap();
+    let out2 = s.plan_start_with_budget(plan_input(&xor.to_string_lossy(), "crypto", "XOR 单字节爆破"), None);
+    let flag2 = match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Crypto XOR 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(6).map(|a| (&a.tool, &a.status, a.stdout.chars().take(160).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag2, "flag{crypto_xor_single_demo}");
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(s.ws.facts.get("crypto.kind"), Some("XOR"));
+    assert_eq!(s.ws.facts.get("crypto.xor_key_hex"), Some("42"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "crypto_xor_brute" && a.status == "ok"));
+    assert_plan_no_pending(&plan2);
+    assert!(validate_plan_dag(&plan2), "Crypto XOR Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_misc_png_wav_zip_text_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    // PNG tEXt Comment flag
+    let png = ws_root.join("stego.png");
+    std::fs::write(&png, hex_bytes(MISC_PNG_HEX)).unwrap();
+    let out = s.plan_start_with_budget(plan_input(&png.to_string_lossy(), "misc", "PNG 隐写"), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Misc PNG 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status, a.stdout.chars().take(120).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{misc_png_text_demo}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.family, "misc");
+    assert_eq!(plan.detected.chain.as_deref(), Some("misc_triage"));
+    assert_eq!(s.ws.facts.get("misc.kind"), Some("png"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "misc_file_magic"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "misc_png_chunk"));
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Misc PNG Plan DAG 必须无环");
+
+    // WAV LSB flag
+    let wav = ws_root.join("audio.wav");
+    std::fs::write(&wav, hex_bytes(MISC_WAV_HEX)).unwrap();
+    let out2 = s.plan_start_with_budget(plan_input(&wav.to_string_lossy(), "misc", "WAV 音频隐写"), None);
+    let flag2 = match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Misc WAV 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(4).map(|a| (&a.tool, &a.status, a.stdout.chars().take(120).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag2, "flag{misc_wav_lsb_demo}");
+    assert_eq!(s.ws.facts.get("misc.kind"), Some("wav"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "misc_wav_lsb" && a.status == "ok"));
+    assert_plan_no_pending(&s.ws.plan.clone().unwrap());
+
+    // ZIP 注释 flag：zip_probe / eof_scan / strings_entropy 兜底
+    let zip = ws_root.join("archive.zip");
+    std::fs::write(&zip, hex_bytes(MISC_ZIP_HEX)).unwrap();
+    let out3 = s.plan_start_with_budget(plan_input(&zip.to_string_lossy(), "misc", "ZIP 压缩包注释"), None);
+    let flag3 = match &out3 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Misc ZIP 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(5).map(|a| (&a.tool, &a.status, a.stdout.chars().take(120).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag3, "flag{misc_zip_comment_demo}");
+    assert_eq!(s.ws.facts.get("misc.kind"), Some("zip"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "misc_zip_probe" && a.status == "ok"));
+    assert_plan_no_pending(&s.ws.plan.clone().unwrap());
+
+    // 纯文本 flag：whitespace/stings 分诊
+    let txt = ws_root.join("note.txt");
+    std::fs::write(&txt, "hello misc\nflag{misc_text_demo}\n").unwrap();
+    let out4 = s.plan_start_with_budget(plan_input(&txt.to_string_lossy(), "misc", "文本隐写"), None);
+    let flag4 = match &out4 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Misc 文本链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(5).map(|a| (&a.tool, &a.status, a.stdout.chars().take(120).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag4, "flag{misc_text_demo}");
+    assert_eq!(s.ws.facts.get("misc.kind"), Some("text"));
+    assert!(s.ws.actions.iter().any(|a| a.tool == "misc_file_magic"));
+    assert_plan_no_pending(&s.ws.plan.clone().unwrap());
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_traffic_http_flag_and_no_flag_deep_pipeline() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    let pcap = ws_root.join("http.pcap");
+    std::fs::write(&pcap, hex_bytes(TRAFFIC_HTTP_PCAP_HEX)).unwrap();
+    let out = s.plan_start_with_budget(plan_input(&pcap.to_string_lossy(), "traffic", "HTTP 流量分析"), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Traffic HTTP 链应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status, &a.flag, a.stdout.chars().take(120).collect::<String>())).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{traffic_http_demo}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.family, "traffic");
+    assert_eq!(plan.detected.chain.as_deref(), Some("traffic_triage"));
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(s.ws.facts.get("traffic.packets"), Some("1"));
+    assert!(s.ws.facts.get("traffic.protocols").unwrap_or("").contains("TCP"));
+    assert!(s.ws.facts.get("traffic.services").unwrap_or("").contains("http"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in ["traffic_pcap_summary", "traffic_service_map", "traffic_secret_leak_scan"] {
+        assert!(tools.contains(&t), "应执行 {t}，实际: {tools:?}");
+    }
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Traffic Plan DAG 必须无环");
+
+    // 无 flag 的 HTTP pcap：应走协议深链 + 通用会话/扫描/心跳检测并 Done
+    let mut bytes = hex_bytes(TRAFFIC_HTTP_PCAP_HEX);
+    let needle = b"flag{traffic_http_demo}";
+    let replacement = b"hello_benign_value_1234";
+    assert_eq!(needle.len(), replacement.len());
+    let pos = bytes.windows(needle.len()).position(|w| w == needle).expect("找到待替换 flag");
+    bytes[pos..pos + needle.len()].copy_from_slice(replacement);
+    let pcap2 = ws_root.join("benign.pcap");
+    std::fs::write(&pcap2, &bytes).unwrap();
+    let out2 = s.plan_start_with_budget(plan_input(&pcap2.to_string_lossy(), "traffic", "HTTP 流量分析"), None);
+    match &out2 {
+        SqliOutcome::Done { message } => assert!(message.contains("Traffic"), "Done message: {message}"),
+        other => panic!("无 flag pcap 应 Done，实际: {other:?}；actions={:?}", s.ws.actions.iter().rev().take(12).map(|a| (&a.tool, &a.status, a.stdout.chars().take(100).collect::<String>())).collect::<Vec<_>>()),
+    }
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::Done);
+    assert!(plan2.flag.is_none(), "无 flag pcap 不应带出旧 flag: {:?}", plan2.flag);
+    assert!(plan2.flag_baseline >= 1);
+    let tools2: Vec<&str> = s.ws.actions.iter().rev().take(12).map(|a| a.tool.as_str()).collect();
+    for t in ["traffic_http_extract", "traffic_http_pairs", "traffic_tcp_streams", "traffic_scan_detect", "traffic_beacon_detect"] {
+        assert!(tools2.contains(&t), "无 flag 深链应执行 {t}，实际: {tools2:?}");
+    }
+    assert_eq!(s.ws.facts.get("traffic.flag_count"), Some("0"));
+    assert_plan_no_pending(&plan2);
+    assert!(validate_plan_dag(&plan2), "Traffic 无 flag Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
