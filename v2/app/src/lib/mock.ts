@@ -29,7 +29,7 @@ const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
   version: '2.0.0-canary3',
-  tool_count: 340,
+  tool_count: 341,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
     { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.0-canary3-core.zip', size_hint: '内置', python_deps: [] },
@@ -444,6 +444,7 @@ export class MockBackend {
       sqli_bool: { scan: 'bool_compare', exploit: 'bool_engine', path: '/vuln/bool', flag: DEMO_FLAG, title: '布尔盲注全自动', kind: 'sqli_bool' },
       sqli_time: { scan: 'time_calibrate', exploit: 'time_engine', path: '/vuln/time', flag: DEMO_FLAG, title: '时间盲注全自动', kind: 'sqli_time' },
       sqli_err: { scan: 'err_payload', exploit: 'err_extract', path: '/vuln/err', flag: DEMO_FLAG, title: '报错注入全自动', kind: 'sqli_err' },
+      xss: { scan: 'xss_scan', exploit: 'xss_exploit', path: '/vuln/xss', flag: 'flag{mock_xss_cookie_heist}', title: 'XSS 跨站脚本', kind: 'xss' },
       ssti: { scan: 'ssti_scan', exploit: 'ssti_exploit', path: '/vuln/ssti', flag: 'flag{mock_ssti_global}', title: 'SSTI 模板注入', kind: 'ssti' },
       cmd: { scan: 'cmd_inject', exploit: 'cmd_exploit', path: '/vuln/cmd', flag: 'flag{mock_cmd_cat_flag}', title: '命令注入', kind: 'cmd' },
       lfi: { scan: 'traversal_scan', exploit: 'lfi_exploit', path: '/vuln/path', flag: 'flag{mock_lfi_root}', title: '路径穿越/LFI', kind: 'lfi' },
@@ -499,11 +500,11 @@ export class MockBackend {
     }
     if (param) this.fact('web.param', param, 'scan');
     this.fact('web.scan_name', m.title, 'scan');
-    this.fact('web.scan_payload', chain === 'ssti' ? '{{7*7}}' : 'probe', 'scan');
+    this.fact('web.scan_payload', chain === 'ssti' ? '{{7*7}}' : chain === 'xss' ? '<script>alert(1)</script>' : 'probe', 'scan');
     this.fact('web.scan_evidence', `[mock] ${m.scan} 命中`, 'scan');
     this.addAction(m.exploit, `${m.title} 利用取 flag`, { url, param: param || 'file', ...(options ?? {}) }, m.flag);
     this.fact('web.kind', m.kind, 'web');
-    this.fact('web.payload', chain === 'ssti' ? '{{flag}}' : chain === 'noalnum' ? "~'...'" : 'exploit-payload', 'web');
+    this.fact('web.payload', chain === 'ssti' ? '{{flag}}' : chain === 'xss' ? '<script>document.cookie</script>' : chain === 'noalnum' ? "~'...'" : 'exploit-payload', 'web');
     this.fact('web.evidence', `[mock] ${m.exploit} 命中 ${m.flag}`, 'web');
     if (chain === 'sqli_bool') this.fact('sqli.bool_value', m.flag, 'bool_engine');
     if (chain === 'sqli_time') this.fact('sqli.time_value', m.flag, 'time_engine');
@@ -531,6 +532,7 @@ export class MockBackend {
       sqli_bool: { scan: 'bool_compare', exploit: 'bool_engine', path: '/vuln/bool', flag: DEMO_FLAG, title: 'SQLi · 布尔盲注', short: 'BOOL', cost: 12 },
       sqli_time: { scan: 'time_calibrate', exploit: 'time_engine', path: '/vuln/time', flag: DEMO_FLAG, title: 'SQLi · 时间盲注', short: 'TIME', cost: 14 },
       sqli_err: { scan: 'err_payload', exploit: 'err_extract', path: '/vuln/err', flag: DEMO_FLAG, title: 'SQLi · 报错注入', short: 'ERR', cost: 8 },
+      xss: { scan: 'xss_scan', exploit: 'xss_exploit', path: '/vuln/xss', flag: 'flag{mock_xss_cookie_heist}', title: 'XSS · 反射型跨站脚本', short: 'XSS', cost: 2 },
       ssti: { scan: 'ssti_scan', exploit: 'ssti_exploit', path: '/vuln/ssti', flag: 'flag{mock_ssti_global}', title: 'SSTI · 模板注入', short: 'SSTI', cost: 2 },
       cmd: { scan: 'cmd_inject', exploit: 'cmd_exploit', path: '/vuln/cmd', flag: 'flag{mock_cmd_cat_flag}', title: '命令注入 · RCE', short: 'CMD', cost: 2 },
       lfi: { scan: 'traversal_scan', exploit: 'lfi_exploit', path: '/vuln/path', flag: 'flag{mock_lfi_root}', title: '路径穿越 / LFI', short: 'LFI', cost: 2 },
@@ -568,16 +570,16 @@ export class MockBackend {
       detected = Object.keys(this.chainMeta(explicit) ? { [explicit]: 1 } : {}).length ? explicit : null;
     }
     if (!detected) {
-      for (const [chain, m] of Object.entries({ sqli: { path: '/vuln/get' }, sqli_bool: { path: '/vuln/bool' }, sqli_time: { path: '/vuln/time' }, sqli_err: { path: '/vuln/err' }, ssti: { path: '/vuln/ssti' }, cmd: { path: '/vuln/cmd' }, lfi: { path: '/vuln/path' }, ssrf: { path: '/vuln/ssrf' }, xxe: { path: '/vuln/xxe' }, upload: { path: '/vuln/upload' }, noalnum: { path: '/vuln/noalnum' } })) {
+      for (const [chain, m] of Object.entries({ sqli: { path: '/vuln/get' }, sqli_bool: { path: '/vuln/bool' }, sqli_time: { path: '/vuln/time' }, sqli_err: { path: '/vuln/err' }, xss: { path: '/vuln/xss' }, ssti: { path: '/vuln/ssti' }, cmd: { path: '/vuln/cmd' }, lfi: { path: '/vuln/path' }, ssrf: { path: '/vuln/ssrf' }, xxe: { path: '/vuln/xxe' }, upload: { path: '/vuln/upload' }, noalnum: { path: '/vuln/noalnum' } })) {
         if (target.includes(m.path)) { detected = chain; break; }
       }
     }
     if (!detected) {
-      const keywords: [string, string][] = [['报错注入', 'sqli_err'], ['报错', 'sqli_err'], ['extractvalue', 'sqli_err'], ['updatexml', 'sqli_err'], ['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'], ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
+      const keywords: [string, string][] = [['报错注入', 'sqli_err'], ['报错', 'sqli_err'], ['extractvalue', 'sqli_err'], ['updatexml', 'sqli_err'], ['xss', 'xss'], ['跨站', 'xss'], ['反射型', 'xss'], ['document.cookie', 'xss'], ['sqli', 'sqli'], ['sql', 'sqli'], ['注入', 'sqli'], ['ssti', 'ssti'], ['模板', 'ssti'], ['cmd', 'cmd'], ['命令', 'cmd'], ['lfi', 'lfi'], ['穿越', 'lfi'], ['ssrf', 'ssrf'], ['xxe', 'xxe'], ['upload', 'upload'], ['上传', 'upload'], ['noalnum', 'noalnum'], ['无字母', 'noalnum']];
       for (const [kw, chain] of keywords) if (combined.includes(kw)) { detected = chain; break; }
     }
     const topChain = detected ?? 'sqli';
-    const allChains = ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum'];
+    const allChains = ['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum'];
     const hypotheses: Hypothesis[] = allChains.slice(0, budget.max_candidates_per_round).map((chain) => {
       const m = this.chainMeta(chain)!;
       const isTop = chain === topChain;

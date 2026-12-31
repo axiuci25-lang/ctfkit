@@ -83,7 +83,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
     assert_eq!(m.app.version, "2.0.0-canary3");
-    assert_eq!(m.tools.len(), 340, "331 个 1.x 工具 + beta2 新增 9 个 Web 链工具");
+    assert_eq!(m.tools.len(), 341, "331 个 1.x 工具 + beta2/rc1 新增 10 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
         "bool_compare", "bool_engine", "time_calibrate", "time_engine", "schema_dump",
@@ -99,6 +99,7 @@ fn manifest_v2_sqli_contracts_complete() {
     }
     // beta2：Web 链契约完整（扫描 → 利用），json 文件输出模式声明
     let web_chains = [
+        ("xss_scan", "xss_exploit", "xss_scan.py"),
         ("ssti_scan", "ssti_exploit", "ssti_scan.py"),
         ("cmd_inject", "cmd_exploit", "cmd_inject.py"),
         ("traversal_scan", "lfi_exploit", ""),
@@ -402,6 +403,7 @@ fn web_chains_end_to_end_on_local_lab() {
         ("sqli_time", format!("{base}/vuln/time?id=1"), "flag{l4b_union_1s_e4sy}",
          Some(serde_json::json!({"seconds": "0.05", "repeat": "1"}).as_object().unwrap().clone())),
         ("sqli_err", format!("{base}/vuln/err?id=1"), "flag{l4b_union_1s_e4sy}", None),
+        ("xss", format!("{base}/vuln/xss?q=hi"), "flag{s2_xss_cookie_heist}", None),
     ];
     for (chain, url, expected, opts) in cases {
         let ws = Workspace::create_temp().unwrap();
@@ -427,6 +429,7 @@ fn web_chains_end_to_end_on_local_lab() {
             "sqli_bool" => vec!["bool_compare", "bool_compare", "bool_engine"], // 字符型探测为空后自动数字型重试
             "sqli_time" => vec!["time_calibrate", "time_engine"],
             "sqli_err" => vec!["err_payload", "err_extract"],
+            "xss" => vec!["xss_scan", "xss_exploit"],
             _ => unreachable!(),
         };
         assert_eq!(tools, expected_tools, "链 {chain} 动作顺序不对");
@@ -444,6 +447,13 @@ fn web_chains_end_to_end_on_local_lab() {
             assert_eq!(s.ws.facts.get("sqli.err_func"), Some("extractvalue"), "err_func 应归一化");
             assert_eq!(s.ws.facts.get("sqli.err_tag"), Some("mysql-extractvalue"));
             assert_eq!(s.ws.facts.get("sqli.err_value"), Some(flag.as_str()));
+        }
+        if chain == "xss" {
+            assert_eq!(s.ws.facts.get("web.kind"), Some("xss"));
+            assert!(s.ws.facts.get("web.payload").unwrap_or("").contains("document.cookie"), "xss 应回填 document.cookie 载荷");
+            let final_url = s.ws.facts.get("web.final_url").unwrap_or("");
+            assert!(final_url.starts_with(&format!("{base}/vuln/xss?q=")), "xss final_url 应指向靶位: {final_url}");
+            assert!(final_url.contains("document.cookie") || final_url.contains("%3Cscript%3E"), "xss final_url 应包含投递载荷: {final_url}");
         }
 
         // 导出 exp.py 并独立运行复现 flag
@@ -690,6 +700,51 @@ fn plan_engine_err_chain_end_to_end() {
     let rec = s.runner.run_user_script(&mut s.ws, "exp.py", &code, "python").expect("run err exp.py");
     assert_eq!(rec.status, "ok", "err exp.py 运行失败: stderr={}", rec.stderr);
     assert_eq!(rec.flag.as_deref(), Some(flag.as_str()), "err exp.py 应复现 flag: stdout={}", rec.stdout);
+
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
+}
+
+#[test]
+fn plan_engine_xss_chain_end_to_end() {
+    let lab = LabGuard::start();
+    let url = format!("http://127.0.0.1:{}/vuln/xss?q=hi", lab.port);
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), None);
+    let flag = match &out {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!("Plan XSS 应命中 flag，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (&a.tool, &a.status)).collect::<Vec<_>>()),
+    };
+    assert_eq!(flag, "flag{s2_xss_cookie_heist}");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("xss"), "自动识别应选中 xss");
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert!(plan.hypotheses.iter().any(|h| h.chain == "xss"
+        && h.status == ctfkit_core::plan::HypothesisStatus::Selected
+        && h.probe_done
+        && !h.evidence.is_empty()));
+    assert!(validate_plan_dag(&plan), "Plan DAG 应无环");
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    let pos_scan = tools.iter().position(|t| *t == "xss_scan").expect("应执行 xss_scan 探测");
+    let pos_exploit = tools.iter().position(|t| *t == "xss_exploit").expect("应执行 xss_exploit 利用");
+    assert!(pos_scan < pos_exploit, "应先 xss_scan 再 xss_exploit: {tools:?}");
+    assert_eq!(tools.iter().filter(|t| **t == "xss_scan").count(), 1, "不应重复扫描: {tools:?}");
+    assert!(tools.iter().all(|t| !matches!(*t, "noalnum_exploit" | "time_engine" | "bool_engine" | "err_extract")), "不应误走其它利用链: {tools:?}");
+    assert_eq!(s.ws.facts.get("web.chain"), Some("xss"));
+    assert_eq!(s.ws.facts.get("web.kind"), Some("xss"));
+    assert_eq!(s.ws.facts.get("web.param"), Some("q"));
+    assert!(s.ws.facts.get("web.payload").unwrap_or("").contains("document.cookie"));
+    assert_eq!(s.ws.facts.get("web.flag"), Some(flag.as_str()));
+    // exp.py 导出可独立复现 flag
+    let exp = s.export_exp().expect("export_exp");
+    let code = std::fs::read_to_string(&exp).unwrap();
+    assert!(code.contains("document.cookie"), "xss exp.py 应含 document.cookie payload: {}", &code[..code.len().min(300)]);
+    let rec = s.runner.run_user_script(&mut s.ws, "exp.py", &code, "python").expect("run xss exp.py");
+    assert_eq!(rec.status, "ok", "xss exp.py 运行失败: stderr={}", rec.stderr);
+    assert_eq!(rec.flag.as_deref(), Some(flag.as_str()), "xss exp.py 应复现 flag: stdout={}", rec.stdout);
 
     s.ws.close().unwrap();
     assert!(!ws_root.exists());

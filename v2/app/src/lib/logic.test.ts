@@ -179,9 +179,9 @@ describe('Mock 后端（浏览器演示路径）端到端状态机', () => {
 });
 
 describe('beta2 Web 全链元数据与参数解析', () => {
-  it('11 条 Web 链齐全、id 唯一且都有默认本地靶场地址', () => {
+  it('12 条 Web 链齐全、id 唯一且都有默认本地靶场地址', () => {
     const ids = WEB_CHAINS.map((c) => c.id);
-    expect(ids).toEqual(['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum']);
+    expect(ids).toEqual(['sqli', 'sqli_bool', 'sqli_time', 'sqli_err', 'xss', 'ssti', 'cmd', 'lfi', 'ssrf', 'xxe', 'upload', 'noalnum']);
     expect(new Set(ids).size).toBe(ids.length);
     for (const c of WEB_CHAINS) {
       expect(c.labUrl.startsWith('http://127.0.0.1:8899/')).toBe(true);
@@ -213,11 +213,13 @@ describe('beta2 Web 全链元数据与参数解析', () => {
     expect(expectedFactsForChain('sqli_time')).toContain('sqli.time_value');
     expect(expectedFactsForChain('sqli_err')).toContain('sqli.err_func');
     expect(expectedFactsForChain('sqli_err')).toContain('sqli.err_value');
+    expect(expectedFactsForChain('xss')).toContain('web.evidence');
+    expect(chainInfo('xss').steps).toEqual(['xss_scan', 'xss_exploit', '→ flag']);
     expect(expectedFactsForChain('ssti')).toContain('web.evidence');
     expect(expectedFactsForChain('sqli')).toContain('sqli.columns');
   });
 
-  it('Mock 后端：10 条非 UNION 链均扫描→利用命中 flag 并回填 web.* 事实', async () => {
+  it('Mock 后端：11 条非 UNION 链均扫描→利用命中 flag 并回填 web.* 事实', async () => {
     const b = new MockBackend();
     for (const c of WEB_CHAINS) {
       if (c.id === 'sqli') continue;
@@ -265,7 +267,8 @@ describe('beta2 通用 Plan 视图辅助', () => {
 
   it('题型选项、链标签与状态标签', () => {
     expect(PLAN_TYPE_OPTIONS[0].id).toBe('auto');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(13);
+    expect(PLAN_TYPE_OPTIONS.length).toBe(14);
+    expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'xss' && o.label === 'XSS')).toBe(true);
     expect(planChainLabel('sqli')).toContain('UNION');
     expect(planStatusLabel('budget_exhausted')).toBe('预算耗尽');
     expect(hypothesisStatusLabel('pruned')).toBe('已剪枝');

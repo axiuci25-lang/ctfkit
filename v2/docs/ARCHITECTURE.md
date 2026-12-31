@@ -37,7 +37,7 @@
 └───────────────────────────────┬───────────────────────────────────────────────┘
                                 ▼
                现有 Python 工具脚本库（scripts/，1.x 原样保留）
-               v2/tools/web（9 个 Web 链脚本 + wc.py + ssti_scan 副本）
+               v2/tools/web（10 个 Web 链脚本 + wc.py + ssti_scan 副本；rc1 新增 13_xss/xss_exploit.py）
                v2/tools/solver/solver_iface.py（z3 / sympy 求解接口）
 ```
 
@@ -88,7 +88,7 @@
 
 ## 4. manifest v2（`manifest.rs` + `manifest/build_manifest_v2.py`）
 
-由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2 9 个 Web 链工具 → 340 工具），并做改造：
+由 1.x `scripts/manifest.json` 生成（331 工具原样保留 id/name/desc/args/entry，另加 beta2/rc1 10 个 Web 链工具 → 341 工具），并做改造：
 
 1. **参数规范化 + 默认 `--json`**：`options/allowCustom/required/positional/advanced` 的 `null` 归一化；所有带 `json` 开关的工具 `default=true`，Runner 自动附加 `--json`。
 2. **机器可读契约 `contract`**：
@@ -121,7 +121,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `install_from_file()`：离线 zip 导入，走同一 SHA-256 校验 / 安全解压 / 落盘流程；`remove_package()` 只允许卸载 ondemand 包并清理目录与记录。
 - 安全：仅允许 http/https 且拒绝空白/引号/反斜杠/控制字符；zip 拒绝绝对路径、`..`、盘符冒号、符号链接，限制 20000 文件 / 1GiB 解压体积 / 512MiB 下载体积；校验失败或解压异常不破坏已安装旧版本。
 - 前端 `PluginPanel.svelte`：展示按需包状态（版本/来源/文件数/大小/SHA-256 前缀）、下载安装 / 更新 / 重新下载 / 卸载按钮，以及「离线包 / 镜像安装」卡片（目标包下拉 + 本地 zip 路径 + 自定义 URL + 手动 SHA-256）；`manifest.sha256` 未回填时下载按钮禁用并提示可用离线/镜像安装。
-- 当前 all 340 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。
+- 当前 all 341 工具仍随仓库内置；按需包缓存用于离线分发与后续扩展加载，安装目录路径由 `package_status` 返回。
 
 ## 5. Runner v2（`runner.rs`）
 
@@ -181,7 +181,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 | `fact_set(key,value)` / `fact_delete(key)` | 手改（来源=user）/ 删除事实 |
 | `check_target(url,scan)` / `authorize_target(url,scan)` | 白名单校验 / 确认授权 |
 | `oneclick_sqli(url,param,quote,comment)` | SQLi 一把梭（兼容 beta1），返回 `{outcome, workspace}` |
-| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（11 条链，rc1 新增 `sqli_err`），返回 `{outcome, workspace}` |
+| `oneclick_web(chain,url,param,quote,comment,options)` | beta2 Web 全链一把梭（12 条链，rc1 新增 `sqli_err` 与 `xss`），返回 `{outcome, workspace}` |
 | `plan_start(input, budget?)` | 通用 Plan 引擎入口：自动识别链/生成候选假设/DAG/预算；返回 `{outcome, workspace}` |
 | `plan_resume` / `plan_choose(option_id)` | 授权后继续 / 选择预算或耗尽决策选项 |
 | `plan_select_hypothesis(id)` | 手动选择候选假设并执行 |
@@ -228,7 +228,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - 脚本路径：`entry` 以 `v2/` 开头时相对仓库根解析（`v2/tools/web/...`），否则相对 `scripts/`；等价命令显示 `python3 v2/tools/...` 或 `python3 scripts/...`。
 - `detect_python()`：按 `python3 → python → py` 实际执行 `-c` 输出 `ctfkit-py3` 探测（规避 Windows App Execution Alias）。
 
-### 11.2 契约（340 工具 / 27 Web+SQLi 契约）
+### 11.2 契约（341 工具 / 29 Web+SQLi 契约）
 - SQLi 13 契约（修正）：`bool_compare` 产出 `target.quote`（数字型可为空）；`bool_engine` 移除 `--true/--false` 强制 consume（让脚本自动校准），`max` 默认 120；`time_calibrate` 的 `sqli.time_sleep` 取 `workable[0].payload`（如 `sleep(1.0)`）；`time_engine` 增加 `max=120` 与 `timeout_s=900`。
 - Web 扫描 7 个（`ssti_scan`/`cmd_inject`/`traversal_scan`/`ssrf_scan`/`xxe_scan`/`upload_scan`/`noalnum_scan`）：`direction="web"`、`scan=true`、`json_file_arg="json"`，消费 `target.url/target.param`，产出 `web.param` / `web.scan_name` / `web.scan_payload` / `web.scan_evidence`（或 `web.payload`/`web.evidence`），`next=[对应 exploit]`，分支 `scan_no_hit` 给 2–3 方案。
 - Web 利用 7 个（`ssti_exploit`/`cmd_exploit`/`lfi_exploit`/`ssrf_exploit`/`xxe_exploit`/`upload_exploit`/`noalnum_exploit`）：`json_file_arg="json"`，产出 `web.kind/web.payload/web.evidence/web.flag/web.final_url`（upload 额外 `web.uploaded_url`），分支 `exploit_no_flag` 给 2–3 方案；`ssti_exploit` 额外 consume `web.scan_payload → syntax`。
@@ -249,7 +249,7 @@ SQLi 13 个工具契约（group `40_web_sqli` + `flag_hunt`）：
 - `writeup.md` / zip 保持既有格式，含 `web.*` 事实与动作流。
 
 ### 11.5 前端（旧版说明，当前由 PlanView 承载）
-- `WEB_CHAINS`（`logic.ts`）保留 11 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
+- `WEB_CHAINS`（`logic.ts`）保留 12 条链元数据（label/short/hint/labUrl/expectedFacts），用于 Plan 题型选项、识别 chips 与缺失提示；`PlanView` 以通用目标/附件/题型输入 + `input.custom-type` 自定义输入取代旧 `ActionStream` 的链下拉大表单（自定义非空优先）；旧 `oneclick_web` / `choose_branch` 后端命令仍保留兼容。
 - 当前界面与 PlanView 说明见 §9、§13、§14。
 
 ### 11.6 VulnLab 新增靶位
@@ -290,7 +290,7 @@ Plan {
 ```
 
 ### 13.2 算法流程
-1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（11 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
+1. `build_plan(input, budget)`：从题面/URL/路径/描述/题型提示识别主链（12 条 Web 链 + SQLi），`CHAIN_METAS` 给出每链 cost/priority/probe_tool；生成 3–8 个候选 `Hypothesis`（初始 `response_diff=0`、评分按置信度/代价），建根节点与 probe 节点；`validate_dag` 保证无环且边/依赖引用存在。
 2. `plan_start_with_budget`：白名单校验（未授权只建 Plan 返回 `needs_auth`，不执行工具、不写事实/flag）；应用 `llm_pending`；数字型参数盲注默认 `quote=""`；进入 `plan_execute_frontier`。
 3. `plan_execute_frontier` 循环：
    - `best_next_candidate` 按 utility 排序取前 `max_candidates_per_round` 个未探测候选并行探测（同一时间最多 `max_parallel`）；
@@ -322,7 +322,7 @@ Plan {
 ### 14.2 布局与四区域
 - 顶栏：左侧面板开关/工作区信息/品牌+版本；中间 `.global-trigger` 全局输入 pill（点击或 Ctrl+K 打开命令面板）；右侧纯图标按钮（新建、关闭清理、主题、插件、设置）；断点处 CSS 隐藏次级文字，禁止换行裁切。
 - 三栏边界：`resolveLayout` 阈值 `>=1400 three / >=760 two / else compact`；`three` 左栏/中栏/右栏 grid 固定间距与 hairline；`two` 右栏为 `.side-drawer.right-drawer`；`compact` 左右均为 side-drawer + backdrop。
-- 中栏 PlanView：通用输入卡（目标/附件/题型 12 项预设 + 同屏 `input.custom-type` 自定义输入优先）；识别/预算 chips；状态 banner；FLAG banner；2–3 方案分支卡；候选假设卡（评分/置信度/代价条 + signals + 剪枝原因 + 选假设/优先级 ±）；单栏 `.timeline` 步骤卡（展开/收起、命令行/stdout/stderr/flag、评分公式、依赖 chips、`rerunText` 覆盖参数 + 换策略重跑/从此步继续）；LLM reflections；算法 details；DAG 抽屉/全屏。
+- 中栏 PlanView：通用输入卡（目标/附件/题型 14 项预设 + 同屏 `input.custom-type` 自定义输入优先）；识别/预算 chips；状态 banner；FLAG banner；2–3 方案分支卡；候选假设卡（评分/置信度/代价条 + signals + 剪枝原因 + 选假设/优先级 ±）；单栏 `.timeline` 步骤卡（展开/收起、命令行/stdout/stderr/flag、评分公式、依赖 chips、`rerunText` 覆盖参数 + 换策略重跑/从此步继续）；LLM reflections；算法 details；DAG 抽屉/全屏。
 - 左栏 FactBoard：`groupFactsByCategory` 分组（target/flag/sqli/web/export/other）、缺失 `.missing-box`、空状态、添加/编辑/删除。
 - 右栏 ArtifactsPanel：Lucide 文件类型图标、产物列表、zip 输入、编辑器 textarea（重载/保存/运行/导出）。
 - 弹窗：AuthDialog / PluginPanel / SettingsDialog（5 tabs：外观、算法预算、LLM 反思、求解器与运行时、工作区）统一 `.scrim/.dialog/.dialog-head/.dialog-body/.dialog-foot`；toast-stack 带 Lucide 图标。
@@ -330,6 +330,6 @@ Plan {
 
 ### 14.3 前端回归测试
 - `src/lib/logic.test.ts`（24）：布局断点、全局输入解析、Plan 题型/状态/事实分组、DAG 分层（含悬空边过滤/环兜底）、Mock Plan 状态机（未授权/授权/预算/LLM/优先级/非注入三选项/10 链识别）、solver probe。
-- `src/lib/components/layout.test.ts`（6，`@vitest-environment jsdom`）：TopBar（居中全局入口+纯图标+品牌版本+打开 palette）；CommandPalette（URL/附件解析+空查询命令）；PlanView（通用输入、12 项下拉与 custom-type 同屏、无 SQLi 专属大表单、hyp 评分/剪枝/优先级、单栏 timeline、展开/重跑、flag banner、DAG 抽屉节点边、全屏）；FactBoard（分组/缺失/添加）；ArtifactsPanel+SettingsDialog（Lucide 图标、appearance/budget/llm/solver 页签）；断点 1920/1366/853/759 + 页面 `.layout-*`/side-drawer/backdrop。
+- `src/lib/components/layout.test.ts`（6，`@vitest-environment jsdom`）：TopBar（居中全局入口+纯图标+品牌版本+打开 palette）；CommandPalette（URL/附件解析+空查询命令）；PlanView（通用输入、14 项下拉与 custom-type 同屏、无 SQLi 专属大表单、hyp 评分/剪枝/优先级、单栏 timeline、展开/重跑、flag banner、DAG 抽屉节点边、全屏）；FactBoard（分组/缺失/添加）；ArtifactsPanel+SettingsDialog（Lucide 图标、appearance/budget/llm/solver 页签）；断点 1920/1366/853/759 + 页面 `.layout-*`/side-drawer/backdrop。
 - `vite.config.ts`：`defineConfig(({mode}) => ...)`；`mode==='test'` 时 `resolve.conditions=['browser']`，解决 Svelte 5 组件 mount 走 server 入口报错。
 - 结果：`svelte-check` 0 errors / 10 warnings（仅 `{@const}` deprecation）；`vitest 30 passed`；`vite build` 成功。

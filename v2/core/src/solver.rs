@@ -155,7 +155,7 @@ pub struct Session {
     /// 当前待选分支（option id → option），与 ws.decision 同步
     pub pending: BTreeMap<String, BranchOption>,
     pub exp_path: Option<PathBuf>,
-    /// beta2：当前一把梭的链（sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）
+    /// beta2：当前一把梭的链（sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum）
     pub active_chain: Option<String>,
     /// beta2：已尝试过的分支方案 id（避免反复给同一个方案，2–3 个试完就停）
     pub tried_options: Vec<String>,
@@ -1129,7 +1129,7 @@ impl Session {
             self.web_options = options.cloned().unwrap_or_default();
             return self.oneclick_sqli(url, param, quote, comment);
         }
-        const CHAINS: [&str; 10] = ["sqli_bool", "sqli_time", "sqli_err", "ssti", "cmd", "lfi", "ssrf", "xxe", "upload", "noalnum"];
+        const CHAINS: [&str; 11] = ["sqli_bool", "sqli_time", "sqli_err", "xss", "ssti", "cmd", "lfi", "ssrf", "xxe", "upload", "noalnum"];
         if !CHAINS.contains(&chain) {
             return SqliOutcome::Failed {
                 message: format!("未知 Web 链：{chain}（可选：sqli / {}）", CHAINS.join(" / ")),
@@ -2670,7 +2670,13 @@ struct ChainSpec {
 }
 
 fn chain_spec(id: &str) -> ChainSpec {
-    let specs: [ChainSpec; 7] = [
+    let specs: [ChainSpec; 8] = [
+        ChainSpec {
+            id: "xss", title: "XSS 跨站脚本", scan: "xss_scan", exploit: "xss_exploit",
+            defaults: &[],
+            alt: &[("payload", "<img src=x onerror=document.cookie>")],
+            rescan: &[("all-params", "true")],
+        },
         ChainSpec {
             id: "ssti", title: "SSTI 模板注入", scan: "ssti_scan", exploit: "ssti_exploit",
             defaults: &[],

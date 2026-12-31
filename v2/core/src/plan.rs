@@ -32,7 +32,7 @@ pub struct PlanInput {
     pub target: String,
     /// 附件路径（zip / pcap / 文本等；beta2 记录并参与识别，后续方向包复用）
     pub attachment: String,
-    /// 题型：auto / web / sqli / sqli_bool / sqli_time / sqli_err / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
+    /// 题型：auto / web / sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum
     pub problem_type: String,
     /// 题目描述/目标说明（关键词参与题型识别）
     pub description: String,
@@ -436,7 +436,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 11] = [
+pub const CHAIN_METAS: [ChainMeta; 12] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -469,6 +469,13 @@ pub const CHAIN_METAS: [ChainMeta; 11] = [
         keywords: &["报错注入", "报错", "error", "err", "extractvalue", "updatexml"],
         needs_query_param: true,
         follow_nodes: &[("err_extract", "报错注入分段取 flag")],
+    },
+    ChainMeta {
+        id: "xss", title: "XSS · 反射型跨站脚本", family: "web", probe_tool: "xss_scan",
+        exploit_tool: Some("xss_exploit"), base_confidence: 0.16, cost: 2.0,
+        keywords: &["xss", "跨站脚本", "跨站", "反射型", "document.cookie", "script"],
+        needs_query_param: true,
+        follow_nodes: &[("xss_exploit", "投递 document.cookie 载荷并抓 flag")],
     },
     ChainMeta {
         id: "ssti", title: "SSTI · 模板注入", family: "web", probe_tool: "ssti_scan",
@@ -543,6 +550,7 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"),
         ("err", "sqli_err"), ("error", "sqli_err"), ("报错注入", "sqli_err"), ("报错", "sqli_err"),
         ("extractvalue", "sqli_err"), ("updatexml", "sqli_err"), ("sqli_err", "sqli_err"),
+        ("xss", "xss"), ("跨站", "xss"), ("跨站脚本", "xss"), ("反射型xss", "xss"), ("反射型", "xss"),
         ("模板注入", "ssti"), ("模板", "ssti"),
         ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
         ("路径穿越", "lfi"), ("穿越", "lfi"), ("file", "lfi"),
@@ -561,6 +569,7 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("sqli_time", "sqli_time"), ("时间盲注", "sqli_time"), ("时间", "sqli_time"), ("time", "sqli_time"),
         ("sqli_err", "sqli_err"), ("报错注入", "sqli_err"), ("报错", "sqli_err"),
         ("extractvalue", "sqli_err"), ("updatexml", "sqli_err"),
+        ("xss", "xss"), ("跨站脚本", "xss"), ("跨站", "xss"), ("反射型", "xss"),
         ("sqli", "sqli"), ("sql注入", "sqli"), ("union", "sqli"), ("sql", "sqli"),
         ("ssti", "ssti"), ("模板注入", "ssti"), ("模板", "ssti"),
         ("cmd", "cmd"), ("command", "cmd"), ("命令注入", "cmd"), ("命令执行", "cmd"), ("rce", "cmd"),
@@ -582,6 +591,7 @@ fn path_hint(url: &str) -> Option<&'static str> {
     for (needle, chain) in [
         ("/vuln/get", "sqli"), ("/vuln/bool", "sqli_bool"), ("/vuln/time", "sqli_time"),
         ("/vuln/err", "sqli_err"),
+        ("/vuln/xss", "xss"),
         ("/vuln/ssti", "ssti"), ("/vuln/cmd", "cmd"), ("/vuln/path", "lfi"),
         ("/vuln/lfi", "lfi"), ("/vuln/ssrf", "ssrf"), ("/vuln/xxe", "xxe"),
         ("/vuln/upload", "upload"), ("/uploads/", "upload"), ("/vuln/noalnum", "noalnum"),
@@ -1690,6 +1700,24 @@ impl Session {
                 signals.push("未发现可用报错回显".into());
                 evidence.push(format!("err_payload 状态={} exit={:?}", rec.status, rec.exit_code));
                 (if rec.status == "ok" { 0.22 } else { 0.08 }, 0.25, signals, evidence)
+            }
+            "xss" => {
+                if scan_hit(rec) {
+                    signals.push("xss_scan 检测到反射型 XSS（载荷原样回显）".into());
+                    if let Some(p) = self.ws.facts.get("web.scan_payload") {
+                        evidence.push(format!("反射载荷={p}"));
+                    }
+                    if let Some(p) = self.ws.facts.get("web.param") {
+                        let p = p.to_string();
+                        if !p.is_empty() && p != "POST body" {
+                            evidence.push(format!("命中参数={p}"));
+                        }
+                    }
+                    return (0.93, 0.91, signals, evidence);
+                }
+                signals.push("xss_scan 未检测到原样反射".into());
+                evidence.push(format!("xss_scan 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.20 } else { 0.08 }, 0.24, signals, evidence)
             }
             _ => {
                 if scan_hit(rec) {
@@ -2818,7 +2846,7 @@ impl Session {
             "id": h.id, "chain": h.chain, "title": h.title, "status": h.status, "score": h.score,
             "confidence": h.confidence, "evidence": h.evidence, "prune_reason": h.prune_reason
         })).collect();
-        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|sqli_err|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
+        let sys = "你是 CTFkit 2.0 的反思规划助手。只返回 JSON：{\"summary\":\"...\",\"suggestions\":[{\"title\":\"...\",\"chain\":\"sqli|sqli_bool|sqli_time|sqli_err|xss|ssti|cmd|lfi|ssrf|xxe|upload|noalnum\",\"tool\":\"可选工具id\",\"rationale\":\"...\",\"confidence\":0.0-1.0,\"overrides\":{}}]}。只提出与现有 Web/SQLi 链相关的候选假设，不要编造 flag。";
         let user = format!(
             "阶段：{stage}\n目标：{}\n题型：{}\n描述：{}\n当前候选假设与证据：{}\n请给出 0-2 条新的语义候选假设或反思。",
             plan.input.target, plan.input.problem_type, plan.input.description,
@@ -3101,6 +3129,9 @@ mod tests {
         assert_eq!(normalize_chain_hint("sqli_err").as_deref(), Some("sqli_err"));
         assert_eq!(normalize_chain_hint("报错注入").as_deref(), Some("sqli_err"));
         assert_eq!(normalize_chain_hint("extractvalue").as_deref(), Some("sqli_err"));
+        assert_eq!(normalize_chain_hint("xss").as_deref(), Some("xss"));
+        assert_eq!(normalize_chain_hint("反射型XSS").as_deref(), Some("xss"));
+        assert_eq!(normalize_chain_hint("跨站脚本").as_deref(), Some("xss"));
         assert_eq!(normalize_chain_hint("SQLi · 布尔盲注"), Some("sqli_bool".to_string()));
         assert_eq!(normalize_chain_hint("布尔盲注").as_deref(), Some("sqli_bool"));
         assert_eq!(normalize_chain_hint("sql注入").as_deref(), Some("sqli"));
@@ -3123,6 +3154,20 @@ mod tests {
         assert_eq!(p.detected.chain.as_deref(), Some("sqli_err"));
         assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_err" && h.probe_tool.as_deref() == Some("err_payload")));
         assert!(p.hypotheses.iter().any(|h| h.chain == "sqli_err" && h.confidence > 0.9));
+    }
+
+    #[test]
+    fn explicit_xss_url_detected_and_follow_node_ready() {
+        let input = test_input("http://127.0.0.1:8899/vuln/xss?q=hi", "auto", "");
+        let p = build_plan(input, PlanBudget::default());
+        assert_eq!(p.detected.chain.as_deref(), Some("xss"));
+        assert!(p.hypotheses.iter().any(|h| h.chain == "xss" && h.probe_tool.as_deref() == Some("xss_scan")));
+        assert!(p.hypotheses.iter().any(|h| h.chain == "xss" && h.confidence > 0.9));
+        let meta = CHAIN_METAS.iter().find(|m| m.id == "xss").expect("xss meta");
+        assert_eq!(meta.probe_tool, "xss_scan");
+        assert_eq!(meta.exploit_tool, Some("xss_exploit"));
+        assert!(meta.follow_nodes.iter().any(|(t, _)| *t == "xss_exploit"));
+        assert!(validate_dag(&p.nodes, &p.edges).is_ok());
     }
 
     #[test]

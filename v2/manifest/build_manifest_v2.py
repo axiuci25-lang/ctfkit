@@ -291,6 +291,16 @@ OS_ARG = targ("os", "目标系统", typ="select", default="auto", allow_custom=T
 
 EXTRA_TOOLS = [
     {
+        "id": "xss_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
+        "name": "XSS 利用取 flag", "desc": "投递 document.cookie 相关 XSS 载荷（可自定义），从反射响应中抓 flag。",
+        "entry": "v2/tools/web/13_xss/xss_exploit.py", "status": "ready",
+        "args": common_web_args([
+            targ("payload", "自定义 payload（非空只试它）", placeholder="<script>document.cookie</script>"),
+            METHOD_ARG,
+            targ("data", "POST 数据", advanced=True),
+        ]),
+    },
+    {
         "id": "ssti_exploit", "category": "web", "kit": "web-chain-kit", "group": "44_web_chain",
         "name": "SSTI 利用取 flag", "desc": "按扫描命中的模板语法投递 {{flag}}/引擎读数/命令执行载荷，抓 flag。",
         "entry": "v2/tools/web/17_ssti/ssti_exploit.py", "status": "ready",
@@ -352,6 +362,7 @@ EXTRA_TOOLS = [
 ]
 
 WEB_SCAN_TOOLS = {
+    "xss_scan": ("xss_exploit", {"rows": True}),
     "ssti_scan": ("ssti_exploit", {"rows": True}),
     "cmd_inject": ("cmd_exploit", {"rows": True}),
     "traversal_scan": ("lfi_exploit", {"rows": True}),
@@ -361,6 +372,7 @@ WEB_SCAN_TOOLS = {
     "noalnum_scan": ("noalnum_exploit", {"rows": False}),
 }
 WEB_EXPLOIT_TOOLS = {
+    "xss_exploit": {"alt": {"payload": "<img src=x onerror=document.cookie>"}},
     "ssti_exploit": {"extra_consumes": [consume("web.scan_payload", "syntax", "扫描命中的模板语法")]},
     "cmd_exploit": {"alt": {"cmd": "cat /flag"}},
     "lfi_exploit": {"alt": {"file": "/flag"}},

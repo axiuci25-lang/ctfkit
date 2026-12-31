@@ -8,6 +8,7 @@ export type WebChain =
   | 'sqli_bool'
   | 'sqli_time'
   | 'sqli_err'
+  | 'xss'
   | 'ssti'
   | 'cmd'
   | 'lfi'

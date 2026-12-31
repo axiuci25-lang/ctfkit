@@ -50,12 +50,12 @@ export const FACT_HINTS: Record<string, string> = {
   'sqli.time_value': '时间盲注逐位取回的值',
   'sqli.err_func': '报错注入探测到的可用报错函数（extractvalue 等）',
   'sqli.err_value': '报错注入分段取回的值',
-  'web.chain': '当前使用的 Web 链（ssti/cmd/lfi/ssrf/xxe/upload/noalnum/sqli_bool/sqli_time/sqli_err）',
+  'web.chain': '当前使用的 Web 链（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum/sqli_bool/sqli_time/sqli_err）',
   'web.param': '扫描命中的注入参数名',
   'web.scan_name': '扫描命中的漏洞类型',
-  'web.scan_payload': '扫描阶段命中的探测载荷（如 {{7*7}}）',
+  'web.scan_payload': '扫描阶段命中的探测载荷（如 {{7*7}} / <script>alert(1)</script>）',
   'web.scan_evidence': '扫描阶段证据片段',
-  'web.kind': '漏洞类型（ssti/cmd/lfi/ssrf/xxe/upload/noalnum）',
+  'web.kind': '漏洞类型（xss/ssti/cmd/lfi/ssrf/xxe/upload/noalnum）',
   'web.payload': '最终利用载荷',
   'web.evidence': '利用阶段证据片段',
   'web.flag': '利用阶段取到的 flag',
@@ -104,6 +104,13 @@ export const WEB_CHAINS: WebChainInfo[] = [
     labUrl: 'http://127.0.0.1:8899/vuln/err?id=1',
     steps: ['err_payload', 'err_extract', '→ flag'],
     optionsPlaceholder: 'what=flag; sql=(SELECT flag FROM users LIMIT 1)', sqlLike: true
+  },
+  {
+    id: 'xss', label: 'XSS · 反射型跨站脚本', short: 'XSS',
+    hint: 'xss_scan 探测原样回显 → xss_exploit 投递 document.cookie 载荷并抓 flag',
+    labUrl: 'http://127.0.0.1:8899/vuln/xss?q=hi',
+    steps: ['xss_scan', 'xss_exploit', '→ flag'],
+    optionsPlaceholder: 'payload=<script>document.cookie</script>; method=GET', sqlLike: false
   },
   {
     id: 'ssti', label: 'SSTI · 模板注入', short: 'SSTI',
@@ -277,11 +284,12 @@ export function parseGlobalInput(text: string): { target?: string; attachment?: 
 
 export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = [
   { id: 'auto', label: '自动识别', hint: '按 URL 路径 / 描述关键词 / 附件识别' },
-  { id: 'web', label: 'Web 通用', hint: '多假设并行打分：SQLi / SSTI / CMD / LFI / SSRF / XXE / Upload / NoAlnum' },
+  { id: 'web', label: 'Web 通用', hint: '多假设并行打分：SQLi / XSS / SSTI / CMD / LFI / SSRF / XXE / Upload / NoAlnum' },
   { id: 'sqli', label: 'SQLi · UNION', hint: 'UNION 回显注入闭环' },
   { id: 'sqli_bool', label: 'SQLi · 布尔盲注', hint: '自动校准引号 + 逐位二分' },
   { id: 'sqli_time', label: 'SQLi · 时间盲注', hint: '校准 sleep + 逐位提取' },
   { id: 'sqli_err', label: 'SQLi · 报错注入', hint: 'err_payload 探报错函数 + err_extract 取 flag' },
+  { id: 'xss', label: 'XSS', hint: '反射型 XSS / document.cookie 载荷' },
   { id: 'ssti', label: 'SSTI', hint: '模板注入' },
   { id: 'cmd', label: '命令注入', hint: '命令分隔符 RCE' },
   { id: 'lfi', label: '路径穿越 / LFI', hint: '多级 ../ 读文件' },
