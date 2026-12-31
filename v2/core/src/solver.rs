@@ -170,6 +170,9 @@ pub struct Session {
     run_deadline: Option<Instant>,
     /// QA M1/M3：Plan 探测/执行遇到网络错误时，待网络重试的 (hypothesis_id, node_id)
     pub(crate) plan_network_pending: Option<(String, String)>,
+    /// Plan：若附件整体就是单个 flag 形态的密文（如 picoCTF{...} 包裹的凯撒密文），
+    /// 在解码链产出新 flag 前忽略它，避免把原文回显误判成答案。
+    pub(crate) plan_source_flag: Option<String>,
 }
 
 impl Session {
@@ -187,6 +190,7 @@ impl Session {
             wall_budget_s: 180,
             run_deadline: None,
             plan_network_pending: None,
+            plan_source_flag: None,
         }
     }
 

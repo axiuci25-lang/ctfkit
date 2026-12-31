@@ -6,9 +6,9 @@
   "generated_at": "2026-12-31",
   "max_total_bytes": 104857600,
   "totals": {
-    "challenges": 17,
-    "asset_files": 23,
-    "asset_bytes": 5395055
+    "challenges": 20,
+    "asset_files": 26,
+    "asset_bytes": 5395998
   },
   "challenges": [
     {
@@ -126,11 +126,81 @@
           "crypto_affine_playfair"
         ]
       },
-      "notes": "PEM RSA certificate text; keystroke-fast triage baseline. miniRSA was evaluated but excluded because crypto_rsa_basic currently hits its 120s inner timeout on that ciphertext (documented in README as a known performance issue).",
+      "notes": "PEM RSA certificate text; keystroke-fast triage baseline. miniRSA is now covered separately after fixing crypto_rsa_basic parameter extraction and bounding Pollard rho.",
       "sha256": {
         "challenges/crypto/picoctf2019-john-pollard/cert": "154ec24f03a8e957a8fbcc7582289b3ee4f5d1719ad928163fb9f1949af1b718"
       },
       "size_bytes": 725
+    },
+    {
+      "id": "crypto-picoctf2019-caesar",
+      "direction": "crypto",
+      "title": "caesar",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/caesar",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-caesar/ciphertext",
+      "files": [
+        "challenges/crypto/picoctf2019-caesar/ciphertext"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "crypto_triage",
+        "flag": "picoCTF{crossingtherubiconzaqjsscr}",
+        "facts": {
+          "crypto.kind": "编码/古典密码",
+          "crypto.encoding_chain": "caesar×1",
+          "crypto.hit_tool": "crypto_encoding_tool",
+          "crypto.hit_encoding": "caesar×1"
+        },
+        "actions_include": [
+          "crypto_encoding_tool"
+        ]
+      },
+      "notes": "Given text itself is a flag-wrapped Caesar ciphertext picoCTF{dspttjohuifsvcjdpoabrkttds}; reversing the inner shift yields the real flag; raw ciphertext must not be returned as flag.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-caesar/ciphertext": "dffda94377c2f22af936d7ac3739ec3b98bc01556686f9d3f6737c81e0a1aac5"
+      },
+      "size_bytes": 35
+    },
+    {
+      "id": "crypto-picoctf2019-minirsa",
+      "direction": "crypto",
+      "title": "miniRSA",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/miniRSA",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-minirsa/ciphertext",
+      "files": [
+        "challenges/crypto/picoctf2019-minirsa/ciphertext"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "crypto_triage",
+        "flag": "picoCTF{n33d_a_lArg3r_e_ccaa7776}",
+        "facts": {
+          "crypto.kind": "RSA",
+          "crypto.rsa.ok": "true",
+          "crypto.rsa.action": "auto",
+          "crypto.hit_tool": "crypto_rsa_basic"
+        },
+        "actions_include": [
+          "crypto_rsa_basic"
+        ]
+      },
+      "notes": "Ciphertext labels c with `ciphertext (c): ...`; e=3 low-exponent attack must run quickly (small_e) instead of hanging in factorization; guards param extraction and bounded Pollard rho.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-minirsa/ciphertext": "05c8b1876c98fa18d56128bc81ca714901ae545fcaad4a446a7ed0660df8d888"
+      },
+      "size_bytes": 884
     },
     {
       "id": "misc-picoctf2019-what-lies-within",
@@ -350,6 +420,48 @@
         "challenges/reverse/picoctf2019-droids0/zero.apk": "59ab4572017ce07b18703de2ba25f7a388dea388b7537a71f449ebaecc4b2fd1"
       },
       "size_bytes": 1838737
+    },
+    {
+      "id": "reverse-picoctf2019-reverse-cipher",
+      "direction": "reverse",
+      "title": "reverse_cipher",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/reverse_cipher",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-reverse-cipher/rev_this",
+      "files": [
+        "challenges/reverse/picoctf2019-reverse-cipher/rev_this"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "rev_this ciphertext picoCTF{w1{1wq85jc=2i0<} is not a valid flag (nested brace / binary chars); reverse triage baseline only, guards no false-positive flag.",
+      "sha256": {
+        "challenges/reverse/picoctf2019-reverse-cipher/rev_this": "1ccaa33ec709fafea4ccf30a35cf939775a648dae92fc89fc1ef4df22bb9b2b4"
+      },
+      "size_bytes": 24
     },
     {
       "id": "traffic-picoctf2023-pcap-poisoning",

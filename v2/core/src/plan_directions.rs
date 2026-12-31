@@ -134,12 +134,21 @@ fn dec_mul(a: &str, b: &str) -> String {
 }
 
 fn parse_key_values(text: &str) -> BTreeMap<String, String> {
-    let re = Regex::new(r#"(?i)\b(n2|e2|c2|n|e|c|p|q)\b"?\s*[:=]\s*"?(0x[0-9a-f]+|[0-9]+)"#).unwrap();
+    // 支持 `c: 123` / `c = 123`，也支持 `ciphertext (c): 123` 这类带括号别名的标签。
+    let re = Regex::new(r#"(?i)\b(n2|e2|c2|n|e|c|p|q)\b"?\s*[\)\]]?\s*[:=]\s*"?(0x[0-9a-f]+|[0-9]+)"#).unwrap();
     let mut out = BTreeMap::new();
     for cap in re.captures_iter(text) {
         let k = cap[1].to_ascii_lowercase();
         let v = cap[2].to_string();
         out.entry(k).or_insert(v);
+    }
+    // 兜底：`ciphertext: 123` / `密文 = 123`（没有 (c) 别名时也能识别密文）
+    if !out.contains_key("c") {
+        if let Ok(r) = Regex::new(r#"(?i)\b(?:ciphertext|密文)\b[^\r\n:=]{0,16}[:=]\s*"?(0x[0-9a-f]+|[0-9]+)"#) {
+            if let Some(cap) = r.captures(text) {
+                out.insert("c".into(), cap[1].to_string());
+            }
+        }
     }
     out
 }
@@ -325,11 +334,24 @@ impl Session {
         if flag.is_none() {
             flag = flag_from_hex_json(&rec);
         }
+        // 源附件本身就是单个 flag 形状密文时，工具回显原文不算命中。
+        if let (Some(f), Some(src)) = (flag.as_deref(), self.plan_source_flag.as_deref()) {
+            if f == src {
+                flag = None;
+            }
+        }
         Ok((flag, rec))
     }
 
     fn pd_found(&mut self, prefix: &str, flag: &str, tool: &str, ran: &[String], message: String) -> SqliOutcome {
         self.rp_register_flag(flag);
+        if let Some(src) = self.plan_source_flag.clone() {
+            if src != flag {
+                self.ws.flags.retain(|f| f != &src);
+                let joined = self.ws.flags.join("\n");
+                self.ws.facts.set("flags", joined, "plan");
+            }
+        }
         self.ws.facts.set(&format!("{prefix}.hit_tool"), tool, "plan");
         self.pd_set_followups(prefix, ran);
         if let Some(plan) = self.ws.plan.as_mut() {
@@ -350,35 +372,47 @@ impl Session {
         let Some(file) = self.rp_target_file() else {
             return SqliOutcome::Failed { message: "Crypto 编排缺少本地文件目标（target.file）".into() };
         };
-        let mut ran: Vec<String> = vec!["crypto_unicode_escape".into()];
-        if let Some(flag) = self.pd_probe_flag("crypto_unicode_escape") {
-            self.ws.facts.set("crypto.kind", "Unicode 转义", "plan");
-            self.ws.facts.set("crypto.encoding_chain", "unicode_escape", "plan");
-            return self.pd_found(
-                "crypto",
-                &flag,
-                "crypto_unicode_escape",
-                &ran,
-                "Crypto：crypto_unicode_escape 探测阶段已命中 flag".into(),
-            );
-        }
         let bytes = match read_file_bytes(&file) {
             Ok(b) => b,
             Err(e) => return SqliOutcome::Failed { message: e },
         };
         let lossy = String::from_utf8_lossy(&bytes);
         let raw_trim = lossy.trim_start_matches('\u{feff}');
-        let text = clip_chars(raw_trim.trim(), MAX_TEXT_CHARS);
+        let raw_trimmed = raw_trim.trim();
+        // 附件整体恰好是一个 flag 形状 token（如 picoCTF{...} 包裹的凯撒密文）：
+        // 先当作待解码密文，允许解码链产出真正 flag；若没有其它编码线索再回退原文。
+        let raw_single_flag = {
+            let fs = crate::flags::extract_flags(raw_trimmed);
+            if fs.len() == 1 && raw_trimmed == fs[0].as_str() { Some(fs[0].clone()) } else { None }
+        };
+        self.plan_source_flag = raw_single_flag.clone();
+        let mut ran: Vec<String> = vec!["crypto_unicode_escape".into()];
+        if raw_single_flag.is_none() {
+            if let Some(flag) = self.pd_probe_flag("crypto_unicode_escape") {
+                self.ws.facts.set("crypto.kind", "Unicode 转义", "plan");
+                self.ws.facts.set("crypto.encoding_chain", "unicode_escape", "plan");
+                return self.pd_found(
+                    "crypto",
+                    &flag,
+                    "crypto_unicode_escape",
+                    &ran,
+                    "Crypto：crypto_unicode_escape 探测阶段已命中 flag".into(),
+                );
+            }
+        }
+        let text = clip_chars(raw_trimmed, MAX_TEXT_CHARS);
         // 文件文本直接出现 flag（例如纯文本 Misc 题被自动路由到 Crypto）直接返回
-        if let Some(flag) = crate::flags::extract_flags(raw_trim).into_iter().last() {
-            self.ws.facts.set("crypto.kind", "明文线索", "plan");
-            return self.pd_found(
-                "crypto",
-                &flag,
-                "crypto_unicode_escape",
-                &ran,
-                "Crypto：文件文本中直接包含 flag".into(),
-            );
+        if raw_single_flag.is_none() {
+            if let Some(flag) = crate::flags::extract_flags(raw_trim).into_iter().last() {
+                self.ws.facts.set("crypto.kind", "明文线索", "plan");
+                return self.pd_found(
+                    "crypto",
+                    &flag,
+                    "crypto_unicode_escape",
+                    &ran,
+                    "Crypto：文件文本中直接包含 flag".into(),
+                );
+            }
         }
         let kind = detect_crypto_kind(&bytes, &text);
         self.ws.facts.set("crypto.kind", kind.label(), "plan");
@@ -392,7 +426,7 @@ impl Session {
                 self.stage_crypto_hash(&token, &mut ran)
             }
             CryptoKind::Xor => self.stage_crypto_xor(&bytes, &text, &mut ran),
-            CryptoKind::Encoding => self.stage_crypto_encoding(&text, &mut ran),
+            CryptoKind::Encoding => self.stage_crypto_encoding(&text, &mut ran, raw_single_flag.as_deref()),
         }
     }
 
@@ -729,7 +763,7 @@ impl Session {
         }
     }
 
-    fn stage_crypto_encoding(&mut self, text: &str, ran: &mut Vec<String>) -> SqliOutcome {
+    fn stage_crypto_encoding(&mut self, text: &str, ran: &mut Vec<String>, fallback_flag: Option<&str>) -> SqliOutcome {
         // 1) encoding_tool：多层编码自动识别与递归解码
         let (flag, rec) = match self.pd_run(
             "crypto_encoding_tool",
@@ -866,6 +900,15 @@ impl Session {
             }
         }
 
+        if let Some(flag) = fallback_flag {
+            return self.pd_found(
+                "crypto",
+                flag,
+                "crypto_unicode_escape",
+                ran,
+                "Crypto：文件文本本身即为 flag（未发现其它编码线索）".into(),
+            );
+        }
         self.pd_set_followups("crypto", ran);
         self.pd_save();
         SqliOutcome::Done {

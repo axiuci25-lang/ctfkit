@@ -186,19 +186,32 @@ impl Session {
     }
 
     pub(crate) fn rp_flag_of(&self, rec: &RunRecord, before: usize) -> Option<String> {
+        let src = self.plan_source_flag.as_deref();
         if let Some(f) = &rec.flag {
-            return Some(f.clone());
+            if src != Some(f.as_str()) {
+                return Some(f.clone());
+            }
         }
         let mut text = rec.stdout.clone();
         if let Some(j) = &rec.json {
             text.push('\n');
             text.push_str(&j.to_string());
         }
-        if let Some(f) = crate::flags::extract_flags(&text).into_iter().last() {
+        if let Some(f) = crate::flags::extract_flags(&text)
+            .into_iter()
+            .filter(|f| src != Some(f.as_str()))
+            .last()
+        {
             return Some(f);
         }
         if self.ws.flags.len() > before {
-            return self.ws.flags.last().cloned();
+            if let Some(f) = self.ws.flags[before..]
+                .iter()
+                .filter(|f| src != Some(f.as_str()))
+                .last()
+            {
+                return Some(f.clone());
+            }
         }
         None
     }

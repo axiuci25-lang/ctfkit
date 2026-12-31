@@ -1371,6 +1371,7 @@ impl Session {
             })
             .unwrap_or_default();
         let mut plan = build_plan(input.clone(), budget);
+        self.plan_source_flag = None;
         plan.flag_baseline = self.ws.flags.len();
         plan.action_baseline = self.ws.actions.len();
         if plan.flag_baseline > 0 {
@@ -2471,6 +2472,7 @@ impl Session {
             .enumerate()
             .filter(|(i, _)| *i >= action_baseline)
             .filter_map(|(_, a)| a.flag.clone())
+            .filter(|f| self.plan_source_flag.as_deref() != Some(f.as_str()))
             .last()
             .or_else(|| self.ws.facts.get("flag").map(|s| s.to_string()));
         let has_flag = new_flag.is_some();

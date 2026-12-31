@@ -22,7 +22,14 @@ import re
 import sys
 import urllib.parse
 
-FLAG_RE = re.compile(r"(flag|ctf|ctfshow|isctf|jxq|nssctf|hitcon|actf)\{[^}\r\n]{1,200}\}", re.I)
+FLAG_RE = re.compile(r"(picoctf|sun|flag|ctf|ctfshow|isctf|jxq|nssctf|hitcon|actf)\{[^{}\r\n]{1,200}\}", re.I)
+COMMON_TRIGRAMS = (
+    "the", "and", "ing", "her", "hat", "his", "tha", "ere", "for", "ent",
+    "ion", "ter", "was", "you", "ith", "ver", "all", "wit", "thi", "tio",
+    "eve", "ery", "not", "are", "but", "can", "had", "one", "our", "out",
+    "day", "get", "has", "him", "how", "man", "new", "now", "old", "see",
+    "two", "way", "who", "boy", "did", "its", "let", "put", "say", "she",
+)
 
 MORSE = {
     'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.', 'G': '--.', 'H': '....',
@@ -199,6 +206,35 @@ def do_decode(codec: str, text: str, shift: int) -> str:
 
 
 # ---------------------------------------------------------------- 自动识别
+def _english_trigram_score(s: str) -> int:
+    low = s.lower()
+    return sum(low.count(t) for t in COMMON_TRIGRAMS)
+
+
+def _flag_wrapper_candidates(st: str):
+    """flag 外壳内的凯撒密文：保留 picoCTF{...} 外壳，只对花括号内做移位爆破。
+
+    只在花括号内是纯字母且足够长、且某一移位明显比原串更像英文时返回最佳候选，
+    避免把普通明文 flag 误移位；返回 [(codec, wrapped_flag)]。
+    """
+    m = re.fullmatch(r"([A-Za-z][A-Za-z0-9_]{0,15})\{([^{}\r\n]+)\}", st)
+    if not m or not FLAG_RE.fullmatch(st):
+        return []
+    prefix, inner = m.group(1), m.group(2)
+    if not (inner.isascii() and inner.isalpha() and len(inner) >= 12):
+        return []
+    base = _english_trigram_score(inner)
+    best_score, best_shift, best_inner = base, 0, inner
+    for shift in range(1, 26):
+        cand = caesar(inner, -shift)
+        sc = _english_trigram_score(cand)
+        if sc > best_score:
+            best_score, best_shift, best_inner = sc, shift, cand
+    if best_shift != 0 and best_score > base:
+        return [("caesar", "%s{%s}" % (prefix, best_inner))]
+    return []
+
+
 def _candidates_for(s: str):
     """对一段文本尝试所有「看起来可能」的解码，产出 (codec, 解码结果)。"""
     st = s.strip()
@@ -244,6 +280,10 @@ def _candidates_for(s: str):
     # rot13（只要含字母就列出来，但排在后面）
     if re.search(r"[A-Za-z]", st):
         add("rot13", lambda: st.translate(ROT13_TABLE))
+    # flag 外壳内凯撒密文：保留 flag 前缀，只移位花括号内字母并挑最像英文的候选
+    for codec, r in _flag_wrapper_candidates(st):
+        if r != s and is_printable_text(r):
+            out.append((codec, r))
     return out
 
 

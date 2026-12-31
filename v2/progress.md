@@ -7,6 +7,20 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1（当前） → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc1 已完成 Windows MSI + 14 个方向/离线包打包并发布 `v2.0.0-rc1` GitHub 预发布（2026-12-31）**
 
+## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：修复 3 个真题问题 + 回归集扩到 20 题
+
+### 本轮完成
+- **miniRSA 120s 超时**：`v2/core/src/plan_directions.rs` 的 `parse_key_values` 支持 `ciphertext (c): ...` / 括号别名 / `密文:` 兜底，RSA 自动链可提取 `c` 并直接走 `small_e`；`scripts/crypto/rsa_basic.py` 的 `pollard_rho` 增加总步数预算 100,000（超限返回 `None`，`factorize` 快速失败）。实测 miniRSA 由 120s 超时降为约 0.5–0.7s，解出 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`。
+- **caesar 密文误报**：`plan_directions.rs` / `plan_rev_pwn.rs` / `plan.rs` / `solver.rs` 新增 `plan_source_flag`：附件整体恰好是单个 flag 形态 token 时先当作待解码密文，`crypto_triage` 跳过 `crypto_unicode_escape` 探针和明文直返，`pd_run`/`rp_flag_of`/`plan_sync_from_actions` 过滤原文回显；`scripts/crypto/encoding_tool.py` 对 flag 外壳内纯字母串做保留外壳的凯撒移位爆破（英文三元组评分挑最佳）。实测输出 `picoCTF{crossingtherubiconzaqjsscr}`（`crypto.encoding_chain=caesar×1`、`hit_tool=crypto_encoding_tool`），不再返回密文 `picoCTF{dspttjohuifsvcjdpoabrkttds}`。
+- **reverse_cipher/rev_this 密文误报**：`v2/core/src/flags.rs` 统一 flag 正则拒绝花括号内再含 `{`；`scripts/reverse/03_strings/secret_scan.py` 收紧 inner 并加负向前瞻，避免从 `picoCTF{w1{...}` 内截出 `w1{...}`；`scripts/traffic/secret_leak_scan.py` 同步收紧。实测 `rev_this` 走 `reverse_format` triage 返回 `done` 且无 flag。
+- **单测/回归**：`flags.rs` 新增 `rejects_nested_brace_flag_shaped_ciphertext`；回归集新增 `crypto-picoctf2019-caesar`、`crypto-picoctf2019-minirsa`、`reverse-picoctf2019-reverse-cipher` 三题（文件来自 `picoCTF 2019` 归档，`challenges/` 新增 3 文件），manifest/README/RESULTS 同步更新为 **20 题 / 26 文件 / 5,395,998 B**。
+
+### 验证（Windows 本机，2026-12-31）
+- **真题回归**：`python v2/regression/run_regression.py --report ... --md v2/regression/RESULTS.md` → **20/20 PASS，约 20.6s**（新增三题：caesar 500ms、miniRSA 499ms、reverse_cipher 567ms）。
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **37 unit + 26 invariants = 63 passed / 0 failed**（invariants 123.56s）。
+- **前端/脚本**：`npm test -- --run` → **58 passed（6 files）**；`py_compile` 通过（`rsa_basic.py`、`encoding_tool.py`、`secret_scan.py`、`secret_leak_scan.py`、`run_regression.py`）。
+- **状态**：保持 `2.0.0-rc1`，未升版本号、未重新打包 MSI/zip、未发新 Release；未动 `main`；`v2` 分支待提交。
+
 ## 2026-12-31 · rc1 后续工作区（未升版本号、未发版）：真题回归集（17 题 / 5.15 MB / 自动回归）
 
 ### 本轮完成

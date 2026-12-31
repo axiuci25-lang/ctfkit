@@ -19,7 +19,7 @@ import sys
 
 # (分类, 名字, 正则)  —— 正则都按 bytes 处理,所以写成 rb'' 形式
 PATTERNS = [
-    ("FLAG", "CTF flag", rb"[A-Za-z][A-Za-z0-9_]{1,15}\{[^}\x00\r\n]{4,200}\}"),
+    ("FLAG", "CTF flag", rb"(?<![A-Za-z0-9_{])[A-Za-z][A-Za-z0-9_]{1,15}\{[^}{\x00\r\n]{4,200}\}"),
     ("KEY", "PEM 私钥", rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     ("KEY", "AWS AccessKey", rb"AKIA[0-9A-Z]{16}"),
     ("KEY", "疑似硬编码口令", rb"(?i)(password|passwd|pwd|secret|token)\s*[=:]\s*[\x20-\x7e]{4,60}"),

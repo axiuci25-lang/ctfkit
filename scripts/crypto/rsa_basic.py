@@ -24,7 +24,7 @@ import re
 import random
 import sys
 
-FLAG_RE = re.compile(r"(flag|ctf|ctfshow|isctf|jxq|nssctf|hitcon|actf)\{[^}\r\n]{1,200}\}", re.I)
+FLAG_RE = re.compile(r"(picoctf|sun|flag|ctf|ctfshow|isctf|jxq|nssctf|hitcon|actf)\{[^{}\r\n]{1,200}\}", re.I)
 
 
 # ---------------------------------------------------------------- 整数工具
@@ -125,20 +125,30 @@ def fermat_factor(n: int, max_iter: int = 50000):
     return None
 
 
-def pollard_rho(n: int, max_rounds: int = 60):
-    """Pollard rho（Brent 风格简化版）：对大素因子也能较快撞出因子。"""
+def pollard_rho(n: int, max_rounds: int = 60, max_steps: int = 100000):
+    """Pollard rho（Brent 风格简化版）：对大素因子也能较快撞出因子。
+
+    max_steps 是全部轮次合计的迭代步数上限，避免超大合数在无界 while 里卡死到
+    外部工具超时；步数耗尽返回 None，调用方按「无法分解」快速失败。
+    """
     if n % 2 == 0:
         return 2
     rnd = random.Random(0xC7F)  # 固定种子：同输入结果可复现
+    steps = 0
     for _ in range(max_rounds):
+        if steps >= max_steps:
+            break
         c = rnd.randrange(1, n)
         x, y, d = rnd.randrange(2, n), 0, 1
         y = x
-        while d == 1:
+        while d == 1 and steps < max_steps:
             x = (x * x + c) % n
             y = (y * y + c) % n
             y = (y * y + c) % n
             d = math.gcd(abs(x - y), n)
+            steps += 1
+        if d == 1:
+            return None
         if d != n:
             return d
     return None

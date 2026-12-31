@@ -9,7 +9,7 @@ fn flag_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}\r\n]{1,200}\}",
+            r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}{\r\n]{1,200}\}",
         )
         .expect("valid flag regex")
     })
@@ -44,6 +44,16 @@ mod tests {
             vec!["flag{l4b_union_1s_e4sy}", "FLAG{upper_case}", "ctfhub{abc123}"]
         );
         assert!(!is_flag("hello{world}"));
+    }
+
+    #[test]
+    fn rejects_nested_brace_flag_shaped_ciphertext() {
+        let t = "rev_this: picoCTF{w1{1wq85jc=2i0<} tail";
+        assert!(extract_flags(t).is_empty(), "nested braces are not a valid flag: {:?}", extract_flags(t));
+        assert_eq!(
+            extract_flags("decode -> picoCTF{r3v3rs37ee84d27}"),
+            vec!["picoCTF{r3v3rs37ee84d27}"]
+        );
     }
 
     #[test]

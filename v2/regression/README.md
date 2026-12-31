@@ -1,10 +1,10 @@
 # 真题回归集（轻量公开 CTF 真题 · ≤100MB）
 
-`v2/regression/` 是 CTFkit 2.0 的真实公开 CTF 真题回归集：**6 个方向 × 2–3 题 = 17 题**，全部资产 **23 个文件 / 5,395,055 B（约 5.15 MB）**，随仓库保存，离线可重复运行，不依赖网络或 LLM。
+`v2/regression/` 是 CTFkit 2.0 的真实公开 CTF 真题回归集：**6 个方向 = 20 题**（Crypto 5 / Misc 3 / Reverse 4 / Pwn 3 / Traffic 3 / Web 2），全部资产 **26 个文件 / 5,395,998 B（约 5.15 MB）**，随仓库保存，离线可重复运行，不依赖网络或 LLM。
 
 - 回归入口：`python v2/regression/run_regression.py`
 - 元数据/来源/哈希：`manifest.json`（schema 1，含每题 `source_url`、`source_commit`、`sha256`、`expected` 断言与备注）
-- 最新实测结果：`RESULTS.md`（17/17 通过，约 20s；Windows 本机 2026-12-31）
+- 最新实测结果：`RESULTS.md`（20/20 通过，约 21s；Windows 本机 2026-12-31）
 - 资产许可：SunshineCTF 2021 emoji-browser 原题源码及附件为 MIT（`THIRD_PARTY_LICENSES/SunshineCTF-2021-MIT.txt`）；其余为公开 CTF 归档题目附件，来源与 commit 见 `manifest.json`，版权归各赛事/作者所有，仅用于回归测试与学习。
 
 ## 题目清单与回归基线
@@ -14,12 +14,15 @@
 | crypto | 13（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{not_too_bad_of_a_problem}`；`crypto.kind=编码/古典密码`、`crypto.encoding_chain=rot13×1` |
 | crypto | Easy1（picoCTF 2019） | 文件 `auto` | `done`；古典/编码分诊完成并给出 `crypto_classical_cipher` / `crypto_affine_playfair` followup |
 | crypto | john_pollard（picoCTF 2019） | 文件 `auto` | `done`；PEM 证书文本走 `crypto_triage` 编码/古典分诊并给出 followup |
+| crypto | caesar（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{crossingtherubiconzaqjsscr}`；`crypto.kind=编码/古典密码`、`crypto.encoding_chain=caesar×1`、`crypto.hit_tool=crypto_encoding_tool`（不把外层密文 `picoCTF{dspttjohuifsvcjdpoabrkttds}` 当答案） |
+| crypto | miniRSA（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；`crypto.kind=RSA`、`crypto.rsa.action=auto`、`crypto.rsa.ok=true`、`crypto.hit_tool=crypto_rsa_basic`（约 0.5s，不再 120s 超时） |
 | misc | What Lies Within（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{h1d1ng_1n_th3_b1t5}`；`misc.kind=png`、`misc.hit_tool=misc_png_chunk` |
 | misc | So Meta（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{s0_m3ta_dc38ce45}`；`secret_scan` 命中 |
 | misc | Glory of the Garden（picoCTF 2019） | 文件 `auto` | `flag_found` + `picoCTF{more_than_m33ts_the_3y31e0af5C7}`；`secret_scan` 命中 |
 | reverse | vault-door-1（picoCTF 2019） | 文件 `auto` | `done`；`rev.kind=纯文本(无已知魔数)`、`entropy_map` followup |
 | reverse | Need For Speed（picoCTF 2019） | 文件 `auto` | `done`；`rev.kind=ELF 可执行/共享库`、`rev.compiler=gcc`、`elf_parse` |
 | reverse | droids0（picoCTF 2019） | 文件 `auto` | `done`；`rev.kind=APK / Android 应用包`、`rev_apk_info` / `archive_probe` followup |
+| reverse | reverse_cipher（picoCTF 2019） | 文件 `auto` | `done`（无 flag）；`rev.kind=纯文本(无已知魔数)`、`rev.compiler=未识别/无签名匹配`；密文 `picoCTF{w1{1wq85jc=2i0<}` 不再被 `secret_scan` 误判为 flag |
 | traffic | PcapPoisoning（picoCTF 2023） | 文件 `auto` | `flag_found` + `picoCTF{P64P_4N4L7S1S_SU55355FUL_4d72dfcc}` |
 | traffic | shark on wire 1（picoCTF 2019） | 文件 `auto` | `done`；`traffic.packets=2317`、协议/服务/可疑服务数/flag_count/secret_hits 与 followup 断言 |
 | traffic | shark on wire 2（picoCTF 2019） | 文件 `auto` | `done`；`traffic.packets=1326`、协议/服务/可疑服务数与 `traffic_icmp_extract` followup 断言 |
@@ -40,9 +43,9 @@ v2/regression/
 ├── THIRD_PARTY_LICENSES/
 │   └── SunshineCTF-2021-MIT.txt
 └── challenges/
-    ├── crypto/                # 3 题附件
+    ├── crypto/                # 5 题附件（13 / Easy1 / john_pollard / caesar / miniRSA）
     ├── misc/                  # 3 题附件
-    ├── reverse/               # 3 题附件
+    ├── reverse/               # 4 题附件（vault-door-1 / Need For Speed / droids0 / reverse_cipher）
     ├── traffic/               # 3 题 PCAP
     ├── pwn/                   # 3 题 ELF
     └── web/
@@ -75,6 +78,12 @@ v2/regression/
 - `v2/app/src/lib/logic.ts`（前端 `extractFlags`，单测含 `picoCTF{...}` / `sun{...}` 断言）
 - `scripts/traffic/secret_leak_scan.py`（流量 secret 扫描）
 
+## 3 个真题问题修复（2026-12-31）
+
+- **miniRSA 120s 超时**：`v2/core/src/plan_directions.rs` 的参数提取同时支持 `ciphertext (c): ...` / `密文: ...` 标签，RSA 自动链可拿到 `--c` 并走 `small_e` 秒解（约 0.5s）；`scripts/crypto/rsa_basic.py` 的 `pollard_rho` 增加总迭代预算（100,000 步）以便分不动时快速失败而非卡到工具超时。
+- **caesar 密文误报**：`crypto_triage` 对「附件整体就是单个 flag 形态 token」先当作待解码密文（`plan_source_flag`），忽略工具回显原文的命中；`scripts/crypto/encoding_tool.py` 对 `picoCTF{...}` 外壳内的纯字母串做保留外壳的凯撒移位爆破并按英文三元组挑最佳候选，产出真实 flag。
+- **reverse_cipher/rev_this 密文误报**：统一 flag 正则与 `scripts/reverse/03_strings/secret_scan.py` 拒绝花括号内再含 `{` 的伪 flag 片段，并避免从嵌套 brace 中间截出 `w1{...}`；`rev_this` 走正常 reverse triage（`done`、无 flag）。
+
 ## 运行方式
 
 要求：Python 3.8+（仅标准库），已构建的 `ctfkit-core`（默认自动找 `v2/core/target/debug/ctfkit-core.exe`，其次 release；也可 `--core PATH`）。
@@ -83,7 +92,7 @@ v2/regression/
 # 1) 如尚未构建 core
 cargo build --manifest-path v2/core/Cargo.toml
 
-# 2) 全量回归（默认校验 manifest 哈希/≤100MB，再跑 17 题）
+# 2) 全量回归（默认校验 manifest 哈希/≤100MB，再跑 20 题）
 python v2/regression/run_regression.py
 
 # 3) 按方向/ID 过滤（逗号分隔，也支持 glob）
@@ -106,15 +115,12 @@ python v2/regression/run_regression.py --list
 - 退出码：`0` 全部通过；`1` 有失败；`2` 过滤条件无匹配。
 - `--timeout` 为单次 `ctfkit-core plan` 超时秒数，默认 180。
 
-## 已知排除与观察项（不纳入基线）
+## 已知观察项（不纳入基线断言）
 
-- `picoCTF 2019 miniRSA`：本轮实测 `crypto_rsa_basic` 在 `ciphertext` 上会触发工具内 120s 超时（`exit=124`），整题耗时约 120s，不适合轻量回归；已换成毫秒级的 `john_pollard`，该性能问题记录为后续优化项。
-- `picoCTF 2019 caesar`：密文自身 `picoCTF{dspttjohuifsvcjdpoabrkttds}` 会被 `crypto_unicode_escape` 路径直接当作 flag 命中，属误报，不纳入。
-- `picoCTF 2019 reverse_cipher/rev_this`：密文自身 `picoCTF{w1{1wq85jc=2i0<}` 被 `secret_scan` 直接命中，属误报，不纳入。
 - `droids0` 的 `rev.compiler` 启发式会报 `nim`，属已知外观性问题；该题不对此字段做断言。
 - `secret_scan` 命中 misc/traffic 题时，action 标题/事实仍复用 `rev.followups` 文案（显示「Reverse：secret_scan 命中」），不影响 flag 与回归基线。
 - `shark on wire 1/2` 当前只锁 triage 基线（包数、协议、服务、可疑服务数、followup）；原题的完整 flag 还需要后续流/ICMP 深度分析步骤，不在本轮自动断言内。
-- Reverse 三题均为 triage 基线，不期望自动解出 flag（Java 源码 / ELF 逆向 / APK 静态分析不在当前 Plan 自动求解范围内）。
+- Reverse 四题均为 triage 基线，不期望自动解出 flag（Java 源码 / ELF 逆向 / APK 静态分析 / reverse_cipher 二进制变换不在当前 Plan 自动求解范围内）；`reverse_cipher` 只锁「不误报密文为 flag」。
 - Web harness 是按原题行为复刻的离线回放，不是原服务本身；因此不覆盖原题真实 PHP/MySQL 或 Flask `%00` 截断的部署细节，只覆盖 ctfkit 的 SQLi/LFI 探测与利用链。
 
 ## 新增/调整题目
