@@ -6,7 +6,7 @@
 输出可重复构建的 zip，并生成包 SHA-256 映射（可选回填 manifest 哈希来源）。
 
 用法：
-    python v2/packaging/build_release_packages.py --out dist/releases/2.0.0-rc2
+    python v2/packaging/build_release_packages.py --out dist/releases/2.0.0
     python v2/packaging/build_release_packages.py --out ... --write-manifest-hashes
 """
 from __future__ import annotations

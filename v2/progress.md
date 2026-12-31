@@ -3,9 +3,24 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0-rc2`
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2（当前） → 2.0.0 → 2.1.0-beta1`
-- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**rc2 已完成 Windows MSI + 14 个方向/离线包打包、安装/卸载冒烟并发布 `v2.0.0-rc2` GitHub 预发布（2026-12-31）**
+- 当前版本：`2.0.0`（正式版）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0（当前，正式版） → 2.1.0-beta1`
+- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**2.0.0 已完成 Windows MSI + 14 个方向/离线包打包、全量测试 + 安装/界面入口/安装目录资源/卸载真机验收并发布 `v2.0.0` GitHub 正式版（2026-12-31）**
+
+## 2026-12-31 · 2.0.0 正式版节点（首个 2.0 正式版）：版本收口、全量回归、Windows MSI/14 包与真机验收
+
+### 本轮完成
+- **版本统一**：前端 `package.json` / `package-lock.json` / `mock.ts` / `TopBar` / `layout.test.ts` / `app.html`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`（窗口标题 `CTFkit 2.0`），Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`build_release_packages.py` 全部统一为 `2.0.0`；`app.html` 旧 `<title>CTFkit 2.0 rc1</title>` 清理为 `CTFkit 2.0`。
+- **Manifest 与包**：`manifest.v2.json` 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链（22 题型）/ 14 包 / `2.0.0`**（SHA-256 `6E02B4F07AF1B3A8748D8FB5EA0DD2448722F0B52EF12072D49F7CE7BB3C8277`）；14 包 `sha256` 全部回填非空，与 `releases_v2.0.0` 内 14 个 zip 逐项一致。`ctfkit-core version` → `2.0.0`；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0 OK`。
+- **Windows MSI 与发布件**：`releases_v2.0.0/CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行，1,421 B）；全部 zip `testzip` 与路径安全通过；`package_sha256.json` 与 manifest 同步。
+- **真机验收（PC-20261228QECA）**：静默安装 MSI exit 0（401 files / 30,023,130 B，`C:\Program Files\CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.0 / axiuci`、ProductCode `{E356F773-6D28-4A35-B579-237140782ABE}`；安装目录 manifest 与仓库字节一致；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0`、响应正常（启动约 13s）；真实鼠标点击复验 `Plan / 手动做题（347 工具）/ 靶场（54 关 + 7 真题精选，未启动态）/ AI 安全（20 工具）` 入口；用 release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0"` 跑安装目录资源端到端 **7/7 PASS**（miniRSA `picoCTF{n33d_a_lArg3r_e_ccaa7776}`、caesar `picoCTF{crossingtherubiconzaqjsscr}`、reverse_cipher `done` 无 flag、NoSQL `flag{s2_nosql_regex_drawer}`、CRLF `flag{s2_crlf_boss_header}`、LDAP `flag{s2_hdr_ldap_bypass}`、XPath `flag{s2_hdr_xpath_bypass}`）；静默卸载 exit 0，安装目录 / CTFkit 2.0 ARP / 桌面与开始菜单快捷方式移除，8899 无监听，1.13.4 保留。截图与报告见项目目录 `screenshots_v2.0.0_accept/REPORT.md`。
+- **文档**：README 标题/顶部更新块/2.0.0 正式版章节/底部版本与发布规则与已知限制、`docs/ARCHITECTURE.md` §17.9、本文件顶部与本章节同步更新；`regression/RESULTS.md` 重跑为 2.0.0 结果。
+
+### 验证（Windows 本机，2026-12-31）
+- **真题回归**：20/20 PASS，asset 26 files / 5,395,998 B，24.47s。
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **37 unit + 26 invariants = 63 passed / 0 failed**（unit 7.91s；invariants 166.68s）。
+- **前端**：`npm test -- --run` → **58 passed（6 files，43.55s）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功（24.33s）。
+- **发布**：`v2` 分支提交推送并打 `v2.0.0` tag，发布 GitHub Release `v2.0.0` 正式版（`prerelease=false`；MSI + 14 zip + SHA256SUMS.txt 共 16 附件），未动 `main`。
 
 ## 2026-12-31 · 2.0.0-rc2 节点（关键功能节点 + 3 个真题修复）：版本统一、20 题回归、完整打包发布
 

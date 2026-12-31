@@ -14,7 +14,7 @@
 └───────────────────────────────▲───────────────────────────────────────────────┘
                invoke(cmd, args) │  JSON 序列化
 ┌───────────────────────────────┴───────────────────────────────────────────────┐
-│                      Rust core（v2/core，crate ctfkit-core 2.0.0-rc2）        │
+│                      Rust core（v2/core，crate ctfkit-core 2.0.0）        │
 │  workspace.rs  临时工作区(默认, 关闭即清理) / 持久工作区 / writeup.md / zip       │
 │  facts.rs      事实黑板 FactStore（BTreeMap<key, Fact{value,source,updated_at}>）│
 │  policy.rs     授权白名单 Policy（首次授权 / 公网扫描二次确认 / 私网优先）          │
@@ -425,3 +425,10 @@ Plan {
 - **打包产物**：`releases_v2.0.0-rc2/CTFkit-2.0.0-rc2-x64.msi`（8,651,408 B，SHA-256 `32a845203819b8d8a5fb306741468e4038728bce009b01cc2435d624749cb368`）+ 14 个 `ctfkit-2.0.0-rc2-*.zip`（总 2,605,566 B）+ `SHA256SUMS.txt`；`package_sha256.json` 与 `manifest.v2.json` 一致回填。
 - **真机冒烟**：MSI 静默安装 exit 0（401 files / 30,024,701 B，安装至 `C:\Program Files\CTFkit 2.0`，与 1.13.4 并存）；安装目录 manifest 与仓库字节一致；启动安装版窗口标题 `CTFkit 2.0 rc2`、进程正常响应；用 release `ctfkit-core` 指向安装目录跑 miniRSA Plan 命中 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；静默卸载 exit 0，安装目录与 CTFkit 2.0 ARP 移除，1.13.4 保留。
 - **发布**：推送 `v2` 分支并发布 GitHub 预发布 `v2.0.0-rc2`（MSI + 14 zip + SHA256SUMS.txt）；未动 `main`。
+
+### 17.9 2.0.0 正式版 — 首个 2.0 正式版收口
+- **版本统一**：前端（`package.json` / `package-lock.json` / `mock.ts` / `TopBar` / `layout.test.ts` / `app.html`）、Tauri（`Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`）、Rust core（`Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`）与 manifest/打包脚本全部统一为 `2.0.0`，窗口/页面标题统一 `CTFkit 2.0`；`ctfkit-core version` → `2.0.0`，`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0 OK`。
+- **验证（Windows 本机，2026-12-31）**：真题回归 20/20 PASS（26 文件 / 5,395,998 B，24.47s）；Rust 全量 **37 unit + 26 invariants = 63 passed / 0 failed**（invariants 166.68s）；前端 `vitest` **58 passed（6 files）**、`svelte-check` **0 errors / 24 warnings**、`vite build` 成功；`manifest.v2.json` SHA-256 = `6E02B4F07AF1B3A8748D8FB5EA0DD2448722F0B52EF12072D49F7CE7BB3C8277`（14 个包 sha256 全部回填，与 `releases_v2.0.0` 逐包一致）。
+- **打包产物**：`releases_v2.0.0/CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行）。
+- **真机验收（PC-20261228QECA，2026-12-31）**：MSI 静默安装 exit 0（401 files / 30,023,130 B，安装至 `C:\Program Files\CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.0 / axiuci`、ProductCode `{E356F773-6D28-4A35-B579-237140782ABE}`；安装目录 manifest 与仓库字节一致；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0`、正常响应；真实鼠标点击复验 Plan / 手动做题（347 工具）/ 靶场（54 关 + 7 真题精选，未启动态）/ AI 安全（20 工具）；用 release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0"` 跑安装目录资源端到端 **7/7 PASS**（miniRSA `picoCTF{n33d_a_lArg3r_e_ccaa7776}`、caesar `picoCTF{crossingtherubiconzaqjsscr}`、reverse_cipher `done` 无 flag、NoSQL `flag{s2_nosql_regex_drawer}`、CRLF `flag{s2_crlf_boss_header}`、LDAP `flag{s2_hdr_ldap_bypass}`、XPath `flag{s2_hdr_xpath_bypass}`）；静默卸载 exit 0，安装目录/CTFkit 2.0 ARP/快捷方式移除，8899 无监听，1.13.4 保留。验收截图与报告：项目目录 `screenshots_v2.0.0_accept/REPORT.md`。
+- **发布**：推送 `v2` 分支并打 `v2.0.0` tag，发布 GitHub Release `v2.0.0` 正式版（`prerelease=false`，MSI + 14 zip + SHA256SUMS.txt 共 16 附件）；未动 `main`。2.0.x 后续沿用修满 3 个 bug 再统一升 patch。

@@ -1,4 +1,4 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0-rc2：3 个真题修复 + 20 题真题回归集 + 完整打包发布）
+# CTFkit 2.0 — `v2` 分支（2.0.0 正式版：347 工具 / 22 题型 / 14 包 / 20 题真题回归）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
@@ -6,6 +6,18 @@
 > 上一节点为 **2.0.0-canary3**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载。详见下方「canary3 本次变更」。
 > **本次更新为 2.0.0-rc1 预发布节点（2026-12-31）**：① 接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框；② 新增第 11 条 Web 链 `sqli_err`（报错注入全自动：`err_payload` 探测 `extractvalue/updatexml/...` 回显 + `err_extract` 分段取 flag，支持数字型空引号自动重试、失败改走布尔/时间盲注、独立 `exp.py` 导出）；③ 新增第 12 条 Web 链 `xss`（反射型 XSS 全自动：`xss_scan` 探测原样回显 → `xss_exploit` 自动尝试 5 种 `document.cookie` 载荷并抓 flag，支持自定义 payload 与独立 `exp.py` 导出）；④ **rc1 打包并发布预发布**：Windows MSI（`CTFkit 2.0`）+ 14 个方向/离线包已构建，manifest 全部回填 SHA-256，完成安装/启动/已安装资源 Plan/离线导入/卸载真机冒烟并发布 `v2.0.0-rc1` GitHub Release。版本号统一到 `2.0.0-rc1`、manifest 为 **341 工具 / 29 契约 / 14 包**；仍在 `v2` 分支，**未动 main**。详见下方「2.0.0-rc1 打包与发布」与「2.0.0-rc1」各节。历史过程段落中的“未打包 MSI、未发 Release”为当时记录，最终状态以打包与发布一节为准。
 > **本次更新为 2.0.0-rc2 预发布节点（2026-12-31）**：在 rc1 后续工作区基础上，① 修复 3 个真题问题：miniRSA 参数提取 + Pollard rho 步数预算（约 0.5s 解出 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`）、caesar 密文误判（保留 `picoCTF{...}` 外壳做凯撒候选，解出 `picoCTF{crossingtherubiconzaqjsscr}`）、reverse_cipher/rev_this 嵌套花括号密文误判（不再当 flag）；② 6 方向真题回归集扩到 **20 题 / 26 文件 / 5,395,998 B**，自动回归 **20/20 PASS**；③ 统一版本到 `2.0.0-rc2`（manifest **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包**），重新打包 Windows MSI `CTFkit-2.0.0-rc2-x64.msi`（8,651,408 B，SHA-256 `32a845203819b8d8a5fb306741468e4038728bce009b01cc2435d624749cb368`）+ 14 个 `ctfkit-2.0.0-rc2-*.zip` + `SHA256SUMS.txt`，回填 14 包 SHA-256，完成静默安装 / 启动窗口标题 / 安装目录 manifest 与 Plan / 静默卸载冒烟并发布 `v2.0.0-rc2` GitHub 预发布（未动 main）。此前「rc1 后续工作区（未发版）」各节（NoSQL/CRLF/HDR、AI 助手 / AI Security、本地文件 Plan 编排与真题回归集）现随 rc2 一并发布，历史段落中的“未发版”为当时记录。
+
+> **本次更新为 2.0.0 正式版（2026-12-31）**：以 `2.0.0-rc2` 为基线收口首个 2.0 正式版：① 版本统一为 `2.0.0`（窗口标题与页面标题统一为 `CTFkit 2.0`，清理 rc2 后缀与 `app.html` 旧 rc1 标题）；② manifest 重建为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.0`**，14 包 SHA-256 全部回填；③ 打包 Windows MSI `CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`；④ 全量验证（真题回归 20/20、Rust 63、前端 58、`svelte-check` 0 errors、`vite build`、`manifest-check`）与安装/界面入口/安装目录资源/卸载真机验收通过，发布 GitHub Release `v2.0.0` 正式版（非 prerelease；MSI + 14 zip + SHA256SUMS.txt），未动 `main`。
+
+## 2.0.0 正式版 — 首个 2.0 正式版收口
+
+- **版本统一**：前端 `package.json` / `package-lock.json` / `mock.ts` / `TopBar` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`（窗口标题 `CTFkit 2.0`），Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`build_release_packages.py` 全部统一为 `2.0.0`；`app.html` 旧 `<title>CTFkit 2.0 rc1</title>` 同步为 `CTFkit 2.0`。`ctfkit-core version` → `2.0.0`，`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0 OK`。
+- **Manifest 与发布包**：`manifest.v2.json` 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链（22 题型）/ 14 包 / `2.0.0`**，14 包 `sha256` 全部回填非空（`package_sha256.json` 与 `manifest.v2.json` 一致）。`releases_v2.0.0/ctfkit-2.0.0-*.zip` 14 个包总 2,605,511 B，全部 `testzip` 通过、路径安全；`SHA256SUMS.txt` 15 行（14 zip + MSI）。
+- **Windows MSI**：`releases_v2.0.0/CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）。
+- **验证（Windows 本机，2026-12-31）**：真题回归 **20/20 PASS**（20 题 / 26 文件 / 5,395,998 B，24.47s）；Rust 全量 `cargo test --manifest-path v2/core/Cargo.toml -- --test-threads=1` → **37 unit + 26 invariants = 63 passed / 0 failed**（invariants 166.68s）；前端 `npm test -- --run` → **58 passed（6 files）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.0 OK`。
+- **真机验收（PC-20261228QECA，2026-12-31）**：MSI 静默安装 exit 0（401 files / 30,023,130 B，安装至 `C:/Program Files/CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.0 / axiuci`、ProductCode `{E356F773-6D28-4A35-B579-237140782ABE}`；安装目录 manifest 与仓库字节一致（SHA-256 `6E02B4F07AF1B3A8748D8FB5EA0DD2448722F0B52EF12072D49F7CE7BB3C8277`）；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0` 且响应正常；真实鼠标点击复验 `Plan / 手动做题（347 工具）/ 靶场（54 关 + 7 真题精选，未启动态）/ AI 安全（20 工具）` 入口；用 release `ctfkit-core --repo "C:/Program Files/CTFkit 2.0"` 跑安装目录资源端到端 **7/7 PASS**（miniRSA `picoCTF{n33d_a_lArg3r_e_ccaa7776}`、caesar `picoCTF{crossingtherubiconzaqjsscr}`、reverse_cipher `done` 无 flag、NoSQL `flag{s2_nosql_regex_drawer}`、CRLF `flag{s2_crlf_boss_header}`、LDAP `flag{s2_hdr_ldap_bypass}`、XPath `flag{s2_hdr_xpath_bypass}`）；静默卸载 exit 0，安装目录/ARP/快捷方式移除，8899 无监听，`CTFkit 1.13.4` 保留。截图与报告见项目目录 `screenshots_v2.0.0_accept/REPORT.md`。
+- **发布**：GitHub Release `v2.0.0` 正式版（`prerelease=false`，MSI + 14 zip + SHA256SUMS.txt，16 个附件）；`v2` 分支提交推送并打 `v2.0.0` tag；未动 `main`。
+- **后续规则**：2.0.x 正式版的 bug 修复继续沿用「累计 3 个 bug 再统一升 patch 并发布」；下一节点为 `2.1.0-beta1`。
 
 ## 2.0.0-rc2 打包与发布 — 真题修复 + 20 题回归集 + Windows MSI/14 包
 
@@ -373,18 +385,18 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0-rc2**（预发布候选：修复 miniRSA 超时 / caesar 密文误判 / reverse_cipher 密文误判 3 个真题问题，6 方向真题回归集 20 题 / 26 文件自动回归 20/20；包含 rc1 及后续全部功能——原生保存/打开对话框、报错注入 `sqli_err`、反射型 XSS `xss`、NoSQL/CRLF/HDR、AI 助手 / AI Security 工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排、按需方向包 / 离线全量包、手动做题 / 靶场入口与 VulnLab 首页优化、算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
-- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2（当前） → 2.0.0 → 2.1.0-beta1`。
-- 仅在关键节点打预发布标签并发布安装包；**rc2 已推送 `v2` 分支并发布 `v2.0.0-rc2` GitHub 预发布（Windows MSI `CTFkit-2.0.0-rc2-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；rc1 历史发布记录保留在下方。
-- 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外（本次 rc2 同时包含 3 个真题修复与 rc1 后续功能）。
-- 如需复现 rc2 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.0.0-rc2 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。
+- 当前版本：**2.0.0（正式版）**（首个 2.0 正式版：在 rc2 的 347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包与 20 题真题回归（含 3 个真题修复）基础上收口版本，完成全量测试、Windows MSI/14 包打包、安装/界面入口/安装目录资源/卸载真机验收并发布正式版；功能范围覆盖 rc1 及后续全部能力——原生保存/打开对话框、报错注入 `sqli_err`、反射型 XSS `xss`、NoSQL/CRLF/HDR、AI 助手 / AI Security 工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排、按需方向包 / 离线全量包、手动做题 / 靶场入口与 VulnLab 首页优化、算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
+- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0（当前） → 2.1.0-beta1`。
+- 已在关键节点打标签并发布安装包；**`v2` 分支已推送并发布 `v2.0.0` GitHub 正式版（非 prerelease；Windows MSI `CTFkit-2.0.0-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；rc1 / rc2 历史发布记录保留在下方。
+- 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外（rc2 同时包含 3 个真题修复与 rc1 后续功能）。
+- 如需复现 2.0.0 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.0.0 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。
 
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0-rc2` 并完成真机复验：安装版窗口标题 `CTFkit 2.0 rc2`、安装目录 manifest（`version=2.0.0-rc2 / 347 工具 / 14 包 / 0 空哈希`）与品牌版本一致，安装目录资源跑 miniRSA Plan 命中 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`；rc1 已完成的安装 / 干净 PATH 启动 / 安装目录资源 XSS 与 sqli_err Plan / 6 个按需包离线导入卸载 / 静默卸载冒烟记录保留在「2.0.0-rc1 打包与发布」与 `screenshots_rc1_msi/REPORT.md`；rc2 已完成静默安装 / 启动窗口标题 / 安装目录 manifest 与 Plan / 静默卸载冒烟。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本；开发调试可用 `beta5\ctfkit-beta5\v2\app\src-tauri\target\debug\ctfkit-app.exe`（配合 `v2\app` 的 `npm run dev` 1420 端口），日常使用请安装发布页的 MSI。
+- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0` 并完成真机验收：安装版窗口标题 `CTFkit 2.0`、安装目录 manifest（`version=2.0.0 / 347 工具 / 14 包 / 0 空哈希`，SHA-256 `6E02B4F0…7BB3C8277`）与仓库一致，真实鼠标点击复验 Plan / 手动做题 / 靶场 / AI 安全入口，安装目录资源 7 个 Plan 场景（3 真题修复 + 4 新 Web 链）全部 PASS，静默卸载后 1.13.4 保留；详见 `screenshots_v2.0.0_accept/REPORT.md`。rc1 / rc2 的历史安装与验收记录保留在「2.0.0-rc1 / 2.0.0-rc2 打包与发布」及 `screenshots_rc1_msi/REPORT.md`、`screenshots_rc2_accept/REPORT.md`。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本；开发调试可用 `beta5\ctfkit-beta5\v2\app\src-tauri\target\debug\ctfkit-app.exe`（配合 `v2\app` 的 `npm run dev` 1420 端口），日常使用请安装发布页的 MSI。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；rc2 `manifest.v2.json` 的 14 个包 `sha256` 已全部回填并与 `releases_v2.0.0-rc2` 内 14 个 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排与 20 题真题回归集（含 3 个真题修复）已随 `2.0.0-rc2` 发布（347 工具 / 98 契约 / 15 条 Web 链 + 7 条文件链）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；代码签名/自动更新为后续范围（rc2 打包、MSI、按需包附件与 GitHub 预发布已完成）。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；`2.0.0` 的 `manifest.v2.json` 14 个包 `sha256` 已全部回填并与 `releases_v2.0.0` 内 14 个 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
+- 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排与 20 题真题回归集（含 3 个真题修复）随 `2.0.0-rc2` 纳入并随 **`2.0.0` 正式版**发布（347 工具 / 98 契约 / 15 条 Web 链 + 7 条文件链）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；代码签名/自动更新为后续范围（2.0.0 打包、MSI、按需包附件与 GitHub 正式版发布已完成）。
