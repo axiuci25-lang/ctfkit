@@ -11,7 +11,8 @@
     Save,
     Play,
     RefreshCw,
-    Code2
+    Code2,
+    FolderOpen
   } from 'lucide-svelte';
 
   function iconFor(path: string) {
@@ -69,8 +70,9 @@
     </div>
 
     <div class="row zip-row" style="gap: 4px;">
-      <input class="input input-sm grow" type="text" placeholder="做题包 zip 保存路径（可空=默认）" bind:value={app.zipDest} />
-      <button class="btn btn-xs" onclick={() => app.saveZip()}><Archive size={11} /> zip</button>
+      <input class="input input-sm grow" type="text" placeholder="做题包 zip 路径（可空=弹窗选择）" aria-label="做题包 zip 保存路径" bind:value={app.zipDest} />
+      <button class="btn btn-xs" aria-label="浏览做题包保存位置" title="打开系统保存对话框选择位置" onclick={() => app.browseZipDest()}><FolderOpen size={11} /></button>
+      <button class="btn btn-xs" aria-label="保存做题包 zip" title="保存做题包 zip（路径为空时弹出系统保存对话框）" onclick={() => app.saveZip()}><Archive size={11} /> zip</button>
     </div>
 
     <hr class="hairline" />

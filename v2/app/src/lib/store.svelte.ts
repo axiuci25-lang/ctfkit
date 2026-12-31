@@ -1260,12 +1260,54 @@ class AppState {
     }
   }
 
+  private defaultZipName(): string {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `ctfkit-pack-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
+  }
+
+  /** rc1：原生保存对话框（返回 null 表示用户取消） */
+  async pickSavePath(suggestedName: string, filterName: string, extensions: string[], title = 'CTFkit · 选择保存位置'): Promise<string | null> {
+    return invokeCmd<string | null>('pick_save_path', {
+      suggested_name: suggestedName,
+      filter_name: filterName,
+      extensions,
+      title
+    });
+  }
+
+  /** rc1：原生打开文件对话框（返回 null 表示用户取消） */
+  async pickOpenPath(filterName: string, extensions: string[], title = 'CTFkit · 选择文件'): Promise<string | null> {
+    return invokeCmd<string | null>('pick_open_path', {
+      filter_name: filterName,
+      extensions,
+      title
+    });
+  }
+
+  /** 手动 zip 路径输入框旁的「浏览…」：只选路径，不立即保存 */
+  async browseZipDest() {
+    try {
+      const current = this.zipDest.trim();
+      const suggested = current ? current.split(/[\\/]/).pop() || this.defaultZipName() : this.defaultZipName();
+      const picked = await this.pickSavePath(suggested, 'Zip 压缩包', ['zip'], 'CTFkit · 选择做题包保存位置');
+      if (picked) this.zipDest = picked;
+    } catch (e) {
+      this.toast('err', `打开保存对话框失败：${errorText(e)}`);
+    }
+  }
+
   async exportExp() {
     try {
-      const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('export_exp', {});
+      const dest = await this.pickSavePath('exp.py', 'Python 脚本', ['py'], 'CTFkit · 导出 exp.py');
+      if (!dest) {
+        this.toast('info', '已取消导出 exp.py');
+        return;
+      }
+      const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('export_exp', { dest });
       this.setSnapshot(res.workspace);
-      this.toast('ok', `已导出 ${res.path}`);
-      await this.openArtifact(res.path);
+      this.toast('ok', `已导出到 ${res.path}`);
+      await this.openArtifact('scripts/exp.py');
     } catch (e) {
       this.toast('err', `导出 exp.py 失败：${errorText(e)}`);
     }
@@ -1273,21 +1315,38 @@ class AppState {
 
   async exportWriteup() {
     try {
-      const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('export_writeup', {});
+      const dest = await this.pickSavePath('writeup.md', 'Markdown 报告', ['md'], 'CTFkit · 导出 writeup.md');
+      if (!dest) {
+        this.toast('info', '已取消导出 writeup.md');
+        return;
+      }
+      const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('export_writeup', { dest });
       this.setSnapshot(res.workspace);
-      this.toast('ok', `已导出 ${res.path}`);
-      await this.openArtifact(res.path);
+      this.toast('ok', `已导出到 ${res.path}`);
+      await this.openArtifact('writeup.md');
     } catch (e) {
       this.toast('err', `导出 writeup.md 失败：${errorText(e)}`);
     }
   }
 
   async saveZip() {
-    const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('save_zip', {
-      dest: this.zipDest.trim()
-    });
-    this.setSnapshot(res.workspace);
-    this.toast('ok', `做题包已保存：${res.path}`);
+    try {
+      let dest = this.zipDest.trim();
+      if (!dest) {
+        const picked = await this.pickSavePath(this.defaultZipName(), 'Zip 压缩包', ['zip'], 'CTFkit · 保存做题包');
+        if (!picked) {
+          this.toast('info', '已取消保存做题包');
+          return;
+        }
+        dest = picked;
+        this.zipDest = picked;
+      }
+      const res = await invokeCmd<{ path: string; workspace: WorkspaceSnapshot }>('save_zip', { dest });
+      this.setSnapshot(res.workspace);
+      this.toast('ok', `做题包已保存：${res.path}`);
+    } catch (e) {
+      this.toast('err', `保存做题包失败：${errorText(e)}`);
+    }
   }
 }
 

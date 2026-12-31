@@ -1,8 +1,8 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
-  import { formatBytes } from '$lib/logic';
+  import { formatBytes, errorText } from '$lib/logic';
   import type { PluginPackage } from '$lib/types';
-  import { Puzzle, X, CheckCircle2, CircleDashed, Cpu, PackageOpen, Trash2 } from 'lucide-svelte';
+  import { Puzzle, X, CheckCircle2, CircleDashed, Cpu, PackageOpen, Trash2, FolderOpen } from 'lucide-svelte';
 
   const packages = $derived(app.manifest?.packages ?? []);
   const defaultPkgs = $derived(packages.filter((p) => p.tier === 'default' || p.tier === 'core'));
@@ -40,6 +40,15 @@
 
   async function downloadPkg(p: PluginPackage) {
     await app.installPackage(p.id);
+  }
+
+  async function browseOfflineZip() {
+    try {
+      const picked = await app.pickOpenPath('离线包 Zip', ['zip'], 'CTFkit · 选择离线包 zip');
+      if (picked) offlinePath = picked;
+    } catch (e) {
+      app.toast('err', `打开文件选择对话框失败：${errorText(e)}`);
+    }
   }
 
   async function importOffline() {
@@ -193,7 +202,10 @@
         <div class="pkg-install-grid">
           <div class="pkg-field">
             <label class="field-hint" for="pkg-offline-path">离线 zip 路径</label>
-            <input id="pkg-offline-path" class="input input-sm mono" placeholder="D:\downloads\ctfkit-pack-academy.zip" bind:value={offlinePath} />
+            <div class="row" style="gap: 4px;">
+              <input id="pkg-offline-path" class="input input-sm mono grow" placeholder="D:\downloads\ctfkit-pack-academy.zip" bind:value={offlinePath} />
+              <button class="btn btn-sm" type="button" aria-label="浏览离线 zip 文件" title="打开系统文件选择对话框" onclick={browseOfflineZip}><FolderOpen size={12} /></button>
+            </div>
           </div>
           <div class="pkg-field">
             <label class="field-hint" for="pkg-offline-sha">SHA-256（manifest 已回填可留空）</label>

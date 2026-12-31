@@ -7,6 +7,25 @@
 - 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → rc1 → 2.0.0 → 2.1.0-beta1`
 - 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；本次**未发 Release / MSI**
 
+## 2026-12-31 · rc1 推进（基于 canary3，未升版本号）：原生保存 / 打开对话框
+
+### 本轮完成
+- **Tauri 原生对话框**：`v2/app/src-tauri/Cargo.toml` 新增 `tauri-plugin-dialog = "2"`（锁定 2.9.0 / rfd 0.18.0，Cargo.lock 同步）；`lib.rs` 初始化插件并注册三个 async 命令 `pick_save_path / pick_open_path / pick_folder_path`（保存 / 打开 / 文件夹；支持默认文件名、过滤器、标题，取消返回 `null`，结果路径统一转为字符串）。同步命令在主线程执行，改为 async 避免阻塞式对话框死锁。
+- **导出命令**：`export_exp(dest?)` / `export_writeup(dest?)` 保持工作区内产物生成（`scripts/exp.py`、`writeup.md`）不变；若传入用户选择的保存路径，`export_to_dest` 创建父目录并复制到目标路径，返回目标绝对路径；`dest` 为空仍返回工作区相对路径。`save_zip` 保持原语义，前端空路径时先弹原生保存框。
+- **前端**：`store.svelte.ts` 新增 `pickSavePath / pickOpenPath / browseZipDest / defaultZipName`，`exportExp / exportWriteup` 先弹保存对话框（`exp.py` / `writeup.md` 默认名与 `.py` / `.md` 过滤器），取消 toast「已取消导出…」且不新增产物，成功后打开工作区对应产物；`saveZip` 空路径弹原生保存框并回填 `zipDest`，手填路径继续直接保存。`ArtifactsPanel.svelte` zip 行新增「浏览」按钮并更新占位提示；`PluginPanel.svelte` 离线 zip 输入框新增「浏览」按钮（原生打开框筛选 `离线包 Zip (*.zip)`）并保留手填输入框。
+- **Mock / 测试**：`mock.ts` 增加 `pick_save_path / pick_open_path / pick_folder_path`（`dialogOverride` 可模拟取消或选定路径，`dialogCalls` 记录调用）、`export_*` 支持 `dest` 并返回对应路径；`views.test.ts` 新增「rc1 原生保存 / 打开对话框」4 个测试（保存框参数与导出路径、取消、zip 空路径弹窗/手填直存/取消、浏览按钮与插件回填）；前端测试数 40 → 44。
+
+### 验证
+- **前端（Windows）**：`npx vitest run` → **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`npx svelte-check --tsconfig ./tsconfig.json` → **0 errors / 24 warnings**；`npx vite build` 成功。
+- **Rust / Tauri（Windows）**：`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）；未改动 Rust core，沿用 canary3 基线 29 unit + 12 invariants = 41 passed。
+- **Windows 真机复验（PC-20261228QECA）**：
+  - 通过真机 CDP 在 UI 发起 SQLi 一把梭并确认授权，命中 `flag{l4b_union_1s_e4sy}`（22 事实）后展开产物面板，点击「导出 exp.py」：弹出 `#32770` 原生保存框，标题 `CTFkit · 导出 exp.py`，默认名 `exp.py`，过滤器 `Python 脚本 (*.py)`；Win32 设置路径 `dialog_test_out\exp_dialog_ok.py` 并点击保存，文件落盘 2167 B，编辑器自动打开 `scripts/exp.py` 并载入脚本；再次打开后点取消，toast 显示「已取消导出 exp.py」，产物列表不变。
+  - 点击「导出 writeup」：原生保存框 `CTFkit · 导出 writeup.md` / 默认 `writeup.md` / `Markdown 报告 (*.md)`；保存 `writeup_dialog_ok.md` 9781 B，含 `flag{l4b_union_1s_e4sy}` 与 `orderby_probe`；编辑器打开 `writeup.md`。
+  - 清空 zip 路径后点击保存做题包：原生保存框 `CTFkit · 保存做题包`，默认名 `ctfkit-pack-20261231-135553.zip`、过滤器 `Zip 压缩包 (*.zip)`；保存 `pack_dialog_ok.zip` 13064 B（11 entries，含 `writeup.md`、`scripts/exp.py`、`.ctfkit/facts.json` 等），toast「做题包已保存：…」，`zipDest` 回填保存路径；手填 `typed_zip_ok.zip` 后直接落盘、未弹任何 `#32770` 对话框。
+  - 插件包面板点击「浏览离线 zip 文件」：弹出 `CTFkit · 选择离线包 zip`，筛选 `离线包 Zip (*.zip)`；选定 `test_payloads\academy-payload.zip` 后 `#pkg-offline-path` 回填该路径。
+  - 真机测试临时加入 `additionalBrowserArgs: "--remote-debugging-port=9222 --remote-allow-origins=*"`，完成后已移除并重建干净 `ctfkit-app.exe`（6.14s）；停止 Vite / VulnLab / ctfkit-app，1420/8899/9222 无监听；截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）。
+- **版本与发布**：保持 `2.0.0-canary3` 不升版本号（rc1 剩余清单未完成：旧 1.x 数据导入、Windows `py -3` 精确参数、更多 Web 链、AI 助手、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包 SHA-256 回填）；提交并推送 `v2` 分支，未动 main、未打包 MSI、未发 Release。
+
 ## 2026-12-31 · 2.0.0-canary3（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
 
 ### 本轮完成

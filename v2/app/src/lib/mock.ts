@@ -202,6 +202,9 @@ export class MockBackend {
     hint: '本地靶场未启动（浏览器 Mock）'
   };
   installedPackages: Record<string, { version: string; sha256: string; source: string; installed_at: number; file_count: number; bytes: number }> = {};
+  /** rc1 测试钩子：undefined=自动生成路径；null=模拟用户取消；字符串=模拟用户选定路径 */
+  dialogOverride: string | null | undefined = undefined;
+  dialogCalls: { cmd: string; args: Record<string, unknown> }[] = [];
 
   packageStatusFor(p: PluginPackage): PackageStatus {
     const builtin = p.tier === 'core' || p.tier === 'default';
@@ -1034,13 +1037,27 @@ export class MockBackend {
         // C1：与 Rust Tauri write_file 同构，返回 WorkspaceSnapshot 本体（不是 {path, workspace}）
         return this.snapshot() as T;
       }
+      case 'pick_save_path':
+      case 'pick_open_path':
+      case 'pick_folder_path': {
+        this.dialogCalls.push({ cmd, args });
+        if (this.dialogOverride !== undefined) return this.dialogOverride as T;
+        if (cmd === 'pick_save_path') {
+          const name = String(args.suggested_name ?? 'ctfkit-export.txt').replace(/[\\/]/g, '_');
+          return `/tmp/ctfkit-demo/${name}` as T;
+        }
+        if (cmd === 'pick_open_path') return '/tmp/ctfkit-demo/ctfkit-pack-academy.zip' as T;
+        return '/tmp/ctfkit-demo' as T;
+      }
       case 'export_exp': {
         const e = this.export_exp();
-        return { path: e.path, workspace: this.snapshot() } as T;
+        const dest = String(args.dest ?? '').trim();
+        return { path: dest || e.path, workspace: this.snapshot() } as T;
       }
       case 'export_writeup': {
         const e = this.export_writeup();
-        return { path: e.path, workspace: this.snapshot() } as T;
+        const dest = String(args.dest ?? '').trim();
+        return { path: dest || e.path, workspace: this.snapshot() } as T;
       }
       case 'save_zip': {
         const p = this.save_zip(String(args.dest ?? ''));

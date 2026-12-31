@@ -18,6 +18,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ctfkit-core = { path = "../../core" }
+tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 # 用户自备 AI API Key：Windows 存 Credential Manager（不写配置文件），支持清除

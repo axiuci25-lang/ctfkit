@@ -11,12 +11,14 @@ use ctfkit_core::solver::{Session, SqliOutcome};
 use ctfkit_core::workspace::{Workspace, WorkspaceSnapshot};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::fs;
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{LogicalPosition, LogicalSize, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 struct LabProcess {
     child: Child,
@@ -410,24 +412,156 @@ fn write_file(state: tauri::State<'_, AppState>, path: String, content: String) 
     })
 }
 
+// ---------------- rc1：原生文件对话框 ----------------
+
+fn dialog_file_filter(filter_name: Option<String>, extensions: Option<Vec<String>>) -> Option<(String, Vec<String>)> {
+    let exts: Vec<String> = extensions
+        .unwrap_or_default()
+        .into_iter()
+        .map(|e| e.trim().trim_start_matches('.').to_string())
+        .filter(|e| !e.is_empty())
+        .collect();
+    if exts.is_empty() {
+        return None;
+    }
+    let name = filter_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "文件".to_string());
+    Some((name, exts))
+}
+
+fn dialog_path_to_string(fp: tauri_plugin_dialog::FilePath) -> Result<String, String> {
+    fp.into_path()
+        .map(|p| p.to_string_lossy().to_string())
+        .map_err(|e| format!("无法解析所选路径：{e}"))
+}
+
+/// rc1：打开系统原生保存对话框；取消返回 null。使用 async 命令避免在主线程上调用阻塞式对话框。
 #[tauri::command(rename_all = "snake_case")]
-fn export_exp(state: tauri::State<'_, AppState>) -> Result<PathResponse, String> {
+async fn pick_save_path(
+    app: tauri::AppHandle,
+    suggested_name: Option<String>,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+    title: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut dlg = app
+        .dialog()
+        .file()
+        .set_title(title.unwrap_or_else(|| "CTFkit · 选择保存位置".to_string()));
+    if let Some(name) = suggested_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        dlg = dlg.set_file_name(name);
+    }
+    if let Some((name, exts)) = dialog_file_filter(filter_name, extensions) {
+        let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
+        dlg = dlg.add_filter(name, &refs);
+    }
+    match dlg.blocking_save_file() {
+        None => Ok(None),
+        Some(fp) => dialog_path_to_string(fp).map(Some),
+    }
+}
+
+/// rc1：打开原生文件选择对话框（离线包 zip 等）；取消返回 null。
+#[tauri::command(rename_all = "snake_case")]
+async fn pick_open_path(
+    app: tauri::AppHandle,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+    title: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut dlg = app
+        .dialog()
+        .file()
+        .set_title(title.unwrap_or_else(|| "CTFkit · 选择文件".to_string()));
+    if let Some((name, exts)) = dialog_file_filter(filter_name, extensions) {
+        let refs: Vec<&str> = exts.iter().map(String::as_str).collect();
+        dlg = dlg.add_filter(name, &refs);
+    }
+    match dlg.blocking_pick_file() {
+        None => Ok(None),
+        Some(fp) => dialog_path_to_string(fp).map(Some),
+    }
+}
+
+/// rc1：打开原生文件夹选择对话框；取消返回 null。
+#[tauri::command(rename_all = "snake_case")]
+async fn pick_folder_path(
+    app: tauri::AppHandle,
+    title: Option<String>,
+) -> Result<Option<String>, String> {
+    let dlg = app
+        .dialog()
+        .file()
+        .set_title(title.unwrap_or_else(|| "CTFkit · 选择文件夹".to_string()));
+    match dlg.blocking_pick_folder() {
+        None => Ok(None),
+        Some(fp) => dialog_path_to_string(fp).map(Some),
+    }
+}
+
+fn export_to_dest(src: &Path, dest: Option<String>) -> Result<PathBuf, String> {
+    let dest = dest.unwrap_or_default();
+    let dest = dest.trim();
+    if dest.is_empty() {
+        return Ok(src.to_path_buf());
+    }
+    let dest_path = PathBuf::from(dest);
+    if dest_path == src {
+        return Ok(dest_path);
+    }
+    if let Some(parent) = dest_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("创建保存目录失败：{e}"))?;
+        }
+    }
+    fs::copy(src, &dest_path)
+        .map_err(|e| format!("写入 {} 失败：{e}", dest_path.display()))?;
+    Ok(dest_path)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn export_exp(
+    state: tauri::State<'_, AppState>,
+    dest: Option<String>,
+) -> Result<PathResponse, String> {
     state.with_session(|s| {
-        let p = s.export_exp()?;
-        // B3：返回工作区相对路径（如 scripts/exp.py），前端 openArtifact → read_file 才能通过 safe_join
+        let workspace_path = s.export_exp()?;
+        let out_path = export_to_dest(&workspace_path, dest)?;
+        // dest 为空返回工作区相对路径（scripts/exp.py）；指定外部保存路径时返回用户选择的绝对路径
+        let path = if out_path == workspace_path {
+            s.ws.relative_path(&out_path)
+        } else {
+            out_path.to_string_lossy().to_string()
+        };
         Ok(PathResponse {
-            path: s.ws.relative_path(&p),
+            path,
             workspace: snap(s),
         })
     })
 }
 
 #[tauri::command(rename_all = "snake_case")]
-fn export_writeup(state: tauri::State<'_, AppState>) -> Result<PathResponse, String> {
+fn export_writeup(
+    state: tauri::State<'_, AppState>,
+    dest: Option<String>,
+) -> Result<PathResponse, String> {
     state.with_session(|s| {
-        let p = s.ws.export_writeup(None)?;
+        let workspace_path = s.ws.export_writeup(None)?;
+        let out_path = export_to_dest(&workspace_path, dest)?;
+        let path = if out_path == workspace_path {
+            s.ws.relative_path(&out_path)
+        } else {
+            out_path.to_string_lossy().to_string()
+        };
         Ok(PathResponse {
-            path: s.ws.relative_path(&p),
+            path,
             workspace: snap(s),
         })
     })
@@ -865,6 +999,7 @@ fn fit_window_to_work_area(window: &tauri::WebviewWindow) {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let state = AppState::init(app.handle())
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
@@ -902,6 +1037,9 @@ pub fn run() {
             run_script,
             read_file,
             write_file,
+            pick_save_path,
+            pick_open_path,
+            pick_folder_path,
             export_exp,
             export_writeup,
             save_zip,

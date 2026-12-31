@@ -7,6 +7,7 @@ import CommandPalette from './CommandPalette.svelte';
 import ToolboxView from './ToolboxView.svelte';
 import LabView from './LabView.svelte';
 import PluginPanel from './PluginPanel.svelte';
+import ArtifactsPanel from './ArtifactsPanel.svelte';
 import Page from '../../routes/+page.svelte';
 import { app } from '$lib/store.svelte';
 import { mockBackend } from '$lib/mock';
@@ -79,6 +80,9 @@ beforeEach(async () => {
   app.packageBusyId = null;
   app.packageError = null;
   mockBackend.installedPackages = {};
+  mockBackend.dialogOverride = undefined;
+  mockBackend.dialogCalls = [];
+  app.zipDest = '';
   app.toasts = [];
 });
 
@@ -438,5 +442,82 @@ describe('插件包管理（下载 / 离线导入 / 卸载）', () => {
     const dlBtn = [...academy.querySelectorAll('button')].find((b) => b.textContent?.includes('下载安装')) as HTMLButtonElement;
     expect(dlBtn.disabled).toBe(true);
     expect(academy.textContent).toContain('manifest 尚未回填 SHA-256');
+  });
+});
+
+describe('rc1 原生保存 / 打开对话框', () => {
+  it('导出 exp.py 与 writeup.md 先弹保存对话框，再把用户路径传给后端并保留工作区编辑器文件', async () => {
+    await app.init();
+    await app.exportExp();
+    expect(mockBackend.dialogCalls[0]?.cmd).toBe('pick_save_path');
+    expect(mockBackend.dialogCalls[0]?.args.suggested_name).toBe('exp.py');
+    expect(mockBackend.dialogCalls[0]?.args.extensions).toEqual(['py']);
+    expect(app.activeArtifact).toBe('scripts/exp.py');
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes('/tmp/ctfkit-demo/exp.py'))).toBe(true);
+
+    await app.exportWriteup();
+    expect(mockBackend.dialogCalls[1]?.args.suggested_name).toBe('writeup.md');
+    expect(mockBackend.dialogCalls[1]?.args.extensions).toEqual(['md']);
+    expect(app.activeArtifact).toBe('writeup.md');
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes('/tmp/ctfkit-demo/writeup.md'))).toBe(true);
+  });
+
+  it('取消保存对话框时不执行导出、不新增产物并提示已取消', async () => {
+    await app.init();
+    const before = app.artifacts.length;
+    mockBackend.dialogOverride = null;
+    await app.exportExp();
+    expect(app.artifacts.length).toBe(before);
+    expect(app.toasts.some((t) => t.kind === 'info' && t.text.includes('已取消导出 exp.py'))).toBe(true);
+
+    mockBackend.dialogOverride = null;
+    await app.exportWriteup();
+    expect(app.artifacts.length).toBe(before);
+    expect(app.toasts.some((t) => t.kind === 'info' && t.text.includes('已取消导出 writeup.md'))).toBe(true);
+  });
+
+  it('zip 路径为空时弹原生保存框并回填；手填路径则直接保存且不再弹窗', async () => {
+    await app.init();
+    await app.saveZip();
+    expect(mockBackend.dialogCalls.length).toBe(1);
+    expect(mockBackend.dialogCalls[0]?.cmd).toBe('pick_save_path');
+    expect(String(mockBackend.dialogCalls[0]?.args.suggested_name)).toMatch(/^ctfkit-pack-\d{8}-\d{6}\.zip$/);
+    expect(app.zipDest).toMatch(/^\/tmp\/ctfkit-demo\/ctfkit-pack-\d{8}-\d{6}\.zip$/);
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes(app.zipDest))).toBe(true);
+
+    mockBackend.dialogCalls = [];
+    app.zipDest = 'D:\\reports\\my-pack.zip';
+    await app.saveZip();
+    expect(mockBackend.dialogCalls.length).toBe(0);
+    expect(app.toasts.some((t) => t.kind === 'ok' && t.text.includes('D:\\reports\\my-pack.zip'))).toBe(true);
+
+    // 取消 zip 保存对话框：不保存、不改路径
+    app.zipDest = '';
+    mockBackend.dialogOverride = null;
+    await app.saveZip();
+    expect(app.zipDest).toBe('');
+    expect(app.toasts.some((t) => t.kind === 'info' && t.text.includes('已取消保存做题包'))).toBe(true);
+  });
+
+  it('产物面板「浏览」按钮只选择 zip 保存位置；插件面板「浏览」按钮用原生打开框回填离线 zip', async () => {
+    await app.init();
+    mountComp(ArtifactsPanel);
+    const browseBtn = document.querySelector('button[aria-label="浏览做题包保存位置"]') as HTMLButtonElement;
+    expect(browseBtn).toBeTruthy();
+    browseBtn.click();
+    await tick(20);
+    expect(mockBackend.dialogCalls[0]?.cmd).toBe('pick_save_path');
+    expect(app.zipDest).toMatch(/^\/tmp\/ctfkit-demo\/ctfkit-pack-\d{8}-\d{6}\.zip$/);
+
+    mockBackend.dialogCalls = [];
+    app.pluginOpen = true;
+    mountComp(PluginPanel);
+    await tick(50);
+    const openBtn = document.querySelector('button[aria-label="浏览离线 zip 文件"]') as HTMLButtonElement;
+    expect(openBtn).toBeTruthy();
+    openBtn.click();
+    await tick(20);
+    expect(mockBackend.dialogCalls[0]?.cmd).toBe('pick_open_path');
+    expect((document.querySelector('#pkg-offline-path') as HTMLInputElement).value).toBe('/tmp/ctfkit-demo/ctfkit-pack-academy.zip');
   });
 });

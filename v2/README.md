@@ -4,6 +4,21 @@
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
 > 按用户确认：旧 Kotlin 界面采用「先做 Tauri 原型再决定」——等原型验收后再决定是否彻底切换。
 > 本次更新为 **2.0.0-canary3 节点**：在 canary2（手动做题 / 靶场入口 + VulnLab 首页优化 + CTF 真题精选）基础上，接入方向包 / 离线全量包的 GitHub Releases 下载、SHA-256 校验、本地缓存、离线 zip 导入与卸载；版本号统一到 `2.0.0-canary3` 并重建 manifest；仍在 `v2` 分支，**未动 main、未发 Release / MSI**。
+> **rc1 推进中（2026-12-31，基于 canary3，暂未升版本号）**：接入 `tauri-plugin-dialog` 原生保存 / 打开 / 文件夹对话框，`exp.py` / `writeup.md` / 做题包 zip 导出与插件离线 zip 选择改为系统原生对话框，同时保留可手动输入的路径输入框。详见下方「rc1 推进」。
+
+## rc1 推进（基于 canary3，暂未升版本号）— 原生保存 / 打开对话框
+
+- **Rust / Tauri**：`v2/app/src-tauri/Cargo.toml` 新增 `tauri-plugin-dialog = "2"`（锁定 2.9.0），`lib.rs` 注册插件并新增三个 async 命令：`pick_save_path(suggested_name, filter_name, extensions, title?)`、`pick_open_path(filter_name, extensions, title?)`、`pick_folder_path(title?)`；使用插件阻塞 API 在异步命令线程中调用系统对话框，取消返回 `null`，`FilePath` 统一转字符串回传。
+- **导出接入**：`export_exp(dest?)` / `export_writeup(dest?)` 仍先生成工作区产物（保证产物列表与编辑器有 `scripts/exp.py` / `writeup.md`），若传入用户选定路径则复制到该路径并返回绝对路径；不传时保持返回工作区相对路径，兼容旧调用。`save_zip` 仍支持手填路径直接保存，路径为空时前端弹原生保存框（默认名 `ctfkit-pack-YYYYMMDD-HHMMSS.zip`）。
+- **前端交互**：`store.svelte.ts` 新增 `pickSavePath / pickOpenPath / browseZipDest`；`exportExp / exportWriteup` 先弹原生保存对话框（默认名与 .py / .md 过滤器），取消时 toast「已取消导出…」且不产生导出；`saveZip` 在路径为空时弹原生保存对话框、成功后回填 `zipDest`。产物面板 zip 行新增「浏览…」按钮（只选路径不保存），保留可见手填路径输入框；插件面板离线 zip 路径新增「浏览」按钮（原生打开框内筛选 `离线包 Zip (*.zip)` 并回填），仍保留手填输入框。
+- **Mock / 测试**：`MockBackend` 支持三个 `pick_*` 命令（可注入 `dialogOverride` 模拟取消/选定路径）与 `export_exp/export_writeup` 的 `dest` 参数；`views.test.ts` 新增 4 个测试覆盖导出走保存框、取消不导出、zip 空路径弹窗/手填路径直存、产物与插件浏览按钮回填。前端 **44 passed（4 files：views 10 / layout 6 / settings 3 / logic 25）**；`svelte-check` **0 errors / 24 warnings**；`vite build` 成功。Rust core 未改动，沿用 canary3 基线 29 unit + 12 invariants = 41 passed。
+- **Windows 真机复验（2026-12-31，PC-20261228QECA）**：`cargo build` 成功（仅 `.rsrc merge failure` 链接警告）。真机 CDP + Win32 对话框自动化实测：
+  - 导出 `exp.py`：弹出系统保存框 `CTFkit · 导出 exp.py`，默认文件名 `exp.py`，过滤器 `Python 脚本 (*.py)`；保存到 `dialog_test_out\exp_dialog_ok.py`（2167 B）成功，编辑器自动打开工作区 `scripts/exp.py` 并载入内容；取消对话框时 toast「已取消导出 exp.py」且不新增产物。
+  - 导出 `writeup.md`：弹出 `CTFkit · 导出 writeup.md`，默认 `writeup.md`，过滤器 `Markdown 报告 (*.md)`；保存 9781 B 外部文件，内容含 `flag{l4b_union_1s_e4sy}` 与 `orderby_probe`。
+  - 保存做题包：`zipDest` 为空时弹 `CTFkit · 保存做题包`，默认 `ctfkit-pack-20261231-135553.zip`、过滤器 `Zip 压缩包 (*.zip)`；保存 `pack_dialog_ok.zip`（13064 B，11 entries：`writeup.md`、`scripts/exp.py`、`.ctfkit/facts.json` 等），`zipDest` 回填保存路径并 toast 保存成功；手填路径 `typed_zip_ok.zip` 直接落盘不弹窗。
+  - 插件离线包：插件面板点击「浏览离线 zip 文件」弹 `CTFkit · 选择离线包 zip`，过滤器 `离线包 Zip (*.zip)`；选定 `test_payloads\academy-payload.zip` 后 `#pkg-offline-path` 回填该路径。
+  - 截图存 Windows 项目目录 `screenshots_rc1_dialogs/`（6 张）；测试后已移除临时 CDP `additionalBrowserArgs` 并重建干净 `ctfkit-app.exe`，停止 Vite / VulnLab / 应用进程，1420/8899/9222 端口释放。
+- **rc1 剩余清单（未完成）**：旧 1.x 数据导入（收藏 / runs / 学院靶场进度）、Windows 运行时 `py -3` 精确参数、更多 Web 链（报错 / NoSQL / CRLF / HDR、xss/auto_scan 纳入链）、AI 助手与 AI Security 工作台、Reverse/Pwn 编排、真题回归集、打包/签名/自动更新、按需包附件与 manifest SHA-256 回填。
 
 ## canary3 本次变更（插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入）
 
@@ -230,7 +245,7 @@ Linux（具备依赖时）：`sudo apt install libwebkit2gtk-4.1-dev libgtk-3-de
 # Rust：20 unit + 12 invariants = 32 passed
 cd v2/core && PATH="$HOME/.cargo/bin:$PATH" cargo test -- --test-threads=1
 
-# 前端：25 logic + 3 settings + 6 DOM/布局 + 4 视图/靶场回归（views.test.ts，jsdom）= 38 passed + 类型检查 + 生产构建
+# 前端：25 logic + 3 settings + 6 DOM/布局 + 10 视图/靶场/插件/rc1 对话框回归（views.test.ts，jsdom）= 44 passed + 类型检查 + 生产构建
 cd v2/app && npm run check && npx vitest run && npm run build
 
 # VulnLab 相关回归：7 + 6 + 4 + 4 + 4 = 25 passed
@@ -255,4 +270,4 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
 - 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；当前 canary3 `manifest.v2.json` 中 `sha256` 仍为 null（未发布附件），因此下载按钮在真实应用里禁用并提示用「离线包 / 镜像安装」手动提供校验值；发布版需打包上传 GitHub Releases 附件并回填校验值。当前 340 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
-- 原生保存对话框未接；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续 beta 范围。
+- 原生保存 / 打开对话框已接入（rc1 推进，基于 canary3，暂未升版本号）；旧 1.x 数据导入未接；Pwn/Crypto/Reverse/Misc/Traffic/AI Security 方向工作流、真题回归集、打包/签名/自动更新为后续范围。
