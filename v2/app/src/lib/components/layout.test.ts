@@ -76,7 +76,7 @@ describe('beta2 Raycast GUI DOM 回归', () => {
     // beta5：纯图标按钮加清晰文字标签（窄屏 CSS 自动收起），不再让用户猜图标
     expect(rightBtns.some((b) => b.textContent?.includes('设置'))).toBe(true);
     expect(shell.querySelector('.brand-name')?.textContent).toContain('CTFkit');
-    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.1.0-beta2.1');
+    expect(shell.querySelector('.brand-ver')?.textContent).toContain('2.1.0-beta3');
     expect(shell.querySelectorAll('.topbar-left .icon-btn').length).toBeGreaterThanOrEqual(3);
     expect(shell.querySelector('.topbar-left .tb-label')?.textContent).toContain('事实');
     // beta5：全局信息密度开关（简洁 / 完整），默认简洁并持久化

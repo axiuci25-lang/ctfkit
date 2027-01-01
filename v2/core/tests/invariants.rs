@@ -82,8 +82,8 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta2.1");
-    assert_eq!(m.tools.len(), 347, "331 个 1.x 工具 + beta2/rc1/rc2 新增 16 个 Web 链工具");
+    assert_eq!(m.app.version, "2.1.0-beta3");
+    assert_eq!(m.tools.len(), 358, "331 个 1.x 工具 + beta2 新增 16 个 Web 链工具 + beta3 新增 11 个 Reverse 深度/Pwn 堆工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
         "bool_compare", "bool_engine", "time_calibrate", "time_engine", "schema_dump",
@@ -146,6 +146,34 @@ fn manifest_v2_sqli_contracts_complete() {
     for k in ["target.url", "target.param", "sqli.columns", "sqli.echo_col"] {
         assert!(producers.contains(&k), "没有工具 consumes {k}");
     }
+    // 2.1.0-beta3：Reverse 深度 7 个 + Pwn 堆 4 个工具及契约完整
+    let beta3_ids = [
+        "rev_deep_triage", "rev_godot_pck", "rev_unity_meta", "rev_dotnet_meta",
+        "rev_pyinstaller", "rev_flutter_scan", "rev_ghidra_headless",
+        "pwn_heap_triage", "pwn_heap_planner", "pwn_heap_template", "pwn_safe_link_calc",
+    ];
+    for id in beta3_ids {
+        let t = m.tool(id).unwrap_or_else(|| panic!("缺少 beta3 工具 {id}"));
+        assert!(t.entry.starts_with("v2/tools/"), "{id} 入口应在 v2/tools: {}", t.entry);
+        assert!(repo.join(&t.entry).exists(), "{id} 脚本不存在: {}", t.entry);
+        assert!(t.args.iter().any(|a| a.key == "json"), "{id} 缺 json 开关");
+        assert!(!t.contract.consumes.is_empty(), "{id} 缺 consumes");
+        // 下拉预设参数必须保留自定义文字输入框（allowCustom=true）
+        for a in &t.args {
+            if a.typ == "select" {
+                assert!(a.allow_custom, "{}.{} 是 select 但未允许自定义输入", id, a.key);
+                assert!(!a.options.is_empty(), "{}.{} select 缺少预设选项", id, a.key);
+            }
+        }
+    }
+    let triage = m.tool("pwn_heap_triage").unwrap();
+    assert!(triage.contract.produces.iter().any(|p| p.key == "pwn.heap_primitive"));
+    assert_eq!(triage.contract.direction.as_deref(), Some("pwn"));
+    let planner = m.tool("pwn_heap_planner").unwrap();
+    assert!(planner.contract.consumes.iter().any(|c| c.key == "pwn.heap_technique" && c.arg == "technique"));
+    let deep = m.tool("rev_deep_triage").unwrap();
+    assert_eq!(deep.contract.direction.as_deref(), Some("reverse"));
+    assert!(deep.contract.produces.iter().any(|p| p.key == "rev.family"));
 }
 
 #[test]
@@ -1454,6 +1482,168 @@ fn plan_engine_pwn_template_ignores_previous_workspace_flag_and_stale_rev_facts(
     assert_eq!(s.ws.facts.get("pwn.exp_style"), Some("ret2libc"));
     assert!(ws_root.join("scripts").join("exp.py").exists());
     assert!(validate_plan_dag(&plan2));
+    s.ws.close().unwrap();
+}
+
+fn write_godot_fixture(ws_root: &Path, name: &str, with_flag: bool) -> PathBuf {
+    let p = ws_root.join(name);
+    let p_fwd = p.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let entries = if with_flag {
+        r#"[("res://scripts/main.gd", b'extends Node\nfunc _ready():\n    print("hello godot")\n', 0), ("res://flag.txt", b"flag{deep_godot_plan_8d2f}\n", 0)]"#
+    } else {
+        r#"[("res://scripts/main.gd", b'extends Node\nfunc _ready():\n    print("hello godot")\n', 0), ("res://readme.txt", b"benign bundled note\n", 0)]"#
+    };
+    let script = format!(
+        "import sys\nsys.path.insert(0, r'{tests_dir}')\nfrom test_beta3_reverse_tools import build_godot_pck\npck = build_godot_pck({entries})\nopen(r'{p_fwd}', 'wb').write(pck)\n"
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run godot fixture generator");
+    assert!(st.success(), "生成 Godot PCK 夹具失败：{name}");
+    assert!(p.is_file());
+    p
+}
+
+fn write_flutter_fixture(ws_root: &Path, name: &str, flag: &str) -> PathBuf {
+    let p = ws_root.join(name);
+    let p_fwd = p.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let script = format!(
+        "import sys\nsys.path.insert(0, r'{tests_dir}')\nfrom test_beta3_reverse_tools import write_flutter_apk\nwrite_flutter_apk(r'{p_fwd}', flag={flag:?})\n"
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run flutter fixture generator");
+    assert!(st.success(), "生成 Flutter APK 夹具失败：{name}");
+    assert!(p.is_file());
+    p
+}
+
+fn write_heap_fixture(ws_root: &Path, name: &str, glibc_minor: &str) -> PathBuf {
+    let p = ws_root.join(name);
+    let p_fwd = p.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let script = format!(
+        "import sys\nsys.path.insert(0, r'{tests_dir}')\nfrom test_beta3_pwn_heap_tools import build_heap_elf\nopen(r'{p_fwd}', 'wb').write(build_heap_elf(canary=True, glibc_ver=b'{glibc_minor}'))\n"
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run heap fixture generator");
+    assert!(st.success(), "生成 Pwn 堆 ELF 夹具失败：{name}");
+    assert!(p.is_file());
+    p
+}
+
+#[test]
+fn plan_engine_reverse_deep_godot_pck_followups_and_flutter_flag() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let pck = write_godot_fixture(&ws_root, "chall.pck", false);
+    let target = pck.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(plan_input(&target, "深度逆向", "Godot PCK 多载体深度分析"), None);
+    match &out {
+        SqliOutcome::Done { message } => assert!(message.contains("Reverse 深度分析完成"), "Done message: {message}"),
+        other => panic!(
+            "Reverse 深度链应 Done，实际: {other:?}；actions={:?}；hyps={:?}",
+            s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(100).collect::<String>())).collect::<Vec<_>>(),
+            s.ws.plan.as_ref().map(|p| p.hypotheses.iter().map(|h| (h.chain.clone(), format!("{:?}", h.status), h.response_diff, h.confidence, h.score)).collect::<Vec<_>>())
+        ),
+    }
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("reverse_deep"));
+    assert_eq!(s.ws.facts.get("rev.deep_primary"), Some("godot-pck"));
+    assert!(s.ws.facts.get("rev.kind").unwrap_or("").contains("Godot"), "rev.kind={:?}", s.ws.facts.get("rev.kind"));
+    assert!(s.ws.facts.get("rev.recommended_tools").unwrap_or("").contains("rev_godot_pck"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in ["rev_deep_triage", "rev_godot_pck", "strings_scan"] {
+        assert!(tools.contains(&t), "Reverse 深度链应执行 {t}，实际: {tools:?}");
+    }
+    assert!(plan.nodes.iter().any(|n| n.tool.as_deref() == Some("rev_godot_pck") && n.action_id.is_some()));
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Reverse 深度 Plan DAG 必须无环");
+
+    // Flutter APK 内嵌 flag：显式 reverse_deep 应直接 FlagFound
+    let apk = write_flutter_fixture(&ws_root, "app.apk", "flag{deep_flutter_plan_3c7a}");
+    let out2 = s.plan_start_with_budget(plan_input(&apk.to_string_lossy(), "reverse_deep", "Flutter APK 逆向"), None);
+    let flag2 = match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => flag.clone(),
+        other => panic!(
+            "Flutter APK 深度链应命中 flag，实际: {other:?}；actions={:?}",
+            s.ws.actions.iter().rev().take(6).map(|a| (a.tool.clone(), a.status.clone(), a.flag.clone())).collect::<Vec<_>>()
+        ),
+    };
+    assert_eq!(flag2, "flag{deep_flutter_plan_3c7a}");
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan2.detected.chain.as_deref(), Some("reverse_deep"));
+    assert_plan_no_pending(&plan2);
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_pwn_heap_triage_planner_template_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let elf = write_heap_fixture(&ws_root, "heap231.elf", "2.31");
+    let target = elf.to_string_lossy().to_string();
+    // 用别名「堆」触发 pwn_heap 链
+    let out = s.plan_start_with_budget(plan_input(&target, "堆", "菜单式堆题 tcache 利用"), None);
+    match &out {
+        SqliOutcome::Done { message } => assert!(message.contains("Pwn 堆利用 Plan 完成") && message.contains("scripts/exp.py"), "Done message: {message}"),
+        other => panic!(
+            "Pwn 堆链应 Done，实际: {other:?}；actions={:?}；hyps={:?}",
+            s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(120).collect::<String>())).collect::<Vec<_>>(),
+            s.ws.plan.as_ref().map(|p| p.hypotheses.iter().map(|h| (h.chain.clone(), format!("{:?}", h.status), h.response_diff, h.confidence, h.score)).collect::<Vec<_>>())
+        ),
+    }
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("pwn_heap"));
+    assert_eq!(s.ws.facts.get("pwn.heap_mode"), Some("heap"));
+    assert_eq!(s.ws.facts.get("pwn.heap_primitive"), Some("tcache_poison"));
+    assert_eq!(s.ws.facts.get("pwn.heap_technique"), Some("tcache_poison"));
+    assert_eq!(s.ws.facts.get("pwn.heap_target"), Some("__free_hook"));
+    assert_eq!(s.ws.facts.get("pwn.heap_libc"), Some("2.31(min)"));
+    assert_eq!(s.ws.facts.get("pwn.heap_safe_linking"), Some("off"));
+    assert_eq!(s.ws.facts.get("pwn.exp_path"), Some("scripts/exp.py"));
+    assert_eq!(s.ws.facts.get("pwn.exp_style"), Some("tcache_poison"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in ["pwn_heap_triage", "pwn_heap_planner", "pwn_heap_template"] {
+        assert!(tools.contains(&t), "Pwn 堆链应执行 {t}，实际: {tools:?}");
+        assert!(s.ws.actions.iter().any(|a| a.tool == t && a.status == "ok"), "{t} 应运行成功");
+    }
+    let body = std::fs::read_to_string(ws_root.join("scripts").join("exp.py")).expect("应写出 scripts/exp.py");
+    assert!(body.contains("from pwn import *"), "模板应为 pwntools 骨架");
+    assert!(body.contains("TECHNIQUE = 'tcache_poison'"), "模板应写入技术: {}", body.chars().take(300).collect::<String>());
+    assert!(body.contains("SAFE_LINKING = False") && body.contains("HOOKS_AVAILABLE = True"), "2.31 模板应关闭 safe-linking 且 hooks 可用");
+    assert!(s.ws.artifacts.iter().any(|a| a.path == "scripts/exp.py"), "scripts/exp.py 应登记为产物");
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "Pwn 堆 Plan DAG 必须无环");
+    s.ws.close().unwrap();
+}
+
+#[test]
+fn plan_engine_pwn_heap_glibc_235_stdout_and_fsop_template() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let elf = write_heap_fixture(&ws_root, "heap235.elf", "2.35");
+    let target = elf.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(plan_input(&target, "pwn_heap", "glibc 2.35 堆题 tcache"), None);
+    match &out {
+        SqliOutcome::Done { message } => assert!(message.contains("Pwn 堆利用 Plan 完成"), "Done message: {message}"),
+        other => panic!("Pwn 堆 2.35 链应 Done，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(100).collect::<String>())).collect::<Vec<_>>()),
+    }
+    assert_eq!(s.ws.facts.get("pwn.heap_libc"), Some("2.35(min)"));
+    assert_eq!(s.ws.facts.get("pwn.heap_safe_linking"), Some("on"));
+    assert_eq!(s.ws.facts.get("pwn.heap_target"), Some("stdout"));
+    assert_eq!(s.ws.facts.get("pwn.heap_hooks"), Some("false"));
+    assert_eq!(s.ws.facts.get("pwn.heap_technique"), Some("tcache_poison"));
+    let body = std::fs::read_to_string(ws_root.join("scripts").join("exp.py")).expect("exp.py");
+    assert!(body.contains("SAFE_LINKING = True") && body.contains("HOOKS_AVAILABLE = False"), "2.35 模板应开启 safe-linking 且无 hooks");
+    assert!(body.contains("__free_hook") || body.contains("stdout / FSOP"), "模板应提示改走 FSOP/stdout");
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan));
     s.ws.close().unwrap();
 }
 

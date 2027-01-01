@@ -266,6 +266,7 @@ impl Session {
             "reverse_flag_hunt" => self.stage_reverse_flag_hunt(),
             "reverse_pack" => self.stage_reverse_pack(),
             "reverse_format" => self.stage_reverse_format(),
+            "reverse_deep" => self.stage_reverse_deep(),
             other => SqliOutcome::Failed { message: format!("未知 Reverse 链：{other}") },
         }
     }
@@ -519,6 +520,397 @@ impl Session {
                 kind,
                 ran.len() - 1,
                 ran.join(" → ")
+            ),
+        }
+    }
+
+    fn stage_reverse_deep(&mut self) -> SqliOutcome {
+        let Some(_file) = self.rp_target_file() else {
+            return SqliOutcome::Failed { message: "Reverse 深度编排缺少本地文件目标（target.file）".into() };
+        };
+        let action_base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        // 探测阶段 rev_deep_triage 已直接命中 flag：认本次 Plan 新增动作里的 flag
+        let probed_hit = self
+            .ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= action_base)
+            .rev()
+            .find_map(|(_, a)| if a.tool == "rev_deep_triage" { a.flag.clone() } else { None });
+        if let Some(flag) = probed_hit {
+            self.rp_register_flag(&flag);
+            self.ws.facts.set("rev.kind", "Deep 静态命中", "plan");
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "Reverse 深度：rev_deep_triage 静态扫描直接命中 flag".into(),
+            };
+        }
+
+        // 复用探测阶段结果；若缺失（手动切换进入）则补跑一次 rev_deep_triage
+        let mut triage_json = self.rp_latest_json("rev_deep_triage");
+        if triage_json.is_none() {
+            let before = self.ws.flags.len();
+            match self.rp_do("rev_deep_triage", "Reverse 深度分诊（多载体识别）", Map::new()) {
+                Ok(rec) => {
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: "Reverse 深度：rev_deep_triage 输出命中 flag".into(),
+                        };
+                    }
+                    triage_json = rec.json.clone();
+                }
+                Err(out) => return out,
+            }
+        }
+        let Some(j) = triage_json else {
+            return SqliOutcome::Failed { message: "rev_deep_triage 未产出 JSON（无法读取多载体分诊结果）".into() };
+        };
+        if j["ok"].as_bool() != Some(true) {
+            let err = j["error"].as_str().unwrap_or("未知错误");
+            return SqliOutcome::Failed { message: format!("rev_deep_triage 解析失败：{err}") };
+        }
+
+        // JSON 里的 flags（部分 runner 可能未写入 rec.flag 时兜底）
+        if let Some(arr) = j["flags"].as_array() {
+            let src = self.plan_source_flag.clone();
+            for f in arr.iter().filter_map(|x| x.as_str()) {
+                if src.as_deref() == Some(f) {
+                    continue;
+                }
+                self.rp_register_flag(f);
+                let _ = self.ws.save_state();
+                return SqliOutcome::FlagFound {
+                    flag: f.to_string(),
+                    message: "Reverse 深度：rev_deep_triage 静态扫描命中 flag".into(),
+                };
+            }
+        }
+
+        let primary_id = j["primary"]["id"].as_str().unwrap_or("unknown").to_string();
+        let primary_label = j["primary"]["label"].as_str().unwrap_or("未知载体").to_string();
+        let primary_conf = j["primary"]["confidence"].as_f64().unwrap_or(0.0);
+        let carrier_ids: Vec<String> = j["carriers"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(|c| c["id"].as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default();
+        let mut recommended: Vec<String> = Vec::new();
+        let allowed = [
+            "rev_godot_pck", "rev_unity_meta", "rev_dotnet_meta", "rev_pyinstaller", "rev_flutter_scan",
+            "rev_ghidra_headless", "rev_apk_info", "rev_compiler_id", "secret_scan", "strings_scan",
+            "elf_parse", "pe_parse", "archive_probe", "rev_pyc_info", "rev_wasm_info", "rev_java_class",
+            "rev_dex_info", "rev_macho_info", "entropy_map", "packer_id", "upx_helper",
+        ];
+        if let Some(arr) = j["recommended_tools"].as_array() {
+            for t in arr.iter().filter_map(|x| x.as_str()) {
+                if allowed.contains(&t) && !recommended.iter().any(|x| x == t) {
+                    recommended.push(t.to_string());
+                }
+            }
+        }
+        if recommended.is_empty() {
+            recommended.push("secret_scan".into());
+            recommended.push("strings_scan".into());
+        }
+        recommended.truncate(5);
+        let rec_join = recommended.join(", ");
+
+        self.ws.facts.set("rev.deep_primary", &primary_id, "plan");
+        self.ws.facts.set("rev.kind", &primary_label, "plan");
+        self.ws.facts.set("rev.deep_confidence", format!("{:.2}", primary_conf), "plan");
+        if !carrier_ids.is_empty() {
+            self.ws.facts.set("rev.carriers", carrier_ids.join(", "), "plan");
+        }
+        self.ws.facts.set("rev.recommended_tools", &rec_join, "plan");
+
+        let mut ran: Vec<String> = vec!["rev_deep_triage".into()];
+        let mut ghidra_note = String::new();
+        for tool in recommended {
+            let title = match tool.as_str() {
+                "rev_godot_pck" => "解析 Godot PCK 目录 / 内嵌资源 / flag",
+                "rev_unity_meta" => "解析 Unity IL2CPP metadata / 字符串 / flag",
+                "rev_dotnet_meta" => "解析 .NET BSJB 元数据 / #US 字符串 / flag",
+                "rev_pyinstaller" => "解析 PyInstaller CArchive / 脚本预览 / flag",
+                "rev_flutter_scan" => "识别 Flutter 产物 / 引擎版本 / flag",
+                "rev_ghidra_headless" => "Ghidra headless 反编译导出 / 函数清单",
+                "rev_apk_info" => "解析 APK 清单 / 组件 / 权限",
+                "rev_compiler_id" => "识别编译器 / 加壳特征",
+                "secret_scan" => "扫描内嵌 flag / 敏感字符串",
+                "strings_scan" => "strings 扫描 flag 关键字",
+                "elf_parse" => "解析 ELF 节区 / 符号表线索",
+                "pe_parse" => "解析 PE 头 / 导入表线索",
+                "archive_probe" => "列出归档条目 / 可疑文件",
+                "rev_pyc_info" => "解析 PYC 常量 / 字节码线索",
+                "rev_wasm_info" => "解析 WebAssembly 导出 / 导入 / 字符串",
+                "rev_java_class" => "解析 Java class 常量池",
+                "rev_dex_info" => "解析 DEX 类 / 方法 / 字符串",
+                "rev_macho_info" => "解析 Mach-O 段 / 符号 / 字符串",
+                "entropy_map" => "计算文件熵值分布",
+                "packer_id" => "检测加壳器（UPX 等）",
+                "upx_helper" => "UPX 识别与脱壳提示",
+                _ => "深度载体跟进分析",
+            };
+            let mut args = Map::new();
+            if tool == "strings_scan" {
+                args.insert("grep".to_string(), Value::String("flag".into()));
+            }
+            let before = self.ws.flags.len();
+            match self.rp_do(&tool, title, args) {
+                Ok(rec) => {
+                    ran.push(tool.clone());
+                    if tool == "rev_ghidra_headless" {
+                        if let Some(gj) = &rec.json {
+                            let avail = gj["available"].as_bool().unwrap_or(false);
+                            self.ws.facts.set("rev.ghidra_available", if avail { "true" } else { "false" }, "plan");
+                            if let Some(n) = gj["functions_count"].as_u64().or_else(|| gj["functions"].as_array().map(|a| a.len() as u64)) {
+                                self.ws.facts.set("rev.ghidra_functions", n.to_string(), "plan");
+                            }
+                            if avail {
+                                ghidra_note = "Ghidra 反编译已导出".into();
+                            } else {
+                                let hint = gj["install_hint"].as_str().unwrap_or("未检测到 Ghidra");
+                                ghidra_note = format!("Ghidra 未安装（{}）", hint.chars().take(60).collect::<String>());
+                            }
+                        }
+                    }
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        self.rp_set_followups(&ran);
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: format!("Reverse 深度：{} 输出命中 flag（{}）", tool, primary_label),
+                        };
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+
+        self.rp_set_followups(&ran);
+        let _ = self.ws.save_state();
+        let ghidra_part = if ghidra_note.is_empty() { String::new() } else { format!("；{}", ghidra_note) };
+        SqliOutcome::Done {
+            message: format!(
+                "Reverse 深度分析完成：主载体 {}（{}，置信度 {:.2}，共识别 {} 类载体）{}；已执行 {} 个跟进工具（{}），未直接命中 flag，可查看步骤输出或切换 Reverse 链",
+                primary_label,
+                primary_id,
+                primary_conf,
+                carrier_ids.len(),
+                ghidra_part,
+                ran.len() - 1,
+                ran.join(" → ")
+            ),
+        }
+    }
+
+    /// Pwn 堆链：pwn_heap_triage（探测阶段已跑）→ pwn_heap_planner → pwn_heap_template → 写出 scripts/exp.py。
+    pub(crate) fn stage_pwn_heap(&mut self) -> SqliOutcome {
+        let Some(_file) = self.rp_target_file() else {
+            return SqliOutcome::Failed { message: "Pwn 堆编排缺少本地文件目标（target.file）".into() };
+        };
+        let action_base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        let probed_hit = self
+            .ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= action_base)
+            .rev()
+            .find_map(|(_, a)| if a.tool == "pwn_heap_triage" { a.flag.clone() } else { None });
+        if let Some(flag) = probed_hit {
+            self.rp_register_flag(&flag);
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "Pwn 堆：pwn_heap_triage 静态扫描直接命中 flag".into(),
+            };
+        }
+
+        let mut triage_json = self.rp_latest_json("pwn_heap_triage");
+        if triage_json.is_none() {
+            let before = self.ws.flags.len();
+            match self.rp_do("pwn_heap_triage", "Pwn 堆题静态分诊（ELF / 菜单 / glibc）", Map::new()) {
+                Ok(rec) => {
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: "Pwn 堆：pwn_heap_triage 输出命中 flag".into(),
+                        };
+                    }
+                    triage_json = rec.json.clone();
+                }
+                Err(out) => return out,
+            }
+        }
+        let Some(j) = triage_json else {
+            return SqliOutcome::Failed { message: "pwn_heap_triage 未产出 JSON（无法读取堆分诊结果）".into() };
+        };
+        if j["ok"].as_bool() != Some(true) {
+            let err = j["error"].as_str().unwrap_or("未知错误");
+            return SqliOutcome::Failed { message: format!("pwn_heap_triage 解析失败：{err}") };
+        }
+        if let Some(arr) = j["flags"].as_array() {
+            let src = self.plan_source_flag.clone();
+            for f in arr.iter().filter_map(|x| x.as_str()) {
+                if src.as_deref() == Some(f) {
+                    continue;
+                }
+                self.rp_register_flag(f);
+                let _ = self.ws.save_state();
+                return SqliOutcome::FlagFound {
+                    flag: f.to_string(),
+                    message: "Pwn 堆：pwn_heap_triage 静态扫描命中 flag".into(),
+                };
+            }
+        }
+
+        let arch_raw = txt(&j, "arch", "amd64");
+        let bits = j["bits"].as_u64().unwrap_or(64);
+        let arch_norm = if arch_raw.to_ascii_lowercase().contains("x86") || bits == 32 {
+            "i386".to_string()
+        } else {
+            "amd64".to_string()
+        };
+        let primitive = j["primitive"].as_str().unwrap_or("").to_string();
+        let mut technique = if !primitive.is_empty() { primitive.clone() } else { String::new() };
+        if technique.is_empty() {
+            if let Some(arr) = j["recommended_techniques"].as_array() {
+                if let Some(first) = arr.iter().filter_map(|x| x.as_str()).find(|x| !x.is_empty()) {
+                    technique = first.to_string();
+                }
+            }
+        }
+        if technique.is_empty() {
+            technique = "tcache_poison".into();
+        }
+        let known = ["tcache_poison", "fastbin_dup", "unsorted_leak", "uaf", "house_of_force", "fsop", "largebin_attack"];
+        if !known.contains(&technique.as_str()) {
+            technique = "tcache_poison".into();
+        }
+        let ops_join = j["op_summary"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(","))
+            .unwrap_or_default();
+        let libc_version = j["libc"]["version"].as_str().unwrap_or("unknown").to_string();
+        let sl_fact = match j["libc"]["features"]["safe_linking"].as_bool() {
+            Some(true) => "on",
+            Some(false) => "off",
+            None => "auto",
+        };
+        let hooks_available = j["libc"]["features"]["hooks_available"].as_bool();
+
+        self.ws.facts.set("pwn.arch", &arch_raw, "plan");
+        self.ws.facts.set("pwn.bits", bits.to_string(), "plan");
+        self.ws.facts.set("pwn.tpl_arch", &arch_norm, "plan");
+        self.ws.facts.set("pwn.heap_mode", "heap", "plan");
+        self.ws.facts.set("pwn.heap_primitive", &technique, "plan");
+        self.ws.facts.set("pwn.heap_technique", &technique, "plan");
+        self.ws.facts.set("pwn.tpl_style", &technique, "plan");
+        self.ws.facts.set("pwn.heap_ops", &ops_join, "plan");
+        self.ws.facts.set("pwn.heap_libc", &libc_version, "plan");
+        self.ws.facts.set("pwn.heap_safe_linking", sl_fact, "plan");
+        if let Some(h) = hooks_available {
+            self.ws.facts.set("pwn.heap_hooks", if h { "true" } else { "false" }, "plan");
+        }
+        self.ws.facts.set("pwn.heap_host", "127.0.0.1", "plan");
+        self.ws.facts.set("pwn.heap_port", "9999", "plan");
+        self.ws.facts.set("pwn.heap_arch", &arch_norm, "plan");
+        self.ws.facts.set("pwn.host", "127.0.0.1", "plan");
+        self.ws.facts.set("pwn.port", "9999", "plan");
+
+        // 1) 堆利用路线规划
+        let before = self.ws.flags.len();
+        let plan_rec = match self.rp_do(
+            "pwn_heap_planner",
+            &format!("规划堆利用路线（{}）", technique),
+            Map::new(),
+        ) {
+            Ok(r) => r,
+            Err(out) => return out,
+        };
+        if let Some(flag) = self.rp_flag_of(&plan_rec, before) {
+            self.rp_register_flag(&flag);
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "Pwn 堆：pwn_heap_planner 输出命中 flag".into(),
+            };
+        }
+        let Some(pj) = plan_rec.json.clone() else {
+            return SqliOutcome::Failed { message: "pwn_heap_planner 未产出 JSON（无法读取堆利用规划）".into() };
+        };
+        if pj["ok"].as_bool() != Some(true) {
+            let err = pj["error"].as_str().unwrap_or("未知错误");
+            return SqliOutcome::Failed { message: format!("pwn_heap_planner 规划失败：{err}") };
+        }
+        let planned_tech = txt(&pj, "technique", &technique);
+        let target = txt(&pj, "target", "auto");
+        let plan_summary = txt(&pj, "summary", "");
+        let step_count = pj["steps"].as_array().map(|a| a.len()).unwrap_or(0);
+        self.ws.facts.set("pwn.heap_technique", &planned_tech, "plan");
+        self.ws.facts.set("pwn.tpl_style", &planned_tech, "plan");
+        self.ws.facts.set("pwn.heap_target", &target, "plan");
+        self.ws.facts.set("pwn.heap_plan_summary", &plan_summary, "plan");
+        self.ws.facts.set("pwn.heap_step_count", step_count.to_string(), "plan");
+
+        // 2) 生成 pwntools 模板并写入工作区 scripts/exp.py
+        let before = self.ws.flags.len();
+        let trec = match self.rp_do(
+            "pwn_heap_template",
+            &format!("生成堆利用模板（{} / {}）", planned_tech, target),
+            Map::new(),
+        ) {
+            Ok(r) => r,
+            Err(out) => return out,
+        };
+        if let Some(flag) = self.rp_flag_of(&trec, before) {
+            self.rp_register_flag(&flag);
+        }
+        let mut template = trec
+            .json
+            .as_ref()
+            .and_then(|x| x.get("template"))
+            .and_then(|x| x.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+        if template.is_empty() {
+            if let Ok(v) = serde_json::from_str::<Value>(trec.stdout.trim()) {
+                template = v.get("template").and_then(|x| x.as_str()).map(|s| s.to_string()).unwrap_or_default();
+            }
+        }
+        if template.is_empty() {
+            return SqliOutcome::Failed {
+                message: format!(
+                    "pwn_heap_template 未返回模板内容：{}",
+                    trec.stderr.chars().take(160).collect::<String>()
+                ),
+            };
+        }
+        let dir = self.ws.root.join("scripts");
+        if let Err(e) = fs::create_dir_all(&dir) {
+            return SqliOutcome::Failed { message: format!("创建 scripts 目录失败：{e}") };
+        }
+        let path = dir.join("exp.py");
+        if let Err(e) = fs::write(&path, &template) {
+            return SqliOutcome::Failed { message: format!("写入 scripts/exp.py 失败：{e}") };
+        }
+        let _ = self.ws.refresh_artifacts("plan-pwn");
+        self.ws.facts.set("pwn.exp_path", "scripts/exp.py", "plan");
+        self.ws.facts.set("pwn.exp_style", &planned_tech, "plan");
+        let _ = self.ws.save_state();
+        SqliOutcome::Done {
+            message: format!(
+                "Pwn 堆利用 Plan 完成：{}（目标 {}，{} 步）；已生成 scripts/exp.py 骨架（按题目实际菜单/偏移补全 TODO 后运行）",
+                plan_summary,
+                target,
+                step_count
             ),
         }
     }

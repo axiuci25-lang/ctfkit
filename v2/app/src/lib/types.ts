@@ -22,7 +22,9 @@ export type WebChain =
   | 'reverse_flag_hunt'
   | 'reverse_format'
   | 'reverse_pack'
+  | 'reverse_deep'
   | 'pwn_triage'
+  | 'pwn_heap'
   | 'crypto_triage'
   | 'misc_triage'
   | 'traffic_triage';

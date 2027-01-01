@@ -38,24 +38,24 @@ import { looksLikeLocalFilePath } from './logic';
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.1.0-beta2.1',
+  version: '2.1.0-beta3',
   tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2.1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2.1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -843,7 +843,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.1.0-beta2.1'
+      version: '2.1.0-beta3'
     };
   }
 
@@ -1143,7 +1143,9 @@ export class MockBackend {
     const combined = `${input.problem_type} ${input.description} ${input.attachment} ${target}`.toLowerCase();
     const pwnStrong = ['pwn', 'rop', 'ret2', '栈溢出', '堆溢出', '溢出', 'canary', 'checksec', 'libc', 'got', 'exp'];
     const explicitReverse = ['reverse', 'reverse_format', 'reverse_flag_hunt', 'reverse_pack', '逆向', 'rev'].includes(explicit);
+    const explicitReverseDeep = ['reverse_deep', 'deep_triage', '深度逆向', '多载体', 'ghidra', 'revdeep'].includes(explicit);
     const explicitPwn = ['pwn', 'pwn_triage', '二进制作战', '栈溢出', 'rop', 'ret2libc'].includes(explicit);
+    const explicitPwnHeap = ['pwn_heap', '堆', '堆题', '堆利用', '堆漏洞', '堆溢出', 'heap', 'tcache', 'fastbin', 'unsorted', 'uaf', 'fsop', 'largebin', 'safe-linking', 'house_of_force', 'house of force'].includes(explicit);
     const explicitCrypto = ['crypto', 'crypto_triage', 'crypto_rsa', 'crypto_encoding', '密码', '密码学', 'rsa', 'xor', '古典密码'].includes(explicit);
     const explicitMisc = ['misc', 'misc_triage', 'stego', '隐写', '杂项', '取证'].includes(explicit);
     const explicitTraffic = ['traffic', 'traffic_triage', 'pcap', '流量', '流量分析', '抓包'].includes(explicit);
@@ -1151,7 +1153,11 @@ export class MockBackend {
     const autoTraffic = /\.(pcap|pcapng|cap)$/i.test(low);
     const autoMisc = /\.(png|jpe?g|gif|bmp|webp|tiff?|wav|mp3|flac|mp4|mov|avi|zip|tar|gz|7z|rar|pdf|docx?|xlsx?|pptx)$/i.test(low);
     const autoCrypto = /\.(pem|crt|cer|key|enc|cipher|rsa|txt)$/i.test(low);
-    const isPwn = explicitPwn || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && pwnStrong.some((k) => combined.includes(k)));
+    const deepStrong = ['godot', '.pck', 'unity', 'il2cpp', '.net', 'dotnet', 'pyinstaller', 'flutter', '.apk', 'macho', 'wasm', 'deep_triage'];
+    const heapStrong = ['堆题', '堆利用', '堆漏洞', '堆溢出', '堆菜单', 'heap', 'tcache', 'fastbin', 'unsorted', 'safe-linking', 'uaf', 'fsop', 'house_of_force', 'house of force', 'largebin', 'pwn_heap'];
+    const useDeep = explicitReverseDeep || (!explicitReverse && !explicitPwn && !explicitPwnHeap && !explicitCrypto && !explicitMisc && !explicitTraffic && deepStrong.some((k) => combined.includes(k)));
+    const useHeap = !useDeep && (explicitPwnHeap || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && heapStrong.some((k) => combined.includes(k))));
+    const isPwn = !useDeep && !useHeap && (explicitPwn || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && pwnStrong.some((k) => combined.includes(k))));
     const reverseKind = low.endsWith('.pyc') || low.endsWith('.pyo')
       ? 'Python 字节码 PYC'
       : (low.endsWith('.elf') || low.endsWith('.so') || low.endsWith('.bin') || low.endsWith('.out'))
@@ -1240,6 +1246,116 @@ export class MockBackend {
         status: 'flag_found', message: opts.message, decision: null, flag, active: `hyp-${opts.chain}`
       });
     };
+    if (useDeep) {
+      let carrier = 'unknown';
+      let carrierLabel = '通用二进制 / 未知载体';
+      let deepTool = 'strings_scan';
+      let deepTitle = '关键字 / flag 字符串扫描';
+      if (low.endsWith('.pck')) {
+        carrier = 'godot-pck'; carrierLabel = 'Godot PCK 资源包'; deepTool = 'rev_godot_pck'; deepTitle = 'Godot PCK 目录解析与资源提取';
+      } else if (low.endsWith('.apk')) {
+        carrier = 'flutter'; carrierLabel = 'Flutter APK'; deepTool = 'rev_flutter_scan'; deepTitle = 'Flutter APK 引擎 / libapp 扫描';
+      } else if (/\.(dll|exe)$/.test(low) && /(dotnet|\.net|il2cpp|unity)/.test(combined)) {
+        carrier = /(unity|il2cpp)/.test(combined) ? 'unity' : 'dotnet';
+        carrierLabel = carrier === 'unity' ? 'Unity / IL2CPP 元数据' : '.NET 程序集';
+        deepTool = carrier === 'unity' ? 'rev_unity_meta' : 'rev_dotnet_meta';
+        deepTitle = carrier === 'unity' ? 'Unity / IL2CPP 元数据解析' : '.NET 元数据与用户串扫描';
+      } else if (/\.(exe|bin|elf)$/.test(low) && /(pyinstaller|pyi)/.test(combined)) {
+        carrier = 'pyinstaller'; carrierLabel = 'PyInstaller 打包程序'; deepTool = 'rev_pyinstaller'; deepTitle = 'PyInstaller CArchive / PYZ 扫描';
+      }
+      const flag = 'flag{mock_revdeep_6b1e}';
+      return finishSimpleLocal({
+        chain: 'reverse_deep', family: 'reverse', title: 'Reverse · 多载体深度分诊 + Ghidra', probeTool: 'rev_deep_triage',
+        probeTitle: '多载体深度分诊（Godot / Unity / .NET / Flutter / PyInstaller 等）',
+        probeEvidence: `主载体：${carrierLabel}（${carrier}）· 置信度 0.91`,
+        steps: [
+          { tool: deepTool, title: deepTitle, evidence: `命中 flag: ${flag}`, withFlag: true },
+          { tool: 'strings_scan', title: '按关键字兜底扫描字符串', evidence: '已复核载体字符串（mock）' },
+          { tool: 'rev_ghidra_headless', title: 'Ghidra headless 反编译导出（可选）', evidence: '未安装 Ghidra：已记录安装提示（mock）' }
+        ],
+        hypotheses: [
+          hypOf('reverse_deep', 'Reverse · 多载体深度分诊 + Ghidra', 'rev_deep_triage', 'selected', 0.94, 3, [`主载体：${carrierLabel}`]),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.38, 1, ['非本轮主链'], 'reverse_deep 主链优先'),
+          hypOf('pwn_triage', 'Pwn · 保护检查 / 泄露 / ROP 编排', 'pwn_elf_checksec', 'pruned', 0.2, 4, ['非本轮主链'], '综合评分低于最佳假设，剪枝')
+        ],
+        facts: [
+          ['rev.deep_primary', carrier], ['rev.kind', carrierLabel], ['rev.deep_confidence', '0.91'],
+          ['rev.recommended_tools', `${deepTool}, strings_scan, rev_ghidra_headless`], ['rev.ghidra_available', 'false']
+        ],
+        flag, message: `Reverse 深度分析：${deepTool} 命中 flag（${carrierLabel}）`, rootReason: '本地文件（Reverse 多载体深度链）'
+      });
+    }
+    if (useHeap) {
+      let technique = 'tcache_poison';
+      if (/\buaf\b/.test(combined)) technique = 'uaf';
+      else if (/\bfastbin\b/.test(combined)) technique = 'fastbin_dup';
+      else if (/\bunsorted\b/.test(combined)) technique = 'unsorted_leak';
+      else if (/house[ _]of[ _]force/.test(combined)) technique = 'house_of_force';
+      else if (/\bfsop\b/.test(combined)) technique = 'fsop';
+      else if (/\blargebin\b/.test(combined)) technique = 'largebin_attack';
+      const m = combined.match(/2\.(2[4-9]|3[0-9])/);
+      const libcMinor = m ? Number(m[1]) : 31;
+      const libc = `2.${libcMinor}`;
+      const safeLinking = libcMinor >= 32;
+      const hooks = libcMinor < 34;
+      let heapTarget = hooks ? '__free_hook' : 'stdout';
+      if (technique === 'unsorted_leak') heapTarget = 'libc_leak';
+      else if (technique === 'fsop' || !hooks) heapTarget = 'stdout';
+      const heapFlag: string | null = null;
+      const probeAct = this.addAction('pwn_heap_triage', '堆题静态分诊（菜单 / 原语 / glibc）', { file: target });
+      probeAct.stdout = `[mock] primitive=${technique} · glibc ${libc}(min) · ops=add,edit,free,show`;
+      const plannerAct = this.addAction('pwn_heap_planner', `规划堆利用路线（${technique} → ${heapTarget}）`, { file: target });
+      plannerAct.stdout = `[mock] technique=${technique} · target=${heapTarget}`;
+      const templateAct = this.addAction('pwn_heap_template', '生成堆利用 pwntools 模板', { file: target });
+      templateAct.stdout = '[mock] 已写入 scripts/exp.py';
+      const nodes: PlanNode[] = [rootNode('pwn_heap', '本地 ELF + 堆关键词 / 堆题型')];
+      const edges: Plan['edges'] = [];
+      nodes.push({
+        id: 'n-hyp-pwn_heap-probe', title: '探测假设：Pwn · 堆利用静态分诊 / 规划 / 模板', tool: 'pwn_heap_triage',
+        hypothesis_id: 'hyp-pwn_heap', kind: 'probe', status: 'ok', depends_on: ['n-root'], overrides: {},
+        action_id: probeAct.id, score: this.score(0.9, 0.9, 3, 0, [`primitive=${technique} · glibc ${libc}(min)`]),
+        confidence: 0.9, cost: 3, evidence: [`primitive=${technique}`, `glibc ${libc}(min)`, 'ops=add,edit,free,show'], prune_reason: null,
+        note: '第 1 轮并行探测', attempts: 1
+      });
+      edges.push({ id: 'e-1', from: 'n-root', to: 'n-hyp-pwn_heap-probe', kind: 'dependency', label: '候选假设' });
+      let prev = 'n-hyp-pwn_heap-probe';
+      const heapSteps: { tool: string; title: string; act: RunRecord; evidence: string }[] = [
+        { tool: 'pwn_heap_planner', title: `规划堆利用路线（${technique} → ${heapTarget}）`, act: plannerAct, evidence: `technique=${technique} · target=${heapTarget}` },
+        { tool: 'pwn_heap_template', title: '生成堆利用 pwntools 模板并写入 scripts/exp.py', act: templateAct, evidence: 'scripts/exp.py 已生成（mock）' }
+      ];
+      heapSteps.forEach((st, i) => {
+        const id = `n-hyp-pwn_heap-step-${i + 1}`;
+        nodes.push({
+          id, title: st.title, tool: st.tool, hypothesis_id: 'hyp-pwn_heap', kind: 'step', status: 'ok',
+          depends_on: [prev], overrides: {}, action_id: st.act.id, score: this.score(0.84, 0.88, 1, 0, [st.evidence]),
+          confidence: 0.88, cost: 1, evidence: [st.evidence], prune_reason: null, note: null, attempts: 1
+        });
+        edges.push({ id: `e-${i + 2}`, from: prev, to: id, kind: 'dependency', label: '下一步' });
+        prev = id;
+      });
+      const heapFacts: [string, string][] = [
+        ['pwn.arch', 'amd64'], ['pwn.bits', '64'], ['pwn.tpl_arch', 'amd64'], ['pwn.heap_mode', 'heap'],
+        ['pwn.heap_primitive', technique], ['pwn.heap_technique', technique], ['pwn.tpl_style', technique],
+        ['pwn.heap_ops', 'add,edit,free,show'], ['pwn.heap_libc', `${libc}(min)`],
+        ['pwn.heap_safe_linking', safeLinking ? 'on' : 'off'], ['pwn.heap_hooks', hooks ? 'true' : 'false'],
+        ['pwn.heap_host', '127.0.0.1'], ['pwn.heap_port', '9999'], ['pwn.heap_arch', 'amd64'],
+        ['pwn.host', '127.0.0.1'], ['pwn.port', '9999'], ['pwn.heap_target', heapTarget],
+        ['pwn.heap_plan_summary', `${technique} → ${heapTarget}（glibc ${libc}，safe-linking ${safeLinking ? 'on' : 'off'}）`],
+        ['pwn.heap_step_count', '4'], ['pwn.exp_path', 'scripts/exp.py'], ['pwn.exp_style', technique]
+      ];
+      for (const [k, v] of heapFacts) this.fact(k, v, 'plan');
+      return basePlan({
+        chain: 'pwn_heap', family: 'pwn',
+        hypotheses: [
+          hypOf('pwn_heap', 'Pwn · 堆利用静态分诊 / 规划 / 模板', 'pwn_heap_triage', 'selected', 0.94, 3, [`primitive=${technique}`, `glibc ${libc}(min)`]),
+          hypOf('pwn_triage', 'Pwn · 保护检查 / 泄露 / ROP 编排', 'pwn_elf_checksec', 'pruned', 0.32, 4, ['非本轮主链'], 'pwn_heap 主链优先'),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.25, 1, ['非本轮主链'], '综合评分低于最佳假设，剪枝')
+        ],
+        nodes, edges, status: 'done',
+        message: `Pwn 堆利用 Plan 完成：${technique} → ${heapTarget}，已生成 scripts/exp.py`,
+        decision: null, flag: heapFlag, active: 'hyp-pwn_heap'
+      });
+    }
     if (explicitCrypto || (!explicitMisc && !explicitTraffic && !explicitReverse && !explicitPwn && autoCrypto && !isPwn)) {
       let kind = '编码 / 古典密码';
       let tool = 'crypto_encoding_tool';

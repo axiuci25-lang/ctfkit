@@ -247,11 +247,25 @@ export const FILE_CHAINS: WebChainInfo[] = [
     optionsPlaceholder: '本地文件链：目标填本地路径，或在附件路径选择文件', sqlLike: false
   },
   {
+    id: 'reverse_deep', label: 'Reverse · 多载体深度分诊 + Ghidra', short: 'REV-DEEP',
+    hint: 'rev_deep_triage 识别 Godot PCK / Unity / .NET / PyInstaller / Flutter APK / APK / WASM / Mach-O 等载体 → 按推荐工具链深挖 → Ghidra headless 可选反编译',
+    labUrl: '',
+    steps: ['rev_deep_triage', '按载体执行 rev_godot_pck / rev_unity_meta / rev_dotnet_meta / rev_pyinstaller / rev_flutter_scan 等', 'rev_ghidra_headless（环境可用时）', 'strings_scan 兜底'],
+    optionsPlaceholder: '本地文件链：目标填本地路径（如 game.pck / app.apk / app.exe），或在附件路径选择文件', sqlLike: false
+  },
+  {
     id: 'pwn_triage', label: 'Pwn · 保护检查 / 泄露 / ROP 编排', short: 'PWN',
     hint: 'pwn_elf_checksec → secret_scan → got 符号 → ROP gadgets → 泄露/ROP 规划 → 选路线生成 scripts/exp.py',
     labUrl: '',
     steps: ['pwn_elf_checksec', 'secret_scan', 'pwn_elf_got_symbols', 'pwn_rop_find', 'pwn_pie_leak_plan', 'pwn_rop_planner', 'pwn_strategy → pwn_overflow_template'],
     optionsPlaceholder: '本地 ELF 链：目标填本地路径，或在附件路径选择 ELF 文件', sqlLike: false
+  },
+  {
+    id: 'pwn_heap', label: 'Pwn · 堆利用静态分诊 / 规划 / 模板', short: 'HEAP',
+    hint: 'pwn_heap_triage 识别 glibc 版本 / 保护 / 菜单操作与堆原语 → pwn_heap_planner 选择 tcache poisoning / fastbin dup / unsorted leak / UAF / House of Force / FSOP / large bin → pwn_heap_template 生成 scripts/exp.py',
+    labUrl: '',
+    steps: ['pwn_heap_triage', 'pwn_heap_planner', 'pwn_heap_template → scripts/exp.py', 'pwn_safe_link_calc（safe-linking 编码/解码辅助）'],
+    optionsPlaceholder: '本地 ELF 链：目标填本地路径（菜单式堆题 ELF），或在附件路径选择 ELF 文件', sqlLike: false
   },
   {
     id: 'crypto_triage', label: 'Crypto · 本地文件密码自动编排', short: 'CRYPTO',
@@ -317,8 +331,12 @@ export function expectedFactsForChain(chain: string): string[] {
   if (chain === 'reverse_flag_hunt') return ['target.file', 'flag'];
   if (chain === 'reverse_format') return ['target.file', 'rev.kind', 'rev.compiler', 'rev.followups'];
   if (chain === 'reverse_pack') return ['target.file', 'rev.compiler', 'rev.followups'];
+  if (chain === 'reverse_deep') return ['target.file', 'rev.kind', 'rev.deep_primary', 'rev.recommended_tools', 'rev.ghidra_available'];
   if (chain === 'pwn_triage') {
     return ['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path'];
+  }
+  if (chain === 'pwn_heap') {
+    return ['target.file', 'pwn.heap_primitive', 'pwn.heap_technique', 'pwn.heap_libc', 'pwn.heap_target', 'pwn.exp_path'];
   }
   if (chain === 'crypto_triage') return ['target.file', 'crypto.kind', 'crypto.followups'];
   if (chain === 'misc_triage') return ['target.file', 'misc.kind', 'misc.magic', 'misc.followups'];
@@ -437,7 +455,9 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'crlf', label: 'CRLF · 响应头注入', hint: '%0d%0a 换行写响应头' },
   { id: 'hdr', label: 'HDR · LDAP/XPath', hint: 'LDAP 通配/闭合或 XPath 永真绕过' },
   { id: 'reverse', label: 'Reverse · 本地文件逆向', hint: '本地 ELF/PE/PYC/WASM/APK/ZIP/图片静态分流；flag 猎取 / 编译器与壳识别（目标填本地路径或选附件）' },
+  { id: 'reverse_deep', label: 'Reverse · 多载体深度分诊', hint: 'Godot PCK / Unity / .NET / PyInstaller / Flutter APK 等载体识别 → 推荐工具链 → Ghidra headless 反编译' },
   { id: 'pwn', label: 'Pwn · 本地 ELF 编排', hint: 'checksec → 泄露函数 / ROP gadgets → 选择路线生成 scripts/exp.py 模板' },
+  { id: 'pwn_heap', label: 'Pwn · 堆利用静态规划', hint: '堆题菜单/原语/glibc 版本分诊 → 规划 tcache/fastbin/unsorted/UAF/FSOP 路线 → 生成 scripts/exp.py' },
   { id: 'crypto', label: 'Crypto · 本地文件密码编排', hint: '本地文件自动判别 RSA / 哈希 / XOR / 编码·古典密码并依次尝试（目标填本地路径或选附件）' },
   { id: 'misc', label: 'Misc · 隐写 / 媒体 / 归档分诊', hint: '本地 PNG/JPEG/WAV/MP3/MP4/ZIP/PDF/文本按载体分诊，执行 chunk/LSB/EXIF/EOF/strings 等（目标填本地路径或选附件）' },
   { id: 'traffic', label: 'Traffic · PCAP 流量分析与取证', hint: '本地 pcap/pcapng：摘要 → 服务识别 → 敏感信息扫描 → 按协议展开 HTTP/DNS/ICMP/TLS/会话分析' }
@@ -448,8 +468,8 @@ export function isLocalFilePlanType(id: string): boolean {
   const k = (id || '').trim().toLowerCase();
   return [
     'reverse', 'pwn', 'crypto', 'misc', 'traffic',
-    'reverse_format', 'reverse_flag_hunt', 'reverse_pack', 'pwn_triage',
-    'crypto_triage', 'misc_triage', 'traffic_triage', '逆向'
+    'reverse_format', 'reverse_flag_hunt', 'reverse_pack', 'reverse_deep', 'pwn_triage', 'pwn_heap',
+    'crypto_triage', 'misc_triage', 'traffic_triage', '逆向', '深度逆向'
   ].includes(k);
 }
 

@@ -23,7 +23,7 @@ V2 = HERE.parent
 REPO = V2.parent
 MANIFEST = V2 / "manifest" / "manifest.v2.json"
 SHA_SOURCE = V2 / "manifest" / "package_sha256.json"
-ZIP_DATE = (2026, 12, 31, 0, 0, 0)
+ZIP_DATE = (2027, 1, 1, 0, 0, 0)
 
 # 包 id -> 相对仓库根目录的打包项（目录递归、文件单收）
 PACKAGE_PATHS: dict[str, list[str]] = {
@@ -39,9 +39,9 @@ PACKAGE_PATHS: dict[str, list[str]] = {
         "LICENSE",
     ],
     "web": ["scripts/web", "v2/tools/web"],
-    "pwn": ["scripts/pwn", "scripts/kernel"],
+    "pwn": ["scripts/pwn", "scripts/kernel", "v2/tools/pwn"],
     "crypto": ["scripts/crypto"],
-    "reverse": ["scripts/reverse"],
+    "reverse": ["scripts/reverse", "v2/tools/reverse"],
     "misc": ["scripts/misc", "scripts/forensics"],
     "traffic": ["scripts/traffic"],
     "ai-security": ["scripts/ai_security"],

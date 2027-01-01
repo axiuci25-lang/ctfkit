@@ -2,7 +2,7 @@
  "schema": 2,
  "app": {
   "name": "CTFkit",
-  "version": "2.1.0-beta2.1",
+  "version": "2.1.0-beta3",
   "binary": "ctfkit"
  },
  "directions": [
@@ -119,11 +119,11 @@
    "tier": "core",
    "directions": [],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-core.zip",
+   "asset": "ctfkit-2.1.0-beta3-core.zip",
    "size_hint": "随安装包内置",
    "python_deps": [],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "4cd13f0c5cc9741d4769d252b5f27caad2533e1b043f603ce6b1bec67a5377c6"
+   "sha256": "95a1f502fd84b18714f5fb4e88fbb575ab49a13b2909b288b63d95f05462556a"
   },
   {
    "id": "web",
@@ -134,10 +134,10 @@
     "web"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-web.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-web.zip",
    "size_hint": "~8MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "4a8e95d728ddca2a7d060fa31d02eb395a457e6654c01e0de8c54aef82d84dce"
+   "sha256": "a0a3a93ebc270497221080dd52f90775b9e2d9c76ebc2c30c9adf8e033df17c8"
   },
   {
    "id": "pwn",
@@ -148,14 +148,14 @@
     "pwn"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-pwn.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-pwn.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "e4115b5ea3ea4170c3cb4a09123fa5dd6447092fbf077ed499d36dfafcb31c3e"
+   "sha256": "5f5db811e952685eca242134ba6ecd64b3d968d189eeffa6398cf9c685e1b368"
   },
   {
    "id": "crypto",
@@ -166,14 +166,14 @@
     "crypto"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-crypto.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-crypto.zip",
    "size_hint": "~5MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "cc62ade2fdac05e104b08b91a36f61d52981571072b3f2c30ad2c4078b57c138"
+   "sha256": "6a393a874c19c95b34f3eb0a48f6a9c76286251dfe6bbd5112655fc1c4eba9bd"
   },
   {
    "id": "reverse",
@@ -184,14 +184,14 @@
     "reverse"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-reverse.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-reverse.zip",
    "size_hint": "~7MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "c4d458d419732b03c16495d583230ed16ec66cf439aa0509ba4c079e21de876f"
+   "sha256": "654bbba7cd2b8d91065169bcc4e5a453e4d9ed33945f3ae54a62cb50b25ec26d"
   },
   {
    "id": "misc",
@@ -202,13 +202,13 @@
     "misc"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-misc.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-misc.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "de146622f9b3077d2f4eda30aaf68a766c1537a9876561d9b69e25f4bc890864"
+   "sha256": "2169925094edbb5997a12646b85919e72bbf2e390b148d5afabf74366e8ab8c1"
   },
   {
    "id": "traffic",
@@ -219,10 +219,10 @@
     "traffic"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-traffic.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-traffic.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "0550bc74214e78e3249f71e9f478a33d22e2669074f186cdf767f80bc3a606a4"
+   "sha256": "1e177ec70dd9693ef95b1489e2857dd7715da6e068f1815c96e093882ffb5ffa"
   },
   {
    "id": "ai-security",
@@ -233,10 +233,10 @@
     "ai-security"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-ai-security.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-ai-security.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "a712b0fd683f61ad7c463dff65dbe88e672ed6512fa1e9a00fee1cf3723881a7"
+   "sha256": "ed9234b1626d50bc645502e888293bbf4c150776e8f2cc7c951006bc56684877"
   },
   {
    "id": "academy",
@@ -248,10 +248,10 @@
     "lab"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-academy.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-academy.zip",
    "size_hint": "~12MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "a627cd6fec07c30b7e844072b3fa9fef62f0d729f576f98eb9d06dc2d59fbaa1"
+   "sha256": "08e13bca1e4f91acecb648370a34a3dc84dc85a838892d57a5e37ab7cd6f7f25"
   },
   {
    "id": "cloud",
@@ -262,10 +262,10 @@
     "cloud"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-cloud.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-cloud.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "e9bbdce3d953b93e9bc3f659a69dcfece84c0914fb593fd86486e3b2d752fa0f"
+   "sha256": "5f4685892268a9de46cf7a9c2a08701c917a910fdba1f3e889aca1241eca4b83"
   },
   {
    "id": "chain",
@@ -276,10 +276,10 @@
     "chain"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-chain.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-chain.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "e2aaf8e9aececa6f1d424dae0497ee1f1a80e5575d9fe9103983a8f00c4774d9"
+   "sha256": "6a696183f7976c513343ddedb299504daea1f1ae8d22fa306a5743a1ec93a648"
   },
   {
    "id": "mobile",
@@ -290,10 +290,10 @@
     "mobile"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-mobile.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-mobile.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "87c2c1310259f6fef0c1a99ce93da9acb90fdcd0338060d268cf664ce220d68c"
+   "sha256": "00182eda44d25d0af9933ddfd897235008974e7ec94b1d5b8602084e7c8f63a6"
   },
   {
    "id": "ops",
@@ -304,10 +304,10 @@
     "ops"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-pack-ops.zip",
+   "asset": "ctfkit-2.1.0-beta3-pack-ops.zip",
    "size_hint": "~3MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "44453d5500f1429ec6f4f79f9ce8e7e2921a126092537eede97257360352acd3"
+   "sha256": "58ec7074770b441487ee714cd271166080c413e220f6fb7bd8cb2d589f5d223a"
   },
   {
    "id": "full-offline",
@@ -318,10 +318,10 @@
     "*"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta2.1-offline-full.zip",
+   "asset": "ctfkit-2.1.0-beta3-offline-full.zip",
    "size_hint": "~90MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "b27ce0b429cb951cad053edac01575a0482b36e0700d2a3df32fa85afab0692d"
+   "sha256": "660cc5e9e303c4e8ca70696c03411a85b78e263bea41cae20803b3b9df6a42dd"
   }
  ],
  "tools": [
@@ -38286,6 +38286,1373 @@
       ]
      }
     ]
+   }
+  },
+  {
+   "id": "rev_deep_triage",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "Reverse 深度分诊（多载体）",
+   "desc": "一次静态识别 APK/Flutter/Unity/Godot/.NET/PyInstaller/ELF/PE/Mach-O/Wasm 等载体，输出主载体、置信度、证据与推荐工具链。",
+   "entry": "v2/tools/reverse/19_deep/deep_triage.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "目标文件（本地路径）",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "64",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标文件（本地路径）",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.family",
+      "from": "primary.id",
+      "label": "主载体类型"
+     },
+     {
+      "key": "rev.recommended_tools",
+      "from": "recommended_tools",
+      "label": "推荐工具链",
+      "transform": "join"
+     },
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "静态扫描到的 flag"
+     }
+    ],
+    "next": [
+     "rev_godot_pck",
+     "rev_unity_meta",
+     "rev_dotnet_meta",
+     "rev_pyinstaller",
+     "rev_flutter_scan",
+     "rev_ghidra_headless"
+    ]
+   }
+  },
+  {
+   "id": "rev_godot_pck",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "Godot PCK 解析/提取",
+   "desc": "解析 Godot 3/4 独立 .pck、PE/ELF 内嵌 GDPC、APK/ZIP 内 PCK 目录，扫描文本/flag，可安全释放小条目。",
+   "entry": "v2/tools/reverse/19_deep/godot_pck.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "Godot PCK/内嵌 PCK 文件",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "128",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-entry-kb",
+     "label": "单条目扫描/提取上限 KB",
+     "type": "number",
+     "required": false,
+     "default": "512",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "extract",
+     "label": "释放小条目",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "out",
+     "label": "释放目录",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "Godot PCK/内嵌 PCK 文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "PCK 文本/flag"
+     },
+     {
+      "key": "rev.family",
+      "from": "pack_format",
+      "label": "PCK 格式版本"
+     }
+    ],
+    "next": [
+     "rev_deep_triage",
+     "rev_ghidra_headless"
+    ]
+   }
+  },
+  {
+   "id": "rev_unity_meta",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "Unity IL2CPP metadata 解析",
+   "desc": "解析原始 global-metadata.dat / APK 内 metadata，提取版本、字符串表、flag，并探测 Unity/libil2cpp 载体。",
+   "entry": "v2/tools/reverse/19_deep/unity_meta.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "global-metadata.dat/APK/二进制",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "128",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-strings",
+     "label": "最多返回字符串数（0=全部）",
+     "type": "number",
+     "required": false,
+     "default": "200",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "Unity metadata/载体文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "metadata 中扫描到的 flag"
+     },
+     {
+      "key": "rev.family",
+      "from": "version",
+      "label": "metadata 版本"
+     }
+    ],
+    "next": [
+     "rev_deep_triage"
+    ]
+   }
+  },
+  {
+   "id": "rev_dotnet_meta",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": ".NET 元数据（BSJB）解析",
+   "desc": "定位 BSJB 签名，解析流表、#Strings、#US（UTF-16LE 用户字符串）并提取 flag。",
+   "entry": "v2/tools/reverse/19_deep/dotnet_meta.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": ".NET exe/dll 或裸元数据",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "64",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-strings",
+     "label": "最多返回字符串数（0=全部）",
+     "type": "number",
+     "required": false,
+     "default": "200",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": ".NET 程序/元数据",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": ".NET #US 扫描到的 flag"
+     }
+    ],
+    "next": [
+     "rev_deep_triage"
+    ]
+   }
+  },
+  {
+   "id": "rev_pyinstaller",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "PyInstaller CArchive 扫描",
+   "desc": "定位 MEI cookie，解析 TOC 条目（名字/类型/大小/偏移），支持 zlib 解压、脚本预览、flag 扫描与可选释放。",
+   "entry": "v2/tools/reverse/19_deep/pyinstaller_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "PyInstaller 打包的 exe/elf/bin",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "128",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-entry-kb",
+     "label": "单条目解压/扫描上限 KB",
+     "type": "number",
+     "required": false,
+     "default": "1024",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "extract",
+     "label": "释放条目",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "out",
+     "label": "释放目录",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "PyInstaller 打包文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "CArchive 扫描到的 flag"
+     },
+     {
+      "key": "rev.family",
+      "from": "pyvers",
+      "label": "Python 版本"
+     }
+    ],
+    "next": [
+     "rev_deep_triage"
+    ]
+   }
+  },
+  {
+   "id": "rev_flutter_scan",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "Flutter 产物识别",
+   "desc": "识别 APK 内 libflutter/libapp/flutter_assets，或 raw ELF/PE/Mach-O 的 Dart AOT 快照特征与引擎版本。",
+   "entry": "v2/tools/reverse/19_deep/flutter_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "APK / libflutter.so / libapp.so / 二进制",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "128",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "APK/Flutter 产物",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.family",
+      "from": "kind",
+      "label": "Flutter 产物类型"
+     },
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "扫描到的 flag"
+     }
+    ],
+    "next": [
+     "rev_deep_triage"
+    ]
+   }
+  },
+  {
+   "id": "rev_ghidra_headless",
+   "category": "reverse",
+   "kit": "reverse-deep-kit",
+   "group": "54_rev_deep",
+   "name": "Ghidra Headless 反编译编排",
+   "desc": "自动探测 Ghidra（参数/GHIDRA_HOME/PATH/常见目录），无头分析并导出 decompiled.c / functions.txt / summary.json；未安装时给出安装提示与命令模板。",
+   "entry": "v2/tools/reverse/19_deep/ghidra_headless.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "待分析 ELF/PE/Mach-O 等",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "ghidra-home",
+     "label": "Ghidra 根目录（留空自动探测）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "out",
+     "label": "输出目录（留空临时目录）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "分析超时秒数",
+     "type": "number",
+     "required": false,
+     "default": "120",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-funcs",
+     "label": "最多反编译函数数",
+     "type": "number",
+     "required": false,
+     "default": "500",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "reverse",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "待分析文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "rev.ghidra_available",
+      "from": "available",
+      "label": "Ghidra 是否可用"
+     },
+     {
+      "key": "rev.ghidra_functions",
+      "from": "functions_count",
+      "label": "反编译函数数",
+      "transform": "int"
+     },
+     {
+      "key": "rev.flags",
+      "from": "flags",
+      "label": "反编译文本扫描到的 flag"
+     }
+    ],
+    "next": [
+     "rev_deep_triage"
+    ]
+   }
+  },
+  {
+   "id": "pwn_heap_triage",
+   "category": "pwn",
+   "kit": "pwn-heap-kit",
+   "group": "82_pwn_heap",
+   "name": "Pwn 堆题静态分诊",
+   "desc": "静态分析 ELF 堆导入/malloc-free 菜单操作/候选堆利用技术评分，并从 --libc 或 GLIBC 版本需求推断 safe-linking、tcache key 与 hook 可用性。",
+   "entry": "v2/tools/pwn/82_pwn_heap/heap_triage.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "目标 ELF 文件",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "libc",
+     "label": "对应 libc.so.6（可选，精确判断版本/特性）",
+     "type": "file",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "file",
+      "label": "目标 ELF 文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "pwn.heap_primitive",
+      "from": "primitive",
+      "label": "首选堆利用技术"
+     },
+     {
+      "key": "pwn.heap_ops",
+      "from": "op_summary",
+      "label": "已识别菜单操作",
+      "transform": "join"
+     },
+     {
+      "key": "pwn.heap_libc",
+      "from": "libc.version",
+      "label": "glibc 版本"
+     },
+     {
+      "key": "pwn.heap_candidates",
+      "from": "recommended_techniques",
+      "label": "候选技术排序",
+      "transform": "join"
+     },
+     {
+      "key": "pwn.heap_safe_linking",
+      "from": "libc.features.safe_linking",
+      "label": "safe-linking 是否启用"
+     },
+     {
+      "key": "pwn.heap_hooks",
+      "from": "libc.features.hooks_available",
+      "label": "hooks 是否可用"
+     }
+    ],
+    "next": [
+     "pwn_heap_planner",
+     "pwn_heap_template"
+    ]
+   }
+  },
+  {
+   "id": "pwn_heap_planner",
+   "category": "pwn",
+   "kit": "pwn-heap-kit",
+   "group": "82_pwn_heap",
+   "name": "Pwn 堆利用路线规划",
+   "desc": "按 tcache_poison/fastbin_dup/unsorted_leak/uaf/house_of_force/fsop/largebin_attack 或 auto 输出分步步骤、目标地址建议、glibc 坑点。",
+   "entry": "v2/tools/pwn/82_pwn_heap/heap_planner.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "technique",
+     "label": "利用技术",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto（按操作/版本选择）"
+      },
+      {
+       "value": "tcache_poison",
+       "label": "tcache poisoning"
+      },
+      {
+       "value": "fastbin_dup",
+       "label": "fastbin dup"
+      },
+      {
+       "value": "unsorted_leak",
+       "label": "unsorted bin 泄露"
+      },
+      {
+       "value": "uaf",
+       "label": "UAF 重叠"
+      },
+      {
+       "value": "house_of_force",
+       "label": "House of Force"
+      },
+      {
+       "value": "fsop",
+       "label": "FSOP / stdout"
+      },
+      {
+       "value": "largebin_attack",
+       "label": "large bin attack"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "libc-version",
+     "label": "glibc 版本（可自定义）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "2.31 / 2.35",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "safe-linking",
+     "label": "safe-linking",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "ops",
+     "label": "已识别菜单操作（逗号分隔）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "add,edit,free,show",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "target",
+     "label": "目标",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto"
+      },
+      {
+       "value": "__free_hook",
+       "label": "__free_hook"
+      },
+      {
+       "value": "__malloc_hook",
+       "label": "__malloc_hook"
+      },
+      {
+       "value": "stdout",
+       "label": "stdout / FSOP"
+      },
+      {
+       "value": "exit_funcs",
+       "label": "__exit_funcs"
+      },
+      {
+       "value": "libc_leak",
+       "label": "libc 泄露"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "arch",
+     "label": "架构",
+     "type": "select",
+     "required": false,
+     "default": "amd64",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "amd64",
+       "label": "amd64"
+      },
+      {
+       "value": "i386",
+       "label": "i386"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "pwn.heap_technique",
+      "arg": "technique",
+      "label": "利用技术",
+      "required": false,
+      "default": "auto"
+     },
+     {
+      "key": "pwn.heap_libc",
+      "arg": "libc-version",
+      "label": "glibc 版本",
+      "required": false,
+      "default": null
+     },
+     {
+      "key": "pwn.heap_ops",
+      "arg": "ops",
+      "label": "菜单操作",
+      "required": false,
+      "default": null
+     },
+     {
+      "key": "pwn.heap_safe_linking",
+      "arg": "safe-linking",
+      "label": "safe-linking",
+      "required": false,
+      "default": "auto"
+     }
+    ],
+    "produces": [
+     {
+      "key": "pwn.heap_target",
+      "from": "target",
+      "label": "目标地址/符号"
+     },
+     {
+      "key": "pwn.heap_plan_summary",
+      "from": "summary",
+      "label": "路线摘要"
+     }
+    ],
+    "next": [
+     "pwn_heap_template"
+    ]
+   }
+  },
+  {
+   "id": "pwn_heap_template",
+   "category": "pwn",
+   "kit": "pwn-heap-kit",
+   "group": "82_pwn_heap",
+   "name": "Pwn 堆利用 pwntools 模板",
+   "desc": "生成 scripts/exp.py 骨架：按技术给出交互/泄露/写入 TODO、safe-linking 编解码辅助与 libc 版本分支；仅生成文本，不连接目标。",
+   "entry": "v2/tools/pwn/82_pwn_heap/heap_template.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "technique",
+     "label": "利用技术",
+     "type": "select",
+     "required": false,
+     "default": "tcache_poison",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "tcache_poison",
+       "label": "tcache poisoning"
+      },
+      {
+       "value": "fastbin_dup",
+       "label": "fastbin dup"
+      },
+      {
+       "value": "unsorted_leak",
+       "label": "unsorted bin 泄露"
+      },
+      {
+       "value": "uaf",
+       "label": "UAF 重叠"
+      },
+      {
+       "value": "house_of_force",
+       "label": "House of Force"
+      },
+      {
+       "value": "fsop",
+       "label": "FSOP / stdout"
+      },
+      {
+       "value": "largebin_attack",
+       "label": "large bin attack"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "host",
+     "label": "远端 host（仅写入模板）",
+     "type": "text",
+     "required": false,
+     "default": "127.0.0.1",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "port",
+     "label": "远端 port（仅写入模板）",
+     "type": "number",
+     "required": false,
+     "default": "9999",
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "arch",
+     "label": "架构",
+     "type": "select",
+     "required": false,
+     "default": "amd64",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "amd64",
+       "label": "amd64"
+      },
+      {
+       "value": "i386",
+       "label": "i386"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "libc-version",
+     "label": "glibc 版本（可自定义）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "2.31 / 2.35",
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "safe-linking",
+     "label": "safe-linking",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "pwn.heap_technique",
+      "arg": "technique",
+      "label": "利用技术",
+      "required": false,
+      "default": "tcache_poison"
+     },
+     {
+      "key": "pwn.heap_libc",
+      "arg": "libc-version",
+      "label": "glibc 版本",
+      "required": false,
+      "default": null
+     },
+     {
+      "key": "pwn.heap_host",
+      "arg": "host",
+      "label": "远端 host",
+      "required": false,
+      "default": "127.0.0.1"
+     },
+     {
+      "key": "pwn.heap_port",
+      "arg": "port",
+      "label": "远端 port",
+      "required": false,
+      "default": "9999"
+     },
+     {
+      "key": "pwn.heap_arch",
+      "arg": "arch",
+      "label": "架构",
+      "required": false,
+      "default": "amd64"
+     }
+    ],
+    "produces": [],
+    "next": []
+   }
+  },
+  {
+   "id": "pwn_safe_link_calc",
+   "category": "pwn",
+   "kit": "pwn-heap-kit",
+   "group": "82_pwn_heap",
+   "name": "safe-linking fd 编解码",
+   "desc": "计算 glibc ≥2.32 safe-linking 的 encoded fd = target ^ (fd_addr >> 12) 及解码，支持 64/32 位与关闭 safe-linking 对照。",
+   "entry": "v2/tools/pwn/82_pwn_heap/safe_link_calc.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "mode",
+     "label": "模式",
+     "type": "select",
+     "required": false,
+     "default": "encode",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "encode",
+       "label": "encode（编码）"
+      },
+      {
+       "value": "decode",
+       "label": "decode（解码）"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "addr",
+     "label": "fd 字段地址（如 0x5555555592a0）",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "target",
+     "label": "目标地址（encode 用）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "value",
+     "label": "已编码 fd 值（decode 用）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "safe-linking",
+     "label": "safe-linking",
+     "type": "select",
+     "required": false,
+     "default": "on",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "bits",
+     "label": "指针位宽",
+     "type": "select",
+     "required": false,
+     "default": "64",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "64",
+       "label": "64"
+      },
+      {
+       "value": "32",
+       "label": "32"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "pwn.heap_sl_mode",
+      "arg": "mode",
+      "label": "模式",
+      "required": false,
+      "default": "encode"
+     },
+     {
+      "key": "pwn.heap_sl_addr",
+      "arg": "addr",
+      "label": "fd 字段地址",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "pwn.heap_sl_target",
+      "arg": "target",
+      "label": "目标地址",
+      "required": false,
+      "default": null
+     },
+     {
+      "key": "pwn.heap_sl_value",
+      "arg": "value",
+      "label": "已编码 fd 值",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "pwn.heap_sl_result",
+      "from": "encoded",
+      "label": "编码结果"
+     }
+    ],
+    "next": []
    }
   }
  ]

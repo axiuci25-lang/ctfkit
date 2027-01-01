@@ -22,6 +22,7 @@ pub struct ArgDef {
     pub required: bool,
     pub default: Option<Value>,
     pub options: Vec<Value>,
+    #[serde(rename = "allowCustom", alias = "allow_custom")]
     pub allow_custom: bool,
     pub positional: bool,
     pub advanced: bool,

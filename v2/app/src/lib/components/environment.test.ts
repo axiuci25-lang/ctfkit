@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 2.1.0-beta2.1（C）环境探测与应用更新前端回归
+// 2.1.0-beta3（C）环境探测与应用更新前端回归
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import SettingsDialog from './SettingsDialog.svelte';
@@ -26,7 +26,7 @@ async function tick(ms = 40) {
 function makeUpdateAvailable(): UpdateCheck {
   return {
     ok: true,
-    current_version: '2.1.0-beta2.1',
+    current_version: '2.1.0-beta3',
     latest_version: '2.1.0-beta3',
     update_available: true,
     include_prerelease: true,
@@ -91,7 +91,7 @@ afterEach(() => {
   try { delete (navigator as any).clipboard; } catch { /* ignore */ }
 });
 
-describe('2.1.0-beta2.1 环境与更新', () => {
+describe('2.1.0-beta3 环境与更新', () => {
   it('启动后台探测：环境报告与缓存更新检查自动就绪，不阻塞初始化', async () => {
     expect(app.ready).toBe(true);
     expect(app.envReport).toBeTruthy();
@@ -109,7 +109,7 @@ describe('2.1.0-beta2.1 环境与更新', () => {
     expect(app.envReport?.pip_bundle_command).toContain('pwntools');
     expect(app.updateInfo).toBeTruthy();
     expect(app.updateInfo?.ok).toBe(true);
-    expect(app.updateInfo?.current_version).toBe('2.1.0-beta2.1');
+    expect(app.updateInfo?.current_version).toBe('2.1.0-beta3');
     expect(app.updateInfo?.update_available).toBe(false);
     // beta 构建默认走含预发布通道
     expect(app.updateIncludePrerelease).toBe(true);
@@ -130,7 +130,7 @@ describe('2.1.0-beta2.1 环境与更新', () => {
     const pane = document.querySelector('.settings-pane')!;
     expect(pane.textContent).toContain('应用版本与更新');
     expect(pane.textContent).toContain('本机运行环境');
-    expect(pane.textContent).toContain('当前 v2.1.0-beta2.1');
+    expect(pane.textContent).toContain('当前 v2.1.0-beta3');
     expect(pane.textContent).toContain('当前已是最新版本');
 
     // 分类摘要 chip
@@ -294,7 +294,7 @@ describe('2.1.0-beta2.1 环境与更新', () => {
     unmount(mounted.pop());
     document.body.innerHTML = '';
     app.settingsOpen = false;
-    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta2.1' };
+    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta3' };
     const report = app.envReport as EnvReport;
     app.envReport = {
       ...report,

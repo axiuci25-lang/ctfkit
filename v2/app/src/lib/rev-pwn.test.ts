@@ -22,38 +22,48 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(ids).toContain('misc');
     expect(ids).toContain('traffic');
     expect(ids).toContain('hdr');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(22);
-    for (const id of ['reverse', 'pwn', 'crypto', 'misc', 'traffic']) {
+    expect(PLAN_TYPE_OPTIONS.length).toBe(24);
+    expect(ids).toContain('reverse_deep');
+    expect(ids).toContain('pwn_heap');
+    for (const id of ['reverse', 'reverse_deep', 'pwn', 'pwn_heap', 'crypto', 'misc', 'traffic']) {
       expect(isLocalFilePlanType(id)).toBe(true);
     }
     expect(isLocalFilePlanType('sqli')).toBe(false);
   });
 
-  it('七条本地文件链具备短名、标签与事实预期', () => {
+  it('九条本地文件链具备短名、标签与事实预期', () => {
     expect(FILE_CHAINS.map((c) => c.id)).toEqual([
-      'reverse_flag_hunt', 'reverse_format', 'reverse_pack', 'pwn_triage',
+      'reverse_flag_hunt', 'reverse_format', 'reverse_pack', 'reverse_deep', 'pwn_triage', 'pwn_heap',
       'crypto_triage', 'misc_triage', 'traffic_triage'
     ]);
     expect(planChainShort('reverse_format')).toBe('REV');
     expect(planChainShort('reverse_flag_hunt')).toBe('REV-FLAG');
     expect(planChainShort('reverse_pack')).toBe('PACK');
+    expect(planChainShort('reverse_deep')).toBe('REV-DEEP');
     expect(planChainShort('pwn_triage')).toBe('PWN');
+    expect(planChainShort('pwn_heap')).toBe('HEAP');
     expect(planChainShort('crypto_triage')).toBe('CRYPTO');
     expect(planChainShort('misc_triage')).toBe('MISC');
     expect(planChainShort('traffic_triage')).toBe('TRAFFIC');
     expect(planChainLabel('reverse_format')).toContain('Reverse');
+    expect(planChainLabel('reverse_deep')).toContain('深度');
     expect(planChainLabel('pwn_triage')).toContain('Pwn');
+    expect(planChainLabel('pwn_heap')).toContain('堆');
     expect(planChainLabel('crypto_triage')).toContain('Crypto');
     expect(planChainLabel('misc_triage')).toContain('Misc');
     expect(planChainLabel('traffic_triage')).toContain('Traffic');
+    expect(chainInfo('reverse_deep').id).toBe('reverse_deep');
     expect(chainInfo('pwn_triage').id).toBe('pwn_triage');
+    expect(chainInfo('pwn_heap').id).toBe('pwn_heap');
     expect(chainInfo('crypto_triage').id).toBe('crypto_triage');
     expect(chainInfo('misc_triage').id).toBe('misc_triage');
     expect(chainInfo('traffic_triage').id).toBe('traffic_triage');
     expect(chainInfo('not-exist').id).toBe('sqli');
     expect(expectedFactsForChain('reverse_flag_hunt')).toEqual(['target.file', 'flag']);
     expect(expectedFactsForChain('reverse_format')).toEqual(['target.file', 'rev.kind', 'rev.compiler', 'rev.followups']);
+    expect(expectedFactsForChain('reverse_deep')).toEqual(['target.file', 'rev.kind', 'rev.deep_primary', 'rev.recommended_tools', 'rev.ghidra_available']);
     expect(expectedFactsForChain('pwn_triage')).toEqual(['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path']);
+    expect(expectedFactsForChain('pwn_heap')).toEqual(['target.file', 'pwn.heap_primitive', 'pwn.heap_technique', 'pwn.heap_libc', 'pwn.heap_target', 'pwn.exp_path']);
     expect(expectedFactsForChain('crypto_triage')).toEqual(['target.file', 'crypto.kind', 'crypto.followups']);
     expect(expectedFactsForChain('misc_triage')).toEqual(['target.file', 'misc.kind', 'misc.magic', 'misc.followups']);
     expect(expectedFactsForChain('traffic_triage')).toEqual(['target.file', 'traffic.protocols', 'traffic.services', 'traffic.followups']);
@@ -223,5 +233,80 @@ describe('Mock 后端 Reverse / Pwn 本地文件模式', () => {
     expect(tools).toContain('traffic_pcap_summary');
     expect(tools).toContain('traffic_service_map');
     expect(tools).toContain('traffic_secret_leak_scan');
+  });
+
+  it('Reverse 深度：显式 reverse_deep / APK 自动识别走多载体深度链并命中 mock flag', () => {
+    const res = mockBackend.plan_start({
+      target: 'C:\\ctf\\app.apk',
+      attachment: '',
+      problem_type: 'reverse_deep',
+      description: 'Flutter APK 深度逆向',
+      options: {}
+    });
+    expect(res.status).toBe('flag_found');
+    expect(mockBackend.plan?.detected.chain).toBe('reverse_deep');
+    expect(mockBackend.plan?.detected.family).toBe('reverse');
+    expect(mockBackend.facts['rev.deep_primary']?.value).toBe('flutter');
+    expect(mockBackend.facts['rev.kind']?.value).toContain('Flutter');
+    expect(mockBackend.facts['rev.recommended_tools']?.value).toContain('rev_flutter_scan');
+    expect(mockBackend.facts['rev.ghidra_available']?.value).toBe('false');
+    const tools = mockBackend.actions.map((a) => a.tool);
+    expect(tools).toEqual(expect.arrayContaining(['rev_deep_triage', 'rev_flutter_scan', 'strings_scan', 'rev_ghidra_headless']));
+    expect(mockBackend.actions.find((a) => a.tool === 'rev_flutter_scan')?.flag).toBeTruthy();
+    expect(mockBackend.plan?.nodes.every((n) => n.status === 'ok' || n.status === 'pruned' || n.kind === 'root')).toBe(true);
+    // 自动识别 .pck：未选题型也进入 reverse_deep
+    const res2 = mockBackend.plan_start({
+      target: 'C:\\ctf\\game.pck',
+      attachment: '',
+      problem_type: 'auto',
+      description: 'Godot 游戏资源包',
+      options: {}
+    });
+    expect(res2.status).toBe('flag_found');
+    expect(mockBackend.plan?.detected.chain).toBe('reverse_deep');
+    expect(mockBackend.facts['rev.deep_primary']?.value).toBe('godot-pck');
+    expect(mockBackend.actions.map((a) => a.tool)).toContain('rev_godot_pck');
+  });
+
+  it('Pwn 堆：堆别名触发 pwn_heap，生成 scripts/exp.py 并正确推断 glibc 2.35 特性', () => {
+    const res = mockBackend.plan_start({
+      target: 'C:\\ctf\\heap.elf',
+      attachment: '',
+      problem_type: '堆',
+      description: '菜单式堆题 tcache 利用',
+      options: {}
+    });
+    expect(res.status).toBe('done');
+    expect(mockBackend.plan?.detected.chain).toBe('pwn_heap');
+    expect(mockBackend.plan?.detected.family).toBe('pwn');
+    expect(mockBackend.plan?.decision).toBeNull();
+    expect(mockBackend.facts['pwn.heap_mode']?.value).toBe('heap');
+    expect(mockBackend.facts['pwn.heap_primitive']?.value).toBe('tcache_poison');
+    expect(mockBackend.facts['pwn.heap_technique']?.value).toBe('tcache_poison');
+    expect(mockBackend.facts['pwn.heap_target']?.value).toBe('__free_hook');
+    expect(mockBackend.facts['pwn.heap_libc']?.value).toBe('2.31(min)');
+    expect(mockBackend.facts['pwn.heap_safe_linking']?.value).toBe('off');
+    expect(mockBackend.facts['pwn.heap_hooks']?.value).toBe('true');
+    expect(mockBackend.facts['pwn.exp_path']?.value).toBe('scripts/exp.py');
+    expect(mockBackend.facts['pwn.exp_style']?.value).toBe('tcache_poison');
+    const tools = mockBackend.actions.map((a) => a.tool);
+    expect(tools).toEqual(expect.arrayContaining(['pwn_heap_triage', 'pwn_heap_planner', 'pwn_heap_template']));
+    expect(mockBackend.actions.find((a) => a.tool === 'pwn_heap_template')?.stdout).toContain('scripts/exp.py');
+    expect(mockBackend.plan?.nodes.every((n) => n.status === 'ok' || n.status === 'pruned' || n.kind === 'root')).toBe(true);
+    // 2.35 + safe-linking：无 hooks → 目标 stdout；显式技术 fastbin → fastbin_dup
+    const res2 = mockBackend.plan_start({
+      target: 'C:\\ctf\\heap235.elf',
+      attachment: '',
+      problem_type: 'pwn_heap',
+      description: 'glibc 2.35 fastbin 堆题',
+      options: {}
+    });
+    expect(res2.status).toBe('done');
+    expect(mockBackend.plan?.detected.chain).toBe('pwn_heap');
+    expect(mockBackend.facts['pwn.heap_technique']?.value).toBe('fastbin_dup');
+    expect(mockBackend.facts['pwn.heap_target']?.value).toBe('stdout');
+    expect(mockBackend.facts['pwn.heap_safe_linking']?.value).toBe('on');
+    expect(mockBackend.facts['pwn.heap_hooks']?.value).toBe('false');
+    expect(mockBackend.facts['pwn.heap_libc']?.value).toBe('2.35(min)');
   });
 });

@@ -3,9 +3,28 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta2.1`（补丁版 patch，预发布；beta2 环境/更新面板打磨）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（当前，补丁版 patch，不占用 beta3 功能节点） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已修复 4 个 beta2 环境/更新面板问题（核心 Python 依赖计入必需项、核心补齐数量、环境摘要显示、双徽标顶栏布局），全量测试、Windows MSI + 14 包打包、真机验收并发布 `v2.1.0-beta2.1` GitHub 预发布（补丁版 patch，2027-01-01）**
+- 当前版本：`2.1.0-beta3`（次版本 minor，预发布；D Reverse 深度 + Pwn 堆）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（当前，D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已完成 D 前半包（Reverse 多载体深度分诊 + Ghidra headless、Pwn 堆静态分诊/规划/模板/safe-linking 计算），全量测试、Windows MSI + 14 包打包、真机验收并发布 `v2.1.0-beta3` GitHub 预发布（次版本 minor，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-beta3 次版本预发布：D Reverse 深度 + Pwn 堆（minor）
+
+### 本轮完成
+- **Reverse 深度 7 工具（`v2/tools/reverse/19_deep/`）**：`rev_deep_triage`（`deep_triage.py`，多载体静态分诊：ELF/PE/Mach-O、APK/Flutter、Godot PCK、Unity/IL2CPP、.NET、PyInstaller、WASM、ZIP/归档/脚本等；输出 `primary/family/carriers/recommended_tools/flags/hint`，原生二进制自动追加 `rev_ghidra_headless`）；`rev_godot_pck`（GDPC 目录/提取/flag）；`rev_unity_meta`（global-metadata.dat 版本与字面量线索）；`rev_dotnet_meta`（PE CLI/BSJB 流与 #US 串）；`rev_pyinstaller_scan`（MEI cookie/CArchive/PYZ）；`rev_flutter_scan`（APK libflutter/libapp/AOT 线索）；`rev_ghidra_headless`（查找本机 analyzeHeadless，调用 `ghidra_scripts/DumpDecomp.java` 导出反编译与函数数，未安装给提示，不执行目标）；全部标准库、`--json`、离线静态。
+- **Pwn 堆 4 工具（`v2/tools/pwn/82_pwn_heap/`）**：`heap_common.py`（flag 扫描、glibc 版本解析/从 libc banner 或符号识别、特性推断）；`pwn_heap_triage`（复用 `elf_checksec.py`，堆/I/O/危险导入动态符号、菜单操作、7 种堆技术候选评分、`--libc` 或 ELF GLIBC 下限、tcache/tcache_key/hooks/safe-linking 特性）；`pwn_heap_planner`（auto 及 tcache_poison/fastbin_dup/unsorted_leak/uaf/house_of_force/fsop/largebin_attack，按 ops/glibc 特性选路线与目标，步骤/pitfalls）；`pwn_safe_link_calc`（encode/decode `target ^ (addr >> 12)`，32/64 位、on/off）；`pwn_heap_template`（按技术/版本生成可 compile 的 pwntools `scripts/exp.py` 骨架，含 `SAFE_LINKING/HOOKS_AVAILABLE` 与 helper）。
+- **测试**：`v2/tests/test_beta3_reverse_tools.py` 12 passed；`v2/tests/test_beta3_pwn_heap_tools.py` 7 passed（现场构造最小 ELF/libc 文本，子进程真实执行）。
+- **Manifest/打包**：`build_manifest_v2.py` 版本 `2.1.0-beta3`、资产名全切，新增 11 个 beta3 工具 + 契约（358 工具 / 110 契约 / 14 包）；`build_release_packages.py` pwn/reverse 方向包加入 `v2/tools/pwn` 与 `v2/tools/reverse`，离线全量包自动包含；14 包 SHA-256 回填并实测一致。
+- **Rust Plan 引擎**：`plan.rs` 链元 22 → 24，新增 `reverse_deep` / `pwn_heap` 元数据、别名、heap 强关键词加权与 pwn 家族 retain、probe 评分证据与执行分发；`plan_rev_pwn.rs` 新增 `stage_reverse_deep`（复用/补跑 `rev_deep_triage` → flags 直接命中或按白名单截断执行载体工具/`rev_ghidra_headless`/`strings_scan` 兜底，写 facts）与 `stage_pwn_heap`（`pwn_heap_triage` → 写 pwn 事实 → `pwn_heap_planner` → `pwn_heap_template` 写 `scripts/exp.py` 并登记产物）；`manifest.rs` 修复 `allowCustom` 反序列化（rename + alias）；`invariants.rs` 同步 358 工具 / `2.1.0-beta3` 并新增 3 个端到端测试 + select allow_custom 断言。
+- **前端**：`types.ts`/`logic.ts` 增加 `reverse_deep`/`pwn_heap`（`FILE_CHAINS` 7 → 9、题型选项 22 → 24、`expectedFactsForChain`、`isLocalFilePlanType`）；`mock.ts` 两个完整 Mock Plan 分支（Reverse 深度载体映射、Pwn 堆 glibc 特性与技术/目标/exp.py 产物）；`rev-pwn.test.ts`/`logic.test.ts` 同步计数并新增 2 个测试；版本/资产名统一 beta3。
+
+### 验证（Windows 本机，2027-01-01）
+- **Python**：`python v2\tests\test_beta3_reverse_tools.py` → **12 passed / 0 failed**；`python v2\tests\test_beta3_pwn_heap_tools.py -v` → **7 passed / 0 failed**；相关脚本/测试 `py_compile` 通过。
+- **Rust 全量**：`cargo test` → **51 lib + 1 CLI + 30 invariants = 82 passed / 0 failed**（新增 Reverse 深度 Godot/Flutter flag、Pwn 堆 2.31 端到端、Pwn 堆 2.35 stdout/FSOP 模板三测试全部通过；manifest 测试 358 工具/`2.1.0-beta3`/beta3 契约/allow_custom 全过）。
+- **前端**：`npm test -- --run` → **73 passed（9 files）**；`npm run check` → **0 errors / 27 warnings**；`vite build`/`tauri build -- --bundles msi` 成功。
+- **真题回归**：`run_regression.py` → **30/30 PASS（46.00s）**，36 文件 / 5,576,613 B。
+- **Manifest/发布件**：**358 工具 / 110 契约 / 14 包 / `2.1.0-beta3`**，manifest SHA-256 `5a104cd0e031823d3b846c027ad40fc9179502e4f2d95b44889fed62378f6bc5`；14 包总 2,717,780 B，SHA-256 全回填与 `releases_v2.1.0-beta3` 实测一致；pwn/reverse/离线全量包确认包含 11 个 beta3 工具与 `DumpDecomp.java`；`CTFkit-2.1.0-beta3-x64.msi` 8,964,883 B / SHA-256 `53f3582424f5a38f2710cc30fc62e6b1c346610b096237f746f2d4e3a3fed808` + 14 zip + `SHA256SUMS.txt`（15 行）；`ctfkit-core manifest-check` → `schema=2 tools=358 packages=14 version=2.1.0-beta3 OK`。
+- **真机验收（PC-20261228QECA）**：静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{DAB85F7F-0CEE-49C1-84F2-A0B480D25866}`），exe FileVersion/ProductVersion `2.1.0-beta3`；安装目录 manifest 与仓库字节一致；安装版 GUI 实拍首页、手动做题「358 工具」、`pwn_heap_triage` 与 `rev_deep_triage` 详情及等价命令行；真实输入堆 ELF + 题型 `pwn_heap` 生成 Plan，4/4 步完成（`tcache_poison → __free_hook`，glibc 2.31(min)，safe-linking=False，已生成 `scripts/exp.py`，事实 24 项）；静默卸载 exit 0，安装目录与 CTFkit 2.0 ARP 移除，保留 `CTFkit 1.13.4`；报告/截图/日志 `screenshots_v2.1.0-beta3_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-beta3` tag，GitHub Release 预发布（次版本 minor，16 附件：MSI + 14 zip + SHA256SUMS.txt，`prerelease=true`），未动 `main`。
 
 ## 2027-01-01 · 2.1.0-beta2.1 补丁版预发布：beta2 环境/更新面板打磨（patch）
 

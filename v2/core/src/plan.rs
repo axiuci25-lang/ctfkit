@@ -439,7 +439,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 22] = [
+pub const CHAIN_METAS: [ChainMeta; 24] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -593,6 +593,20 @@ pub const CHAIN_METAS: [ChainMeta; 22] = [
         follow_nodes: &[],
     },
     ChainMeta {
+        id: "reverse_deep", title: "Reverse · 多载体深度分诊 + Ghidra", family: "reverse", probe_tool: "rev_deep_triage",
+        exploit_tool: None, base_confidence: 0.68, cost: 3.0,
+        keywords: &["reverse_deep", "deep_triage", "深度逆向", "多载体", "ghidra", "flutter", "godot", "unity", "il2cpp", "dotnet", ".net", "pyinstaller", "apk", "android", "wasm", "macho"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
+    ChainMeta {
+        id: "pwn_heap", title: "Pwn · 堆利用静态分诊 / 规划 / 模板", family: "pwn", probe_tool: "pwn_heap_triage",
+        exploit_tool: None, base_confidence: 0.66, cost: 3.0,
+        keywords: &["pwn_heap", "堆利用", "堆漏洞", "堆溢出", "heap", "tcache", "fastbin", "unsorted bin", "unsorted", "safe-linking", "uaf", "house of force", "house_of_force", "fsop", "largebin", "glibc"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
+    ChainMeta {
         id: "traffic_triage", title: "Traffic · PCAP 流量分析与取证", family: "traffic", probe_tool: "traffic_pcap_summary",
         exploit_tool: None, base_confidence: 0.80, cost: 4.0,
         keywords: &["traffic", "流量", "pcap", "pcapng", "抓包", "数据包", "wireshark", "http", "dns", "icmp", "ftp", "tls", "webshell", "tcp", "beacon"],
@@ -641,11 +655,21 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         // Reverse / Pwn 本地文件链（reverse_format / pwn_triage 分别作为 de facto 入口）
         ("reverse", "reverse_format"), ("逆向", "reverse_format"), ("rev", "reverse_format"),
         ("逆向前置", "reverse_format"), ("文件格式", "reverse_format"), ("magic", "reverse_format"),
+        ("depth逆向", "reverse_deep"), ("deep_reverse", "reverse_deep"), ("深度逆向", "reverse_deep"),
+        ("多载体", "reverse_deep"), ("deep_triage", "reverse_deep"), ("deeptriage", "reverse_deep"),
+        ("ghidra", "reverse_deep"), ("flutter", "reverse_deep"), ("godot", "reverse_deep"),
+        ("unity", "reverse_deep"), ("il2cpp", "reverse_deep"), ("dotnet", "reverse_deep"), (".net", "reverse_deep"),
+        ("pyinstaller", "reverse_deep"),
         ("flag猎取", "reverse_flag_hunt"), ("secret", "reverse_flag_hunt"), ("strings", "reverse_flag_hunt"),
         ("加壳", "reverse_pack"), ("upx", "reverse_pack"), ("pack", "reverse_pack"), ("compiler", "reverse_pack"),
         ("pwn", "pwn_triage"), ("二进制", "pwn_triage"), ("二进制作战", "pwn_triage"),
-        ("栈溢出", "pwn_triage"), ("堆", "pwn_triage"), ("heap", "pwn_triage"), ("rop", "pwn_triage"),
+        ("栈溢出", "pwn_triage"), ("rop", "pwn_triage"),
         ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
+        ("pwn_heap", "pwn_heap"), ("堆", "pwn_heap"), ("堆利用", "pwn_heap"), ("堆溢出", "pwn_heap"),
+        ("堆漏洞", "pwn_heap"), ("heap", "pwn_heap"), ("tcache", "pwn_heap"), ("fastbin", "pwn_heap"),
+        ("unsorted", "pwn_heap"), ("safe-linking", "pwn_heap"), ("uaf", "pwn_heap"), ("fsop", "pwn_heap"),
+        ("house_of_force", "pwn_heap"), ("house of force", "pwn_heap"), ("largebin", "pwn_heap"),
+        ("glibc", "pwn_heap"),
         // Crypto / Misc / Traffic 本地文件链（triage 作为各自方向入口）
         ("crypto", "crypto_triage"), ("cryptography", "crypto_triage"), ("密码", "crypto_triage"), ("密码学", "crypto_triage"),
         ("编码", "crypto_triage"), ("encoding", "crypto_triage"), ("rsa", "crypto_triage"), ("xor", "crypto_triage"),
@@ -677,10 +701,17 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("ssrf", "ssrf"), ("xxe", "xxe"), ("xml", "xxe"),
         ("upload", "upload"), ("上传", "upload"), ("文件上传", "upload"),
         ("noalnum", "noalnum"), ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
-        ("pwn_triage", "pwn_triage"), ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
-        ("reverse_flag_hunt", "reverse_flag_hunt"), ("reverse_format", "reverse_format"), ("reverse_pack", "reverse_pack"),
+        ("pwn_triage", "pwn_triage"), ("pwn_heap", "pwn_heap"), ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
+        ("reverse_flag_hunt", "reverse_flag_hunt"), ("reverse_deep", "reverse_deep"), ("reverse_format", "reverse_format"), ("reverse_pack", "reverse_pack"),
         ("逆向", "reverse_format"), ("reverse", "reverse_format"),
-        ("栈溢出", "pwn_triage"), ("堆溢出", "pwn_triage"), ("pwn", "pwn_triage"), ("rop", "pwn_triage"),
+        ("deep_triage", "reverse_deep"), ("多载体", "reverse_deep"), ("ghidra", "reverse_deep"),
+        ("flutter", "reverse_deep"), ("godot", "reverse_deep"), ("unity", "reverse_deep"), ("il2cpp", "reverse_deep"),
+        ("dotnet", "reverse_deep"), ("pyinstaller", "reverse_deep"),
+        ("栈溢出", "pwn_triage"), ("pwn", "pwn_triage"), ("rop", "pwn_triage"),
+        ("堆溢出", "pwn_heap"), ("堆利用", "pwn_heap"), ("堆漏洞", "pwn_heap"), ("tcache", "pwn_heap"),
+        ("fastbin", "pwn_heap"), ("unsorted", "pwn_heap"), ("safe-linking", "pwn_heap"), ("fsop", "pwn_heap"),
+        ("house_of_force", "pwn_heap"), ("house of force", "pwn_heap"), ("largebin", "pwn_heap"),
+        ("uaf", "pwn_heap"), ("堆", "pwn_heap"), ("heap", "pwn_heap"), ("glibc", "pwn_heap"),
         ("加壳", "reverse_pack"), ("upx", "reverse_pack"),
         ("crypto_triage", "crypto_triage"), ("crypto", "crypto_triage"), ("密码", "crypto_triage"), ("rsa", "crypto_triage"), ("xor", "crypto_triage"),
         ("misc_triage", "misc_triage"), ("misc", "misc_triage"), ("杂项", "misc_triage"), ("隐写", "misc_triage"), ("stego", "misc_triage"),
@@ -719,7 +750,7 @@ const LOCAL_FILE_EXTS: &[&str] = &[
     ".wav", ".mp3", ".mp4", ".mov", ".avi", ".webp", ".tif", ".tiff", ".ico", ".pdf", ".docx",
     ".xlsx", ".pptx", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".cap", ".pem", ".crt",
     ".key", ".enc", ".dat", ".sqlite", ".db", ".log", ".csv", ".yaml", ".yml", ".toml", ".svg",
-    ".ttf", ".otf", ".woff", ".woff2", ".eml",
+    ".ttf", ".otf", ".woff", ".woff2", ".eml", ".pck", ".asar",
 ];
 
 /// 仅 http/https 视为 Web 目标；避免 `C:\path\chall` 被 url crate 解析成 scheme="c" 抢走文件模式。
@@ -904,6 +935,14 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
                 signals.push("Pwn 强关键词命中".into());
             }
         }
+        // 本地文件模式：堆强关键词（堆/heap/tcache/...）显著提升 pwn_heap，避免被通用 pwn_triage 以栈溢出基础分压过
+        if file_mode && meta.id == "pwn_heap" {
+            let heap_strong = ["堆", "heap", "tcache", "fastbin", "unsorted", "safe-linking", "uaf", "fsop", "house_of_force", "house of force", "largebin", "glibc"];
+            if heap_strong.iter().any(|k| combined.contains(k)) {
+                conf += 0.30;
+                signals.push("Pwn 堆强关键词命中".into());
+            }
+        }
         // 本地文件模式：没有 Pwn 关键词时压低 Pwn 候选（避免普通逆向题被 pwn_triage 抢跑）
         if file_mode && meta.family == "pwn" && !meta.keywords.iter().any(|kw| combined.contains(kw)) {
             conf *= 0.55;
@@ -957,7 +996,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
     // 文件模式显式指定 pwn / crypto / misc / traffic：只保留该方向 triage 候选，避免其它方向抢跑。
     if file_mode {
         if let Some(ex) = explicit.as_deref() {
-            if matches!(ex, "pwn_triage" | "crypto_triage" | "misc_triage" | "traffic_triage") {
+            if matches!(ex, "pwn_triage" | "pwn_heap" | "crypto_triage" | "misc_triage" | "traffic_triage") {
                 filtered.retain(|h| h.chain == ex);
             }
         }
@@ -2419,6 +2458,61 @@ impl Session {
                 evidence.push(format!("rev_compiler_id 状态={} exit={:?}", rec.status, rec.exit_code));
                 (if rec.status == "ok" { 0.22 } else { 0.08 }, 0.28, signals, evidence)
             }
+            "reverse_deep" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) && j.get("primary").is_some() {
+                        let id = j["primary"]["id"].as_str().unwrap_or("unknown");
+                        let label = j["primary"]["label"].as_str().unwrap_or(id);
+                        let conf = j["primary"]["confidence"].as_f64().unwrap_or(0.5);
+                        signals.push(format!("rev_deep_triage 识别主载体 {}", id));
+                        evidence.push(format!("主载体：{}（{}，置信度 {:.2}）", label, id, conf));
+                        if let Some(arr) = j["carriers"].as_array() {
+                            let ids: Vec<&str> = arr.iter().filter_map(|c| c["id"].as_str()).collect();
+                            if !ids.is_empty() { evidence.push(format!("全部载体：{}", ids.join(", "))); }
+                        }
+                        if let Some(arr) = j["recommended_tools"].as_array() {
+                            let ts: Vec<&str> = arr.iter().filter_map(|t| t.as_str()).take(6).collect();
+                            if !ts.is_empty() { evidence.push(format!("建议工具链：{}", ts.join(" → "))); }
+                        }
+                        if let Some(arr) = j["flags"].as_array() {
+                            if !arr.is_empty() { evidence.push(format!("静态扫描到 {} 个 flag", arr.len())); }
+                        }
+                        return (0.92, 0.93, signals, evidence);
+                    }
+                }
+                signals.push("rev_deep_triage 未返回可用载体".into());
+                evidence.push(format!("rev_deep_triage 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.16 } else { 0.08 }, 0.22, signals, evidence)
+            }
+            "pwn_heap" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) {
+                        let primitive = j["primitive"].as_str().unwrap_or("");
+                        let libc = j["libc"]["version"].as_str().unwrap_or("unknown");
+                        signals.push("pwn_heap_triage 成功解析 ELF 堆特征".into());
+                        if !primitive.is_empty() {
+                            signals.push(format!("首选堆利用路线：{primitive}"));
+                            evidence.push(format!("primitive={primitive}"));
+                        } else {
+                            signals.push("未识别到明确堆菜单/导入，按通用堆路线继续".into());
+                        }
+                        evidence.push(format!("glibc={libc}"));
+                        if let Some(ops) = j["op_summary"].as_array() {
+                            let os: Vec<&str> = ops.iter().filter_map(|x| x.as_str()).collect();
+                            if !os.is_empty() { evidence.push(format!("菜单操作：{}", os.join("/"))); }
+                        }
+                        if let Some(arr) = j["recommended_techniques"].as_array() {
+                            let ts: Vec<&str> = arr.iter().filter_map(|x| x.as_str()).take(4).collect();
+                            if !ts.is_empty() { evidence.push(format!("候选技术：{}", ts.join(" > "))); }
+                        }
+                        let diff = if primitive.is_empty() { 0.82 } else { 0.91 };
+                        return (diff, 0.90, signals, evidence);
+                    }
+                }
+                signals.push("pwn_heap_triage 解析失败（目标不是可解析 ELF）".into());
+                evidence.push(format!("pwn_heap_triage 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.16 } else { 0.08 }, 0.22, signals, evidence)
+            }
             "pwn_triage" => {
                 if let Some(j) = &rec.json {
                     if j["ok"].as_bool() == Some(true) {
@@ -2633,8 +2727,9 @@ impl Session {
                     self.stage_err_extract()
                 }
             }
-            "reverse_flag_hunt" | "reverse_format" | "reverse_pack" => self.stage_reverse_chain(&chain),
+            "reverse_flag_hunt" | "reverse_format" | "reverse_pack" | "reverse_deep" => self.stage_reverse_chain(&chain),
             "pwn_triage" => self.stage_pwn_triage_then_decide(),
+            "pwn_heap" => self.stage_pwn_heap(),
             "crypto_triage" => self.stage_crypto_triage(),
             "misc_triage" => self.stage_misc_triage(),
             "traffic_triage" => self.stage_traffic_triage(),
@@ -4145,6 +4240,16 @@ mod tests {
         assert_eq!(normalize_chain_hint("pwn").as_deref(), Some("pwn_triage"));
         assert_eq!(normalize_chain_hint("栈溢出").as_deref(), Some("pwn_triage"));
         assert_eq!(normalize_chain_hint("ret2libc").as_deref(), Some("pwn_triage"));
+        // 2.1.0-beta3：深度逆向 / 堆链独立入口
+        assert_eq!(normalize_chain_hint("reverse_deep").as_deref(), Some("reverse_deep"));
+        assert_eq!(normalize_chain_hint("深度逆向").as_deref(), Some("reverse_deep"));
+        assert_eq!(normalize_chain_hint("Ghidra").as_deref(), Some("reverse_deep"));
+        assert_eq!(normalize_chain_hint("Flutter").as_deref(), Some("reverse_deep"));
+        assert_eq!(normalize_chain_hint("pwn_heap").as_deref(), Some("pwn_heap"));
+        assert_eq!(normalize_chain_hint("堆").as_deref(), Some("pwn_heap"));
+        assert_eq!(normalize_chain_hint("堆利用").as_deref(), Some("pwn_heap"));
+        assert_eq!(normalize_chain_hint("tcache").as_deref(), Some("pwn_heap"));
+        assert_eq!(normalize_chain_hint("glibc").as_deref(), Some("pwn_heap"));
     }
 
     #[test]
@@ -4152,7 +4257,7 @@ mod tests {
         let pyc = build_plan(test_input(r"C:\tmp\chall.pyc", "auto", "逆向题"), PlanBudget::default());
         assert_eq!(pyc.detected.family, "reverse", "pyc 应识别为 reverse: {:?}", pyc.detected);
         assert_eq!(pyc.detected.chain.as_deref(), Some("reverse_format"));
-        let file_chains = ["reverse_flag_hunt", "reverse_format", "reverse_pack", "pwn_triage", "crypto_triage", "misc_triage", "traffic_triage"];
+        let file_chains = ["reverse_flag_hunt", "reverse_format", "reverse_pack", "reverse_deep", "pwn_triage", "pwn_heap", "crypto_triage", "misc_triage", "traffic_triage"];
         assert!(pyc.hypotheses.iter().all(|h| file_chains.contains(&h.chain.as_str())), "文件模式候选不应含 Web 链: {:?}", pyc.hypotheses.iter().map(|h| &h.chain).collect::<Vec<_>>());
         assert!(pyc.hypotheses.iter().any(|h| h.chain == "reverse_format" && h.probe_tool.as_deref() == Some("magic_sniff")));
         assert_eq!(pyc.status, PlanStatus::Draft);
