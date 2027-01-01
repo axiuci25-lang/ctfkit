@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 2.1.0-beta2（C）环境探测与应用更新前端回归
+// 2.1.0-beta2.1（C）环境探测与应用更新前端回归
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import SettingsDialog from './SettingsDialog.svelte';
@@ -26,7 +26,7 @@ async function tick(ms = 40) {
 function makeUpdateAvailable(): UpdateCheck {
   return {
     ok: true,
-    current_version: '2.1.0-beta2',
+    current_version: '2.1.0-beta2.1',
     latest_version: '2.1.0-beta3',
     update_available: true,
     include_prerelease: true,
@@ -91,21 +91,25 @@ afterEach(() => {
   try { delete (navigator as any).clipboard; } catch { /* ignore */ }
 });
 
-describe('2.1.0-beta2 环境与更新', () => {
+describe('2.1.0-beta2.1 环境与更新', () => {
   it('启动后台探测：环境报告与缓存更新检查自动就绪，不阻塞初始化', async () => {
     expect(app.ready).toBe(true);
     expect(app.envReport).toBeTruthy();
     expect(app.envReport?.summary.total).toBe(20);
     expect(app.envReport?.summary.ok).toBe(11);
     expect(app.envReport?.summary.missing).toBe(9);
-    expect(app.envReport?.summary.required_missing).toBe(0);
+    expect(app.envReport?.summary.required_missing).toBe(2);
     expect(app.envReport?.summary.python_packages_missing).toBe(4);
     expect(app.envReport?.summary.toolchain_missing).toBe(5);
-    expect(app.envReport?.summary.all_required_ok).toBe(true);
+    expect(app.envReport?.summary.all_required_ok).toBe(false);
+    // 核心 Python 依赖计入必需项，可选依赖不计入
+    expect(app.envReport?.items.filter((i) => i.category === 'python' && i.required).map((i) => i.id)).toEqual([
+      'z3-solver', 'sympy', 'pwntools', 'capstone', 'pycryptodome'
+    ]);
     expect(app.envReport?.pip_bundle_command).toContain('pwntools');
     expect(app.updateInfo).toBeTruthy();
     expect(app.updateInfo?.ok).toBe(true);
-    expect(app.updateInfo?.current_version).toBe('2.1.0-beta2');
+    expect(app.updateInfo?.current_version).toBe('2.1.0-beta2.1');
     expect(app.updateInfo?.update_available).toBe(false);
     // beta 构建默认走含预发布通道
     expect(app.updateIncludePrerelease).toBe(true);
@@ -126,7 +130,7 @@ describe('2.1.0-beta2 环境与更新', () => {
     const pane = document.querySelector('.settings-pane')!;
     expect(pane.textContent).toContain('应用版本与更新');
     expect(pane.textContent).toContain('本机运行环境');
-    expect(pane.textContent).toContain('当前 v2.1.0-beta2');
+    expect(pane.textContent).toContain('当前 v2.1.0-beta2.1');
     expect(pane.textContent).toContain('当前已是最新版本');
 
     // 分类摘要 chip
@@ -134,18 +138,24 @@ describe('2.1.0-beta2 环境与更新', () => {
     expect(chips.some((t) => t.includes('运行环境 3/3'))).toBe(true);
     expect(chips.some((t) => t.includes('CTF 工具链 2/7'))).toBe(true);
     expect(chips.some((t) => t.includes('Python 依赖 6/10'))).toBe(true);
-    expect(chips.some((t) => t.includes('必需项齐全'))).toBe(true);
+    expect(chips.some((t) => t.includes('缺失必需项 2'))).toBe(true);
+    expect(chips.some((t) => t.includes('必需项齐全'))).toBe(false);
+
+    // 环境摘要：Windows 版本不重复前缀，探测时间格式化为本地时间
+    expect(pane.textContent).toContain('Windows 11 (mock) · x86_64');
+    expect(pane.textContent).not.toContain('windows Windows');
+    expect(pane.textContent).toMatch(/探测时间 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
 
     // 三组环境项全部渲染
     const groups = [...pane.querySelectorAll('.env-group')];
     expect(groups.length).toBe(3);
     expect(pane.querySelectorAll('.env-item').length).toBe(20);
     expect(pane.querySelectorAll('.env-item.found').length).toBe(11);
-    expect(pane.querySelectorAll('.env-item.optional-missing').length).toBe(9);
-    expect(pane.querySelectorAll('.env-item.required-missing').length).toBe(0);
+    expect(pane.querySelectorAll('.env-item.optional-missing').length).toBe(7);
+    expect(pane.querySelectorAll('.env-item.required-missing').length).toBe(2);
 
-    // Python 依赖一键补齐命令
-    expect(pane.querySelector('.env-bundle')?.textContent).toContain('Python 核心依赖待补齐 4 项');
+    // Python 依赖一键补齐命令只统计核心依赖，不把可选加速组件算进去
+    expect(pane.querySelector('.env-bundle')?.textContent).toContain('Python 核心依赖待补齐 2 项');
     expect(pane.querySelector('.env-bundle')?.textContent).toContain('python -m pip install pwntools capstone');
 
     // 缺失项展示安装提示与可复制命令（Windows winget）
@@ -154,6 +164,9 @@ describe('2.1.0-beta2 环境与更新', () => {
     expect(wingetItem.textContent).toContain('winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT');
     const pipItem = [...pane.querySelectorAll('.env-item')].find((el) => el.textContent?.includes('pwntools'))!;
     expect(pipItem.textContent).toContain('python -m pip install pwntools');
+    expect(pipItem.textContent).toContain('核心 · 未安装');
+    const optionalPyItem = [...pane.querySelectorAll('.env-item')].find((el) => el.textContent?.includes('openvino'))!;
+    expect(optionalPyItem.textContent).toContain('可选 · 未安装');
 
     // 逐项复制安装命令
     const copyBtns = [...pipItem.querySelectorAll('button')];
@@ -180,7 +193,7 @@ describe('2.1.0-beta2 环境与更新', () => {
     refreshBtn.click();
     await tick(40);
     expect(app.envProbing).toBe(false);
-    expect(app.toasts.some((t) => t.text.includes('环境探测完成：11/20 项就绪'))).toBe(true);
+    expect(app.toasts.some((t) => t.text.includes('环境探测完成：11/20 项就绪') && t.text.includes('缺失必需项 2'))).toBe(true);
     expect(pane.textContent).toContain('可选组件缺失不影响基础工具运行');
   });
 
@@ -267,6 +280,11 @@ describe('2.1.0-beta2 环境与更新', () => {
     expect(updateBtn.textContent).toContain('更新');
     expect(updateBtn.querySelector('.tb-badge')?.textContent).toBe('新');
     expect(updateBtn.getAttribute('data-tip')).toContain('发现新版本 v2.1.0-beta3');
+    // 新版本与环境缺项同时存在时两个徽标都要显示，环境警告不能被更新徽标遮挡；顶栏进入双徽标紧凑模式
+    expect(document.querySelector('.topbar.dual-status')).toBeTruthy();
+    const envBadgeAlongsideUpdate = document.querySelector('.topbar-right .status-btn.env-missing') as HTMLButtonElement;
+    expect(envBadgeAlongsideUpdate).toBeTruthy();
+    expect(envBadgeAlongsideUpdate.querySelector('.tb-badge.warn')?.textContent).toBe('2');
     updateBtn.click();
     flushSync();
     expect(app.settingsOpen).toBe(true);
@@ -276,7 +294,7 @@ describe('2.1.0-beta2 环境与更新', () => {
     unmount(mounted.pop());
     document.body.innerHTML = '';
     app.settingsOpen = false;
-    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta2' };
+    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta2.1' };
     const report = app.envReport as EnvReport;
     app.envReport = {
       ...report,

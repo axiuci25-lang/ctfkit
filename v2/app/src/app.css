@@ -773,6 +773,13 @@ html[data-reduce-motion='1'] *::after {
   .tb-label { display: none; }
   .topbar-left .icon-btn.tb-btn, .topbar-right .icon-btn.tb-btn { width: var(--row-h); padding: 0; }
 }
+/* 更新徽标与环境徽标可同时显示：1280 以下收紧顶栏间距与视图导航，避免挤压品牌/导航 */
+@media (max-width: 1280px) {
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar-left { gap: 6px; }
+  .view-nav { gap: 1px; }
+  .view-tab { padding: 0 6px; gap: 4px; }
+}
 @media (max-width: 980px) {
   .topbar { grid-template-columns: minmax(0, 1fr) auto; }
   .topbar-center .gt-text { font-size: 12px; }
@@ -869,6 +876,11 @@ html[data-reduce-motion='1'] *::after {
   .topbar-right .icon-btn.tb-btn.info-density-btn .tb-label { display: inline; }
 }
 .info-density-btn svg { flex: 0 0 auto; }
+/* 双状态徽标同时出现时，窄屏下信息密度按钮收起文字，给品牌与视图导航让位 */
+@media (max-width: 1365px) {
+  .topbar.dual-status .topbar-right .icon-btn.tb-btn.info-density-btn { width: var(--row-h); padding: 0; }
+  .topbar.dual-status .topbar-right .icon-btn.tb-btn.info-density-btn .tb-label { display: none; }
+}
 
 /* 简洁模式：各页面隐藏次要说明、元数据和提示，只留核心内容 */
 html[data-info-density='simple'] .settings-dialog .setting-desc,

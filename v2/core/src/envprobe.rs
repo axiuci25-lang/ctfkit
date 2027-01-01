@@ -404,7 +404,8 @@ pub fn probe_environment(python: &str) -> EnvReport {
             id: (*dist).into(),
             name: (*dist).into(),
             category: "python".into(),
-            required: false,
+            // 核心 Python 依赖计入必需项：缺核心依赖时摘要/顶栏都提示，未装 Python 时也保留“核心”语义
+            required: *is_core,
             found,
             version,
             binary: None,
@@ -523,6 +524,14 @@ mod tests {
         assert_eq!(report.categories.iter().map(|c| c.total).sum::<u32>(), report.summary.total);
         let py_pkgs: Vec<&EnvItem> = report.items.iter().filter(|i| i.category == "python").collect();
         assert_eq!(py_pkgs.len(), PY_PACKAGES.len());
+        for (_, dist, is_core, _) in PY_PACKAGES {
+            let item = report.items.iter().find(|i| i.id == *dist).expect("python package item");
+            assert_eq!(item.required, *is_core, "required flag mismatch for {dist}");
+        }
+        assert_eq!(
+            report.summary.required_missing,
+            report.items.iter().filter(|i| i.required && !i.found).count() as u32
+        );
         assert!(report.items.iter().all(|i| {
             if i.found {
                 i.install_command.is_none()

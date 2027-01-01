@@ -3,9 +3,25 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta2`（次版本预发布 minor）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2（当前，C 环境探测与更新） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，2.0.x 正式版补丁沿用「累计 3 个 bug 再统一升 patch」；**2.1.0-beta2 已完成 C 环境探测与更新（envprobe / update / Tauri 命令 / 设置第 6 页签与 TopBar 徽标）、时间盲注小睡眠稳健性修复，全量测试、Windows MSI + 14 包打包与真机验收并发布 `v2.1.0-beta2` GitHub 预发布（2027-01-01）**
+- 当前版本：`2.1.0-beta2.1`（补丁版 patch，预发布；beta2 环境/更新面板打磨）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（当前，补丁版 patch，不占用 beta3 功能节点） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已修复 4 个 beta2 环境/更新面板问题（核心 Python 依赖计入必需项、核心补齐数量、环境摘要显示、双徽标顶栏布局），全量测试、Windows MSI + 14 包打包、真机验收并发布 `v2.1.0-beta2.1` GitHub 预发布（补丁版 patch，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-beta2.1 补丁版预发布：beta2 环境/更新面板打磨（patch）
+
+### 本轮修复（累计 4 个 bug）
+- **Bug 1 核心 Python 依赖未计入必需项**：`v2/core/src/envprobe.rs` 将核心 Python 包（z3-solver / sympy / pwntools / capstone / pycryptodome）`required` 改为 `true`；缺核心依赖时 `summary.required_missing` / `all_required_ok` 与 TopBar 环境徽标、摘要「缺失必需项 N」一致提示；`EnvironmentPanel.svelte` 徽标优先按 `required + category=python` 显示「核心 · 未安装」（未装 Python 时不再降级成「可选」）；`mock.ts` 与 `environment.test.ts` 同步，Rust 单测断言核心包 `required` 与 `required_missing` 一致。
+- **Bug 2 核心依赖补齐数量误算可选包**：`EnvironmentPanel.svelte` 新增 `corePythonMissing`，只统计 `category=python && required && !found`；聚合 pip 命令与「Python 核心依赖待补齐 N 项」严格一致；Mock 4 个 Python 缺项（2 核心 + 2 可选）测试断言标题 2 项、命令 `python -m pip install pwntools capstone`，可选 openvino 仍显示「可选 · 未安装」。
+- **Bug 3 环境摘要重复系统名与原始 UTC 时间**：`EnvironmentPanel.svelte` 新增 `osSummary` 去重系统前缀（Windows → `Windows 10.0.26200.6584`，macOS/Linux 同理）与 `fmtIsoTime` 将 `generated_at` 格式化为本地 `YYYY-MM-DD HH:mm`（与更新「上次检查」风格一致）。
+- **Bug 4 更新徽标遮挡环境徽标 + 双徽标挤压顶栏**：`TopBar.svelte` 两个徽标改为独立 `{#if}`，并输出 `topbar dual-status` 类；`app.css` ≤1280px 收紧顶栏间距与视图导航、≤1365px 双徽标时收起信息密度文字，品牌与 6 个视图导航完整显示；`environment.test.ts` 断言更新与环境徽标同时存在、环境数字 2 与 `.topbar.dual-status`。
+- **版本**：14 个版本号文件统一 `2.1.0-beta2.1`（WiX 版本保持数字 `2.1.0`）；`update.rs` 新增 `beta2 < beta2.1 < beta3` 与 `is_prerelease("2.1.0-beta2.1")` 测试。
+
+### 验证（Windows 本机，2027-01-01）
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **51 lib + 1 CLI + 27 invariants = 79 passed / 0 failed**（invariants 177.87s）。
+- **前端**：`npm test -- --run` → **71 passed（9 files）**；`npm run check` → **0 errors / 27 warnings**；`npm run build`/`tauri build -- --bundles msi` 成功。
+- **Manifest/发布件**：manifest **347 工具 / 99 契约 / 14 包 / `2.1.0-beta2.1`**，SHA-256 `5ad33e3c895ec4129cddfca3769090d9608587dd84ef5ee0b9ea64a9bc5862c9`；14 包 SHA-256 全回填（总 2,608,341 B）；`releases_v2.1.0-beta2.1/CTFkit-2.1.0-beta2.1-x64.msi` 8,884,880 B / SHA-256 `aa17a431cedcca693a09145d483f949b3700af276996a78310e4f95df4f373fc` + 14 zip + `SHA256SUMS.txt`（15 行，逐项校验 0 失败）。
+- **真机验收（PC-20261228QECA）**：静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{D571C3FA-22F5-42BD-8D53-A4EF86552E49}`），exe FileVersion/ProductVersion `2.1.0-beta2.1`，安装目录 manifest 与仓库一致，`manifest-check` → `schema=2 tools=347 packages=14 version=2.1.0-beta2.1 OK`；GUI 实测环境页「缺失必需项 3」、`Windows 10.0.26200.6584`（无重复前缀）、本地探测时间、「Python 核心依赖待补齐 3 项」与三行 pip 命令、三个核心缺项标「核心 · 未安装」；注入模拟新版缓存后 TopBar 同时显示更新「新」与环境「3」徽标、品牌 `CTFkit` 与 6 导航完整、点击更新徽标直达环境与更新页（`发现新版` v2.1.0-beta3）；静默卸载 exit 0，保留 `CTFkit 1.13.4` 不动，清理安装目录与 AppData 测试缓存。报告/截图/日志：项目目录 `screenshots_v2.1.0-beta2.1_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-beta2.1` tag，GitHub Release 预发布（补丁版 patch，16 附件），未动 `main`。
 
 ## 2027-01-01 · 2.1.0-beta2 次版本预发布：C 环境探测与更新
 

@@ -1,4 +1,4 @@
-# CTFkit 2.0 — `v2` 分支（2.1.0-beta2：347 工具 / 99 契约 / 14 包 / 30 题真题回归）
+# CTFkit 2.0 — `v2` 分支（2.1.0-beta2.1：347 工具 / 99 契约 / 14 包 / 30 题真题回归）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
@@ -9,7 +9,14 @@
 
 > **本次更新为 2.0.0 正式版（2026-12-31）**：以 `2.0.0-rc2` 为基线收口首个 2.0 正式版：① 版本统一为 `2.0.0`（窗口标题与页面标题统一为 `CTFkit 2.0`，清理 rc2 后缀与 `app.html` 旧 rc1 标题）；② manifest 重建为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.0`**，14 包 SHA-256 全部回填；③ 打包 Windows MSI `CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`；④ 全量验证（真题回归 20/20、Rust 63、前端 58、`svelte-check` 0 errors、`vite build`、`manifest-check`）与安装/界面入口/安装目录资源/卸载真机验收通过，发布 GitHub Release `v2.0.0` 正式版（非 prerelease；MSI + 14 zip + SHA256SUMS.txt），未动 `main`。
 
-> **本次更新为 2.1.0-beta2 次版本预发布（minor，2027-01-01）**：2.1.0 四包计划的第 3 包 **C 环境探测与更新** 完成：
+> **本次更新为 2.1.0-beta2.1 补丁版预发布（patch，2027-01-01）**：对 beta2 环境与更新面板按「累计修满 3 个 bug 统一升 patch」修复 4 个真实小问题并打磨顶栏：
+> - **核心 Python 依赖计入必需项**：`envprobe` 将 z3-solver / sympy / pwntools / capstone / pycryptodome 标为 `required=true`；缺核心依赖时摘要显示「缺失必需项 N」、TopBar 环境徽标即时提示，未装 Python 时仍正确显示「核心 · 未安装」（不再误报「必需项齐全」或降级为可选）。
+> - **核心依赖数量修正**：环境面板「Python 核心依赖待补齐 N 项」改为只统计核心依赖（此前误用全部 Python 缺项，把 openvino 等可选加速包也算进去），与聚合 `pip install` 命令一致。
+> - **环境摘要显示修正**：Windows / macOS 系统名去重（不再显示 `windows Windows ...`），探测时间由原始 UTC ISO 格式化为本地 `YYYY-MM-DD HH:mm`。
+> - **TopBar 双徽标并存**：更新「新」徽标与环境缺项徽标可同时显示；双徽标时窄屏自动收起信息密度文字并收紧顶栏间距，品牌与全部视图导航不被挤压。
+> - **验证与发布**：版本 `2.1.0-beta2.1`（SemVer 预发布补丁，beta2 < beta2.1 < beta3，不占用后续 beta3 功能节点）；Rust **79 passed**（51 lib + 1 CLI + 27 invariants）、前端 **71 passed（9 files）**、`svelte-check` 0 errors / 27 warnings；manifest **347 工具 / 99 契约 / 14 包 / `2.1.0-beta2.1`**；Windows MSI `CTFkit-2.1.0-beta2.1-x64.msi`（8,884,880 B，SHA-256 `aa17a431cedcca693a09145d483f949b3700af276996a78310e4f95df4f373fc`）+ 14 zip（总 2,608,341 B）+ `SHA256SUMS.txt`（15 行）；真机安装/环境面板/双徽标/卸载验收通过；`v2` 分支提交推送并打 `v2.1.0-beta2.1` tag，发布 GitHub 预发布（16 附件，补丁版 patch），未动 `main`。
+
+> **上一节点：2.1.0-beta2 次版本预发布（minor，2027-01-01）**：2.1.0 四包计划的第 3 包 **C 环境探测与更新** 完成：
 > - **C1 只读环境探测**：新增 `v2/core/src/envprobe.rs`，探测 Python、Node.js、curl、GCC/G++/GDB/objdump/make/Java/Git（Unix 另含 readelf）与 10 个 Python 依赖（一次 `find_spec` 子进程批量探测）；缺失项按平台给 Windows winget / macOS brew / Linux apt 安装命令，核心 Python 依赖聚合为 `python -m pip install ...`；`EnvReport / EnvItem / EnvCategory / EnvSummary` 可直接给前端消费；CLI 新增 `ctfkit-core env`。
 > - **C2 更新检查与下载校验**：新增 `v2/core/src/update.rs`，自实现 SemVer 与预发布通道（beta2 < beta10 < 正式版）、GitHub Releases API（系统 curl）、6 小时本地缓存与失败回退旧缓存、MSI 资产选择、GitHub 官方域名 HTTPS 校验（含 `api.github.com/repos/.../releases/assets/<id>`）、文件名净化、SHA-256 校验与临时文件清理；下载优先走 GitHub API 资产端点（`Accept: application/octet-stream`，规避 `github.com` 浏览器直链超时）并保留浏览器链接回退；CLI 新增 `update-check [--include-prerelease|--stable] [--force] [--json]`；只下载校验，不自动运行安装包或提权。
 > - **C3 桌面端与前端**：Tauri 注册 `env_probe` / `update_check` / `update_download` / `reveal_update_file` 4 个命令；设置新增第 6 页签「环境与更新」（`EnvironmentPanel.svelte`：应用版本与更新卡、更新通道、检查更新、打开发布页、更新说明、下载 MSI 并显示校验结果、打开所在文件夹；本机运行环境分类摘要、必需项状态、Python 核心依赖补齐命令、逐项与分组复制安装命令、只读提示；Python 核心包缺项标「核心 · 未安装」，更新状态徽标简写为「发现新版」避免长版本号在卡片右上角溢出，下载结果的长路径自动换行避免横向滚动条）；TopBar 新增更新「新」徽标与环境缺项徽标，命令面板新增 3 条命令；Mock 与 `environment.test.ts` 4 个前端测试同步。
@@ -24,6 +31,19 @@
 > - **验证与发布**：真题回归 **30/30 PASS（47.89s）**；Rust 全量 **41 lib + 1 CLI + 27 invariants = 69 passed / 0 failed**（invariants 195.55s）；前端 `vitest` **67 passed（8 files）**、`svelte-check` **0 errors / 27 warnings**、`vite build` 成功；manifest 为 347 工具 / 99 契约 / 14 包 / `2.1.0-beta1`（14 包 SHA-256 全回填，SHA-256 `26793e5e…cad908`）；打包 `releases_v2.1.0-beta1/CTFkit-2.1.0-beta1-x64.msi`（8,786,576 B，SHA-256 `4fc627206a75a1c3f8e274f6c909c83c336e55aafbe77768c42e51deb19b56c9`，WiX 版本 `2.1.0`、应用 FileVersion `2.1.0-beta1`）+ 14 个 `ctfkit-2.1.0-beta1-*.zip`（总 2,608,014 B）+ `SHA256SUMS.txt`；Windows 真机完成静默安装/启动/第 6 tab「档案」/导入向导真实后端扫描合成 1.x 数据并确认导入（3 条档案、1 flag、收藏 +2）/静默卸载；发布 `v2.1.0-beta1` GitHub 预发布（`prerelease=true`，16 附件），**只动 v2，未动 main**。后续：beta2（C 环境探测与更新）→ beta3（D Reverse + Pwn 堆）→ beta4（D 内核 QEMU + 整合）→ rc1 → 2.1.0。
 
 > **历史节点：2.0.1 补丁版（2027-01-01）**：按「累计修满 3 个 bug 统一升 patch」修复 3 个真实问题：① 全局命令面板只输入纯题目描述时不再沿用旧的默认靶场 URL/附件（`startPlanFromGlobal` 无 target/attachment 时清空两者），避免误触发 `127.0.0.1:8899` 授权与请求；② 设置中语义先验权重允许设为 `0`（不再被 `|| 0.05` 重置），`0–0.05` 区间与 0 合法值正确落盘，`llmTimeout` 空值/越界统一按 3–300 归一化；③ `ctfkit-core --help` 补齐已有 `plan` / `solver` 子命令与参数说明，并支持文档中的 `--attach` 作为 `--attachment` 别名。版本统一 `2.0.1`（manifest 347 工具 / 98 契约 / 14 包，14 包 SHA-256 全部回填），Rust 全量 64 passed、前端 61 passed、真题回归 20/20，重新打包 Windows MSI + 14 zip + SHA256SUMS.txt 并发布 `v2.0.1` GitHub Release（补丁版 patch），未动 `main`。
+
+## 2.1.0-beta2.1 补丁版预发布 — beta2 环境/更新面板打磨（patch）
+
+按「累计修满 3 个 bug 再统一升 patch 并发布」修复 4 个真实问题（累计 4 个，统一升 `2.1.0-beta2.1`）：
+
+- **Bug 1 · 核心 Python 依赖未计入必需项**：`v2/core/src/envprobe.rs` 将核心 Python 包 `required` 改为 `true`；缺核心依赖时 `summary.required_missing` / `all_required_ok` 正确反映，TopBar 环境徽标与摘要「缺失必需项 N」同步提示；`EnvironmentPanel.svelte` 徽标优先按 `required + python` 显示「核心 · 未安装」（未装 Python 且 `install_command` 为空时不再显示成「可选」）；`mock.ts` 与 `environment.test.ts` 同步。
+- **Bug 2 · 核心依赖补齐数量误算可选包**：`EnvironmentPanel.svelte` 改为基于 `items` 统计 `category='python' && required && !found` 的 `corePythonMissing`，聚合 `pip` 命令与「Python 核心依赖待补齐 N 项」严格一致；Mock 4 个 Python 缺项中核心 2 个 / 可选 2 个，测试断言标题为 `2 项` 且命令为 `python -m pip install pwntools capstone`。
+- **Bug 3 · 环境摘要重复系统名与原始 UTC 时间**：`EnvironmentPanel.svelte` 增加 `osSummary` 去重（Windows 显示 `Windows 10.0.26200.6584`，macOS / Linux 同理）与 `fmtIsoTime` 本地时间格式化（`探测时间 2027-01-01 13:53`）。
+- **Bug 4 · 更新徽标遮挡环境缺项徽标 + 双徽标挤压顶栏**：`TopBar.svelte` 将更新徽标与环境徽标从互斥分支改为独立显示，并用 `dual-status` 类标记双徽标状态；`app.css` 在 ≤1280px 收紧顶栏间距/视图导航、≤1365px 双徽标时收起信息密度文字，品牌与 6 个视图导航完整显示；`environment.test.ts` 断言双徽标并存与 `.topbar.dual-status`。
+- **版本与校验**：14 个版本号文件统一 `2.1.0-beta2.1`（WiX `bundle.windows.wix.version` 保持数字 `2.1.0`）；`update.rs` 补 `beta2 < beta2.1 < beta3` 与预发布判定测试。
+- **验证**：Rust 全量 **51 lib + 1 CLI + 27 invariants = 79 passed / 0 failed**（invariants 177.87s）；前端 **71 passed（9 files）**、`svelte-check` 0 errors / 27 warnings；`manifest.v2.json` **347 工具 / 99 契约 / 14 包 / `2.1.0-beta2.1`**，SHA-256 `5ad33e3c895ec4129cddfca3769090d9608587dd84ef5ee0b9ea64a9bc5862c9`，14 包 SHA-256 全部回填（总 2,608,341 B）。
+- **打包与真机验收（PC-20261228QECA）**：`releases_v2.1.0-beta2.1/CTFkit-2.1.0-beta2.1-x64.msi`（8,884,880 B，SHA-256 `aa17a431cedcca693a09145d483f949b3700af276996a78310e4f95df4f373fc`）+ 14 zip + `SHA256SUMS.txt`（15 行，校验 0 失败）。静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{D571C3FA-22F5-42BD-8D53-A4EF86552E49}`），exe FileVersion/ProductVersion `2.1.0-beta2.1`，安装目录 manifest 与仓库 SHA-256 一致，`manifest-check` → `schema=2 tools=347 packages=14 version=2.1.0-beta2.1 OK`；GUI 实测环境页显示「缺失必需项 3」、`Windows 10.0.26200.6584` 无重复前缀、本地探测时间、「Python 核心依赖待补齐 3 项」与三行 pip 命令一致、三个核心缺项仍标「核心 · 未安装」；注入模拟新版缓存后 TopBar 同时显示更新「新」徽标与环境缺项「3」徽标，品牌 `CTFkit` 与 6 个视图导航完整，点击更新徽标可直达环境与更新页；静默卸载 exit 0，保留 `CTFkit 1.13.4` 不动。报告/截图/日志见 `screenshots_v2.1.0-beta2.1_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-beta2.1` tag，发布 GitHub 预发布（补丁版 patch；16 附件：MSI + 14 zip + SHA256SUMS.txt，`prerelease=true`），未动 `main`。
 
 ## 2.1.0-beta2 次版本预发布 — 环境探测与更新（C）
 
@@ -458,11 +478,11 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.1.0-beta1（次版本预发布 minor）**（在 2.0.1 基础上完成 A 数据迁移与做题档案 + B 自动化提速与真题覆盖：做题档案视图/10 个 archive 命令/1.x 只读导入/工具收藏/靶场定位；时间盲注 `--workers` 默认 3 + reliable 中位数；`auto_scan` 纳入 Plan 前置体检与候选加权；真题回归 20→30 题；flag 前缀 `nss`→`nssctf` 防随机误报。347 工具 / 99 契约 / 14 包 / 30 题回归；Rust 69 passed / 前端 67 passed；Windows MSI + 14 包已发布）。
-- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2（当前，次版本预发布，C 环境探测与更新） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`。
-- 已在关键节点打标签并发布安装包；**`v2` 分支已发布 `v2.1.0-beta1` GitHub 预发布（Prerelease；Windows MSI `CTFkit-2.1.0-beta1-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；2.0.1 / 2.0.0 与 rc1 / rc2 历史发布记录保留在下方。
-- 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；新增工具/新功能与 beta/canary/rc 节点升 minor 或按关键节点发布。
-- 如需复现 2.1.0-beta1 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.1.0-beta1 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。预发布版 WiX 版本需为数字（`2.1.0`），应用/manifest 版本保持 `2.1.0-beta1`。
+- 当前版本：**2.1.0-beta2.1（补丁版 patch，预发布）**（在 2.1.0-beta2 基础上修复 4 个环境/更新面板问题：核心 Python 依赖计入必需项与 TopBar 环境提示；核心依赖补齐数量只算核心包；环境摘要系统名去重与本地时间格式化；更新/环境双徽标并存与窄屏顶栏紧凑布局。347 工具 / 99 契约 / 14 包 / 30 题回归；Rust 79 passed / 前端 71 passed；Windows MSI + 14 包已发布）。
+- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（当前，补丁版 patch，beta2 环境/更新面板打磨） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`。
+- 已在关键节点打标签并发布安装包；**`v2` 分支已发布 `v2.1.0-beta2.1` GitHub 预发布（补丁版 patch；Windows MSI `CTFkit-2.1.0-beta2.1-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；beta1 / beta2 与 2.0.1 / 2.0.0 及 rc1 / rc2 历史发布记录保留在下方。
+- 补丁沿用「累计满 3 个 bug 再统一升 patch 并发布」；预发布链中的补丁使用 SemVer 预发布补丁号（如 `2.1.0-beta2.1`，不占用后续 beta3 功能节点）；新增工具/新功能与 beta/canary/rc 节点升 minor 或按关键节点发布。
+- 如需复现 2.1.0-beta2.1 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.1.0-beta2.1 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。预发布版 WiX 版本需为数字（`2.1.0`），应用/manifest 版本保持 `2.1.0-beta2.1`。
 
 ## 已知限制
 

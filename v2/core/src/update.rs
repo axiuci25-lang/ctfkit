@@ -686,6 +686,9 @@ mod tests {
     #[test]
     fn semver_orders_prereleases_and_stable_versions() {
         assert_eq!(compare_versions("2.1.0-beta2", "2.1.0-beta1"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("2.1.0-beta2.1", "2.1.0-beta2"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("2.1.0-beta3", "2.1.0-beta2.1"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("2.1.0-beta2.1", "2.1.0-beta2.1"), Some(Ordering::Equal));
         assert_eq!(compare_versions("2.1.0-beta10", "2.1.0-beta2"), Some(Ordering::Greater));
         assert_eq!(compare_versions("2.1.0", "2.1.0-beta2"), Some(Ordering::Greater));
         assert_eq!(compare_versions("2.1.0-beta3", "2.1.0-beta1"), Some(Ordering::Greater));
@@ -694,6 +697,7 @@ mod tests {
         assert_eq!(compare_versions("2.1.0-rc1", "2.1.0-beta9"), Some(Ordering::Greater));
         assert_eq!(compare_versions("bad", "2.1.0"), None);
         assert!(is_prerelease("2.1.0-beta2"));
+        assert!(is_prerelease("2.1.0-beta2.1"));
         assert!(!is_prerelease("2.1.0"));
     }
 

@@ -21,14 +21,17 @@
     Archive,
     Download
   } from 'lucide-svelte';
+
+  const hasUpdateBadge = $derived(Boolean(app.updateInfo?.ok && app.updateInfo.update_available));
+  const hasEnvBadge = $derived(Boolean(app.envReport && !app.envReport.summary.all_required_ok));
 </script>
 
-<header class="topbar">
+<header class="topbar {hasUpdateBadge && hasEnvBadge ? 'dual-status' : ''}">
   <div class="topbar-left">
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-beta2'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-beta2.1'}</span>
     </div>
     <nav class="view-nav" aria-label="工作台视图">
       <button
@@ -127,10 +130,11 @@
         aria-label="发现应用更新"
         onclick={() => app.openSettingsTab('environment')}
       ><Download size={15} /><span class="tb-label">更新</span><span class="tb-badge">新</span></button>
-    {:else if app.envReport && !app.envReport.summary.all_required_ok}
+    {/if}
+    {#if app.envReport && !app.envReport.summary.all_required_ok}
       <button
         class="icon-btn tb-btn status-btn env-missing"
-        data-tip={`环境探测：缺失 ${app.envReport.summary.required_missing} 个必需项 · 点击查看安装命令`}
+        data-tip={`环境探测：缺失 ${app.envReport.summary.required_missing} 个必需项/核心依赖 · 点击查看安装命令`}
         aria-label="查看环境探测结果"
         onclick={() => app.openSettingsTab('environment')}
       ><ShieldAlert size={15} /><span class="tb-label">环境</span><span class="tb-badge warn">{app.envReport.summary.required_missing}</span></button>

@@ -1,6 +1,6 @@
 [package]
 name = "ctfkit-app"
-version = "2.1.0-beta2"
+version = "2.1.0-beta2.1"
 edition = "2021"
 description = "CTFkit 2.0 Tauri 2 desktop shell"
 license = "MIT-NC"

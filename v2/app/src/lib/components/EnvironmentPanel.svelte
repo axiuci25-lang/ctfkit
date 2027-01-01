@@ -21,6 +21,17 @@
   const asset = $derived(release?.asset ?? null);
   const currentVersion = $derived(app.manifest?.version ?? info?.current_version ?? '-');
   const hasUpdate = $derived(Boolean(info?.ok && info.update_available && release));
+  const corePythonMissing = $derived(
+    report ? report.items.filter((i) => i.category === 'python' && i.required && !i.found).length : 0
+  );
+  const osSummary = $derived.by(() => {
+    const rep = app.envReport;
+    if (!rep) return '';
+    const label = rep.os === 'windows' ? 'Windows' : rep.os === 'macos' ? 'macOS' : rep.os;
+    const ver = (rep.os_version ?? '').trim();
+    if (!ver) return label;
+    return ver.toLowerCase().startsWith(label.toLowerCase()) ? ver : `${label} ${ver}`;
+  });
 
   const groups = $derived.by(() => {
     const rep = app.envReport;
@@ -35,15 +46,21 @@
     });
   });
 
+  function fmtDate(d: Date) {
+    if (Number.isNaN(d.getTime())) return '-';
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
   function fmtTime(secs?: number | null) {
     if (!secs) return '-';
-    try {
-      const d = new Date(secs * 1000);
-      const p = (n: number) => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-    } catch {
-      return '-';
-    }
+    return fmtDate(new Date(secs * 1000));
+  }
+
+  function fmtIsoTime(iso?: string | null) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : fmtDate(d);
   }
 
   async function openRelease() {
@@ -198,14 +215,14 @@
       </span>
     </div>
     <div class="field-hint">
-      {report.os} {report.os_version ?? ''} · {report.arch} · Python 解释器 <span class="mono">{report.python}</span> · 探测时间 {report.generated_at}
+      {osSummary} · {report.arch} · Python 解释器 <span class="mono">{report.python}</span> · 探测时间 {fmtIsoTime(report.generated_at)}
     </div>
 
-    {#if report.summary.python_packages_missing > 0 && report.pip_bundle_command}
+    {#if corePythonMissing > 0 && report.pip_bundle_command}
       <div class="env-bundle">
         <div class="row-between">
           <div>
-            <div class="setting-card-title">Python 核心依赖待补齐 {report.summary.python_packages_missing} 项</div>
+            <div class="setting-card-title">Python 核心依赖待补齐 {corePythonMissing} 项</div>
             <div class="field-hint mono env-cmd-text">{report.pip_bundle_command}</div>
           </div>
           <button class="btn btn-xs" onclick={() => app.copyText(report.pip_bundle_command ?? '', '已复制 Python 依赖安装命令')}>
@@ -238,7 +255,7 @@
                     {#if it.found}
                       {it.version || '已安装'}
                     {:else}
-                      {it.required ? '必需 · 未安装' : it.category === 'python' && it.install_command ? '核心 · 未安装' : '可选 · 未安装'}
+                      {it.required ? (it.category === 'python' ? '核心 · 未安装' : '必需 · 未安装') : '可选 · 未安装'}
                     {/if}
                   </span>
                 </div>

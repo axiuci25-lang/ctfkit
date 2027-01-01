@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta2");
+    assert_eq!(m.app.version, "2.1.0-beta2.1");
     assert_eq!(m.tools.len(), 347, "331 个 1.x 工具 + beta2/rc1/rc2 新增 16 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -123,7 +123,7 @@ fn manifest_v2_sqli_contracts_complete() {
     }
     let te = m.tool("time_engine").unwrap();
     assert!(te.contract.timeout_s.unwrap_or(0) >= 600);
-    // 2.1.0-beta2：时间盲注并发参数与 auto_scan 前置扫描契约
+    // 2.1.0-beta2.1：时间盲注并发参数与 auto_scan 前置扫描契约
     let workers = te.args.iter().find(|a| a.key == "workers").expect("time_engine 应有 workers 参数");
     assert_eq!(workers.default.as_ref().and_then(|v| v.as_str()), Some("3"));
     assert_eq!(workers.typ, "number");
