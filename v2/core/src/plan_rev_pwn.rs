@@ -1227,6 +1227,14 @@ impl Session {
         eargs.insert("out-dir".into(), Value::String("scripts/kernel_exp".into()));
         let exp_arch = if arch.is_empty() { "amd64".to_string() } else { arch.clone() };
         eargs.insert("arch".into(), Value::String(exp_arch));
+        let exp_vuln = self
+            .ws
+            .facts
+            .get("kernel.vuln")
+            .map(|s| s.to_string())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "unknown".to_string());
+        eargs.insert("vuln".into(), Value::String(exp_vuln));
         eargs.insert("kaslr".into(), Value::String(kaslr.clone()));
         eargs.insert("smep".into(), Value::String(smep.clone()));
         eargs.insert("smap".into(), Value::String(smap.clone()));
@@ -1246,6 +1254,10 @@ impl Session {
                         route_final = txt(&xj, "route", "modprobe_path");
                         exp_path_final = txt(&xj, "exp_path", "scripts/kernel_exp/exp.c");
                         self.ws.facts.set("kernel.route", &route_final, "plan");
+                        let route_reason = txt(&xj, "route_reason", "");
+                        if !route_reason.is_empty() {
+                            self.ws.facts.set("kernel.route_reason", &route_reason, "plan");
+                        }
                         self.ws.facts.set("kernel.exp_path", &exp_path_final, "plan");
                         self.ws.facts.set("kernel.exp_summary", txt(&xj, "summary", ""), "plan");
                     } else {

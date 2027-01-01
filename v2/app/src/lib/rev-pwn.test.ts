@@ -68,7 +68,7 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(expectedFactsForChain('reverse_deep')).toEqual(['target.file', 'rev.kind', 'rev.deep_primary', 'rev.recommended_tools', 'rev.ghidra_available']);
     expect(expectedFactsForChain('pwn_triage')).toEqual(['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path']);
     expect(expectedFactsForChain('pwn_heap')).toEqual(['target.file', 'pwn.heap_primitive', 'pwn.heap_technique', 'pwn.heap_libc', 'pwn.heap_target', 'pwn.exp_path']);
-    expect(expectedFactsForChain('kernel_qemu')).toEqual(['target.file', 'kernel.kind', 'kernel.version', 'kernel.rootfs', 'kernel.qemu_script', 'kernel.exp_path', 'kernel.route', 'kernel.followups']);
+    expect(expectedFactsForChain('kernel_qemu')).toEqual(['target.file', 'kernel.kind', 'kernel.version', 'kernel.rootfs', 'kernel.qemu_script', 'kernel.exp_path', 'kernel.route', 'kernel.route_reason', 'kernel.followups']);
     expect(expectedFactsForChain('crypto_triage')).toEqual(['target.file', 'crypto.kind', 'crypto.followups']);
     expect(expectedFactsForChain('misc_triage')).toEqual(['target.file', 'misc.kind', 'misc.magic', 'misc.followups']);
     expect(expectedFactsForChain('traffic_triage')).toEqual(['target.file', 'traffic.protocols', 'traffic.services', 'traffic.followups']);
@@ -337,6 +337,7 @@ describe('Mock 后端 Reverse / Pwn 本地文件模式', () => {
     expect(mockBackend.facts['kernel.qemu_script']?.value).toBe('scripts/qemu/run.sh');
     expect(mockBackend.facts['kernel.exp_path']?.value).toBe('scripts/kernel_exp/exp.c');
     expect(mockBackend.facts['kernel.route']?.value).toBe('modprobe_path');
+    expect(mockBackend.facts['kernel.route_reason']?.value).toContain('自动选择 modprobe_path');
     expect(mockBackend.facts['kernel.followups']?.value).toContain('kernel_triage');
     const tools = mockBackend.actions.map((a) => a.tool);
     expect(tools).toEqual(expect.arrayContaining(['kernel_triage', 'kernel_rootfs_scan', 'kernel_qemu_env', 'kernel_qemu_launch', 'kernel_exp_template']));
@@ -357,5 +358,17 @@ describe('Mock 后端 Reverse / Pwn 本地文件模式', () => {
     expect(mockBackend.plan?.detected.chain).toBe('kernel_qemu');
     expect(mockBackend.facts['kernel.route']?.value).toBe('ret2usr');
     expect(mockBackend.facts['kernel.rootfs']?.value).toBe('rootfs.cpio');
+    // 内核 UAF → mock 路线评估切到 cred_overwrite，并带 route_reason
+    const res3 = mockBackend.plan_start({
+      target: 'C:\\ctf\\bzImage',
+      attachment: '',
+      problem_type: '内核',
+      description: '内核 UAF double-free 题，可覆写 cred',
+      options: {}
+    });
+    expect(res3.status).toBe('done');
+    expect(mockBackend.plan?.detected.chain).toBe('kernel_qemu');
+    expect(mockBackend.facts['kernel.route']?.value).toBe('cred_overwrite');
+    expect(mockBackend.facts['kernel.route_reason']?.value).toContain('自动选择 cred_overwrite');
   });
 });

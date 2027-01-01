@@ -412,6 +412,97 @@ def test_qemu_launch_run_failure_sets_ok_false():
     assert any("Kernel panic" in h for h in j["hints"]), j["hints"]
 
 
+def test_kernel_exp_template_route_scoring_candidates_and_reason():
+    """路线评估：5 候选、评分/理由、漏洞类型与架构感知、显式指定警告与别名归一。"""
+    j = run_json("kernel_exp_template.py", "--route", "auto", "--out-dir", tmp_path("exp_score_default"))
+    assert j["ok"] and j["route"] == "modprobe_path" and j["recommended"] == "modprobe_path", j
+    assert j["auto_route"] is True and len(j["candidates"]) == 5, j["candidates"]
+    assert [c["route"] for c in j["candidates"]] == ["modprobe_path", "core_pattern", "cred_overwrite", "commit_creds", "ret2usr"], j["candidates"]
+    assert "自动选择 modprobe_path" in j["route_reason"] and "评分" in j["route_reason"], j["route_reason"]
+    assert j["required_symbols"], j
+
+    # UAF + STATIC_USERMODEHELPER=off：cred_overwrite 评分高于 modprobe_path
+    ju = run_json("kernel_exp_template.py", "--route", "auto", "--vuln", "uaf", "--static-umh", "off",
+                  "--out-dir", tmp_path("exp_score_uaf"))
+    assert ju["route"] == "cred_overwrite" and ju["recommended"] == "cred_overwrite", ju["route_reason"]
+    row_u = next(c for c in ju["candidates"] if c["route"] == "cred_overwrite")
+    assert row_u["feasible"] == "yes" and row_u["score"] == 97, row_u
+    exp_u = open(ju["files"]["exp_c"], encoding="utf-8").read()
+    assert "cred_overwrite_todo" in exp_u and "ADDR_CURRENT_CRED" in exp_u and "get_shell" in exp_u, exp_u[:600]
+    notes_u = open(ju["files"]["notes"], encoding="utf-8").read()
+    assert "kernel_btf_dump" in notes_u and "路线对比" in notes_u and "cred_overwrite" in notes_u, notes_u
+
+    # 栈溢出 + 保护全开：commit_creds 自动路线，ret2usr 明确被 SMEP/SMAP 阻塞
+    js = run_json("kernel_exp_template.py", "--route", "auto", "--vuln", "stack-overflow",
+                  "--smep", "on", "--smap", "on", "--kpti", "on", "--kaslr", "on",
+                  "--out-dir", tmp_path("exp_score_stack"))
+    assert js["route"] == "commit_creds" and js["recommended"] == "commit_creds", js["route_reason"]
+    row_r = next(c for c in js["candidates"] if c["route"] == "ret2usr")
+    assert row_r["feasible"] == "no" and "SMEP=on" in row_r["blockers"] and "SMAP=on" in row_r["blockers"], row_r
+    row_c = next(c for c in js["candidates"] if c["route"] == "commit_creds")
+    assert row_c["feasible"] == "yes" and any("KPTI=on" in s for s in row_c["reasons"]), row_c
+    exp_s = open(js["files"]["exp_c"], encoding="utf-8").read()
+    assert "GADGET_KPTI_TRAMPOLINE" in exp_s and "SYM_INIT_CRED" in exp_s and "build_rop_chain_todo" in exp_s, exp_s[:600]
+    notes_s = open(js["files"]["notes"], encoding="utf-8").read()
+    assert "KPTI trampoline" in notes_s or "KPTI=on" in notes_s, notes_s
+
+    # arm64：ret2usr 不可行（不自动选），显式 commit_creds 带架构警告
+    ja = run_json("kernel_exp_template.py", "--route", "auto", "--arch", "arm64",
+                  "--smep", "off", "--smap", "off", "--out-dir", tmp_path("exp_score_arm64"))
+    assert ja["route"] != "ret2usr" and ja["recommended"] != "ret2usr", ja["route_reason"]
+    row_ar = next(c for c in ja["candidates"] if c["route"] == "ret2usr")
+    assert row_ar["feasible"] == "no" and any("arm64" in b for b in row_ar["blockers"]), row_ar
+    jac = run_json("kernel_exp_template.py", "--route", "commit_creds", "--arch", "arm64",
+                   "--out-dir", tmp_path("exp_score_arm64_creds"))
+    assert jac["ok"] and jac["route"] == "commit_creds" and jac["auto_route"] is False, jac
+    assert any("arm64" in w for w in jac["warnings"]), jac["warnings"]
+    exp_ac = open(jac["files"]["exp_c"], encoding="utf-8").read()
+    assert "arch=arm64" in exp_ac and "#if defined(__x86_64__)" in exp_ac, exp_ac[:500]
+
+    # 显式路线：理由为“显式指定”，别名/漏洞别名归一，警告说明与自动推荐差异
+    je = run_json("kernel_exp_template.py", "--route", "core-pattern", "--vuln", "arb_write",
+                  "--static-umh", "off", "--out-dir", tmp_path("exp_score_explicit"))
+    assert je["route"] == "core_pattern" and je["vuln"] == "arb-write" and je["auto_route"] is False, je
+    assert "显式指定 core_pattern" in je["route_reason"], je["route_reason"]
+    assert je["recommended"] == "modprobe_path" and any("自动评估推荐 modprobe_path" in w for w in je["warnings"]), je["warnings"]
+
+    # 自定义漏洞类型原样保留且不崩溃；未知路线错误信息包含全部 5 条
+    jx = run_json("kernel_exp_template.py", "--vuln", "custom-vuln", "--out-dir", tmp_path("exp_score_custom"))
+    assert jx["ok"] and jx["vuln"] == "custom-vuln" and jx["route"] == "modprobe_path", jx
+    jb = run_json("kernel_exp_template.py", "--route", "nope", expect=2)
+    for r in ("modprobe_path", "core_pattern", "cred_overwrite", "commit_creds", "ret2usr"):
+        assert r in jb["error"], jb["error"]
+
+
+def test_kernel_exp_template_all_routes_scaffold_common_and_notes_tools():
+    """五条路线均生成公共脚手架 + 对应路线入口 + 正确工具引用，且显式路线带评分理由。"""
+    markers = {
+        "modprobe_path": "setup_modprobe_trigger",
+        "core_pattern": "setup_core_trigger",
+        "cred_overwrite": "cred_overwrite_todo",
+        "commit_creds": "build_rop_chain_todo",
+        "ret2usr": "win_callback",
+    }
+    for route, marker in markers.items():
+        j = run_json("kernel_exp_template.py", "--route", route, "--out-dir", tmp_path(f"exp_all_{route}"))
+        assert j["ok"] and j["route"] == route and j["auto_route"] is False, (route, j)
+        assert j["route_reason"].startswith(f"显式指定 {route}"), (route, j["route_reason"])
+        assert len(j["candidates"]) == 5 and len(j["required_symbols"]) >= 1, (route, j)
+        c = open(j["files"]["exp_c"], encoding="utf-8").read()
+        for tok in ("try_read_flags", "pin_cpu0", "write_text", "get_shell", "int main(void)",
+                    "#define SYM_MODPROBE_PATH", "#define GADGET_KPTI_TRAMPOLINE", marker):
+            assert tok in c, (route, tok, c[:500])
+        assert j["route_reason"] in c, (route, "exp.c banner 应包含路线理由")
+        notes = open(j["files"]["notes"], encoding="utf-8").read()
+        for tok in ("## 路线对比", "## 必需符号", "kernel_exploit_plan", "kernel_gadget_scan",
+                    "kernel_btf_dump", "kernel_elf_sections", "kernel_chain_plan", "kernel_qemu_launch"):
+            assert tok in notes, (route, tok, notes[:500])
+        assert j["route_reason"] in notes, (route, "notes 应包含路线理由")
+        assert "$(CC)" in open(j["files"]["makefile"], encoding="utf-8").read(), route
+    out = run("kernel_exp_template.py", "--route", "cred_overwrite", "--out-dir", tmp_path("exp_cred_text"))
+    assert "KernelExpTemplate" in out and "路线理由" in out and "cred_overwrite" in out and "cred_overwrite_todo" not in out, out
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

@@ -269,9 +269,9 @@ export const FILE_CHAINS: WebChainInfo[] = [
   },
   {
     id: 'kernel_qemu', label: 'Pwn · 内核 QEMU 编排', short: 'KERNEL',
-    hint: 'kernel_triage 识别 bzImage/Image/vmlinux + rootfs/模块/config 与保护开关 → kernel_rootfs_scan 解析/安全解包 cpio → kernel_qemu_env 探测 QEMU → kernel_qemu_launch 生成 run.sh / launch.json / kernel.gdb → kernel_exp_template 按保护生成 exp.c 脚手架',
+    hint: 'kernel_triage 识别 bzImage/Image/vmlinux + rootfs/模块/config 与保护开关 → kernel_rootfs_scan 解析/安全解包 cpio → kernel_qemu_env 探测 QEMU → kernel_qemu_launch 生成 run.sh / launch.json / kernel.gdb → kernel_exp_template 按架构/保护/漏洞评估 5 条路线并生成带理由的 exp.c 脚手架',
     labUrl: '',
-    steps: ['kernel_triage', 'kernel_rootfs_scan（解析/safe unpack rootfs）', 'kernel_qemu_env（QEMU 与加速器探测）', 'kernel_qemu_launch → scripts/qemu/run.sh', 'kernel_exp_template → scripts/kernel_exp/exp.c'],
+    steps: ['kernel_triage', 'kernel_rootfs_scan（解析/safe unpack rootfs）', 'kernel_qemu_env（QEMU 与加速器探测）', 'kernel_qemu_launch → scripts/qemu/run.sh', 'kernel_exp_template → scripts/kernel_exp/exp.c（5 路线评分 + 理由）'],
     optionsPlaceholder: '本地内核链：目标填题目目录（含 bzImage/rootfs.cpio/run.sh）或单个镜像/rootfs 文件，也可在附件路径选择', sqlLike: false
   },
   {
@@ -346,7 +346,7 @@ export function expectedFactsForChain(chain: string): string[] {
     return ['target.file', 'pwn.heap_primitive', 'pwn.heap_technique', 'pwn.heap_libc', 'pwn.heap_target', 'pwn.exp_path'];
   }
   if (chain === 'kernel_qemu') {
-    return ['target.file', 'kernel.kind', 'kernel.version', 'kernel.rootfs', 'kernel.qemu_script', 'kernel.exp_path', 'kernel.route', 'kernel.followups'];
+    return ['target.file', 'kernel.kind', 'kernel.version', 'kernel.rootfs', 'kernel.qemu_script', 'kernel.exp_path', 'kernel.route', 'kernel.route_reason', 'kernel.followups'];
   }
   if (chain === 'crypto_triage') return ['target.file', 'crypto.kind', 'crypto.followups'];
   if (chain === 'misc_triage') return ['target.file', 'misc.kind', 'misc.magic', 'misc.followups'];
@@ -468,7 +468,7 @@ export const PLAN_TYPE_OPTIONS: { id: string; label: string; hint: string }[] = 
   { id: 'reverse_deep', label: 'Reverse · 多载体深度分诊', hint: 'Godot PCK / Unity / .NET / PyInstaller / Flutter APK 等载体识别 → 推荐工具链 → Ghidra headless 反编译' },
   { id: 'pwn', label: 'Pwn · 本地 ELF 编排', hint: 'checksec → 泄露函数 / ROP gadgets → 选择路线生成 scripts/exp.py 模板' },
   { id: 'pwn_heap', label: 'Pwn · 堆利用静态规划', hint: '堆题菜单/原语/glibc 版本分诊 → 规划 tcache/fastbin/unsorted/UAF/FSOP 路线 → 生成 scripts/exp.py' },
-  { id: 'kernel_qemu', label: 'Pwn · 内核 QEMU 编排', hint: '内核题目录/镜像/rootfs：静态分诊 → rootfs 扫描/安全解包 → QEMU 探测 → 生成 run.sh/launch.json/kernel.gdb → 内核利用 exp.c 路线脚手架' },
+  { id: 'kernel_qemu', label: 'Pwn · 内核 QEMU 编排', hint: '内核题目录/镜像/rootfs：静态分诊 → rootfs 扫描/安全解包 → QEMU 探测 → 生成 run.sh/launch.json/kernel.gdb → 5 条内核利用路线评分并生成 exp.c/notes.md' },
   { id: 'crypto', label: 'Crypto · 本地文件密码编排', hint: '本地文件自动判别 RSA / 哈希 / XOR / 编码·古典密码并依次尝试（目标填本地路径或选附件）' },
   { id: 'misc', label: 'Misc · 隐写 / 媒体 / 归档分诊', hint: '本地 PNG/JPEG/WAV/MP3/MP4/ZIP/PDF/文本按载体分诊，执行 chunk/LSB/EXIF/EOF/strings 等（目标填本地路径或选附件）' },
   { id: 'traffic', label: 'Traffic · PCAP 流量分析与取证', hint: '本地 pcap/pcapng：摘要 → 服务识别 → 敏感信息扫描 → 按协议展开 HTTP/DNS/ICMP/TLS/会话分析' }

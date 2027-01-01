@@ -3,9 +3,30 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta4.1`（补丁版 patch，预发布；修复 beta4 自动巡检 7 个内核 QEMU / Plan 问题）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（当前，补丁版 patch：beta4 巡检修复） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）**
+- 当前版本：`2.1.0-beta5`（次版本 minor，预发布；内核 QEMU 利用路线评估与 exp 模板增强）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（当前，次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1 → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-beta5 次版本预发布：内核利用路线与 exp 模板增强（minor）
+
+### 本轮完成
+- **`kernel_exp_template.py` 路线评估重写**：保留 4 条旧路线并新增 `cred_overwrite` 共 5 条（`modprobe_path` / `core_pattern` / `cred_overwrite` / `commit_creds` / `ret2usr`），路线别名归一；新增 `--vuln`（默认 unknown，支持 arb-write/stack-overflow/uaf/double-free/oob-read/write/null-deref 及自定义，下划线归一与别名）；按架构、保护开关（KASLR/SMEP/SMAP/KPTI/STATIC_USERMODEHELPER）与漏洞类型输出每条 `feasible`/`score`/`reasons`/`blockers`，自动选择最高分且未阻塞路线；显式 `--route` 仍生效并提示与自动推荐差异；arm64 不自动选 ret2usr 且 `commit_creds` 带架构阻塞提示。
+- **模板增强**：`exp.c` 提供 `write_text`/`try_read_flags`（扫描常见 flag 路径）/`get_shell` 公共脚手架与 12 个统一宏占位（KERNEL_BASE、SYM_*、GADGET_*、ADDR_CURRENT_CRED），新增 `cred_overwrite_todo`，modprobe/core 触发脚本汇总常见 flag 到 `/tmp/flag` 并 chmod 666，banner 写入 route_reason/arch/vuln/保护；`notes.md` 含路线对比表（状态/评分/阻塞项/✅自动推荐）、必需符号/Gadget、步骤与 9 个真实工具引用（kernel_triage/kernel_rootfs_scan/kernel_protect_check/kernel_exploit_plan/kernel_elf_sections/kernel_gadget_scan/kernel_chain_plan/kernel_btf_dump/kernel_qemu_launch）；JSON 兼容旧字段并新增 auto_route/recommended/route_reason/candidates/arch_normalized/vuln/required_symbols/warnings。
+- **Plan/Rust/manifest/前端**：`plan_rev_pwn.rs::stage_kernel_qemu` 传 `vuln`（读 `kernel.vuln`，缺省 unknown）并写入 `kernel.route_reason` 事实；`build_manifest_v2.py` 更新描述、route 预设加 `cred_overwrite`、arch 预设加 `arm64`、新增可自定义 select 参数 `vuln`，契约 consumes `kernel.vuln`/produces `kernel.route_reason`；`logic.ts` / `mock.ts` / `rev-pwn.test.ts` 同步 5 路线、route_reason 与 UAF mock 用例。
+- **顺带修复时间盲注并发进度条伪 flag**：`scripts/web/05_time/time_engine.py` 新增 `preview_slots()`，进度预览将 `{`/`}` 替换为全角 `｛`/`｝`，避免中间态 `flag{...·}` 被 Rust `extract_flags` 当作最终 flag；新增 `v2/tests/test_beta4_time_preview.py`。
+- **测试补充**：`test_beta4_kernel_tools.py` 12 → 14（新增路线评分/候选/理由与全路线脚手架/notes 工具引用测试）。
+
+### 验证（Windows 本机，2027-01-01）
+- **Python**：`test_beta4_kernel_tools.py` **14 passed**；beta3 `test_beta3_reverse_tools.py` 12 + `test_beta3_pwn_heap_tools.py` 7；`test_beta4_time_preview.py` 1；合计 **34 passed / 0 failed**。
+- **Rust 全量**：`cargo test -- --test-threads=1` → **51 lib + 1 CLI + 32 invariants = 84 passed / 0 failed**（invariants 通过；新增 manifest 的 `cred_overwrite`/`arm64`/`vuln` 断言与内核端到端 `kernel.route_reason` 断言）。
+- **前端**：`npm test` → **74 passed（9 files）**；`npm run check` → 0 errors / 27 warnings；`npm run build` 成功。
+- **真题回归**：`run_regression.py --core v2\core\target\release\ctfkit-core.exe` → **30/30 PASS（50.95s）**，36 文件 / 5,576,613 B。
+- **CLI/manifest**：`ctfkit-core version` → `2.1.0-beta5`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0-beta5 OK`。
+- **发布件**：manifest **363 工具 / 115 契约 / 14 包 / `2.1.0-beta5`**，1,107,728 B，SHA-256 `fbc38c374af6b51413d9cd86671a17331cac35b23e273a43664c86eef2a1901c`；14 包 SHA-256 全回填且与 `releases_v2.1.0-beta5` 实测 0 不匹配（总 2,790,872 B，离线全量 1,362,245 B）；`CTFkit-2.1.0-beta5-x64.msi` 9,023,180 B / SHA-256 `e489faef1a334becbc2d35eedeee7a50b753494c6ec5108e573f65c19a36d737` + 14 zip + `SHA256SUMS.txt`（15 行）。
+- **真机验收（PC-20261228QECA）**：静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{0D522ABB-B95B-4092-B1C3-4020BC18F6F4}`），exe FileVersion/ProductVersion `2.1.0-beta5`（26,340,236 B），安装目录 manifest SHA-256 与仓库一致，6 个内核脚本 SHA-256 与仓库 6/6 一致；安装版 GUI 首页、手动做题 363 工具、`kernel_exp_template` 详情（5 路线描述 + `--route`/`--arch`/`--vuln` 下拉 + 可见自定义输入框）、命令面板「当前 2.1.0-beta5 · 最新 2.1.0-beta4.1」、插件面板 `ctfkit-2.1.0-beta5-*.zip`；真实输入 arm64 Image + rootfs.ext4 + `kaslr=off` 合成夹具与自定义题型 `kernel_qemu` 生成 Plan **5/5 步完成、30 项事实（725ms）**，工作区写出 `run.sh`（644 B）/`run.ps1`（635 B）/`kernel.gdb`（366 B）/`launch.json`（2589 B）/`exp.c`（4635 B）/`Makefile`（182 B）/`notes.md`（3221 B）；事实含 `kernel.route=modprobe_path` 与 `kernel.route_reason`（自动选择 modprobe_path，评分 85），`exp.c` banner 含 `arch=arm64 vuln=unknown kaslr=off` 与 route_reason，`notes.md` 含路线对比表与 9 个真实工具引用；`launch.json arch=arm64`、`args[0]=qemu-system-aarch64.exe`、`disk=rootfs.ext4`。
+- **安装版脚本直接验证**：`kernel_triage` → arm64_Image/ext_image/kaslr=False；`launch` dry-run → ok/arm64/qemu-system-aarch64.exe/rootfs.ext4；`kernel_exp_template` UAF+amd64 全保护 → `cred_overwrite` 97（modprobe 90、core 90、commit 84、ret2usr no 0）、栈溢出+全保护 → `commit_creds` 92、arm64 unknown → `modprobe_path` 85、arm64 显式 ret2usr → 推荐 modprobe_path 并列出「非 x86 架构（arm64）」、STATIC_USERMODEHELPER=on+arb-write → `core_pattern` 95；假 QEMU `--run` → exit 1/ok=false/run.status=failed/panic_detected=true；`time_engine.preview_slots` 输出 `flag｛l4b_union_1s_e4s·｝` 不含原始 `flag{`。
+- **卸载验收**：静默卸载 exit 0，安装目录已移除，ARP 仅保留 `CTFkit 1.13.4`；报告/截图/日志 `screenshots_v2.1.0-beta5_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-beta5` tag，GitHub Release 预发布（次版本 minor，16 附件：MSI + 14 zip + SHA256SUMS.txt，`prerelease=true`），未动 `main`。
 
 ## 2027-01-01 · 2.1.0-beta4.1 补丁版预发布：beta4 自动巡检 7 个问题修复（patch）
 

@@ -38,24 +38,24 @@ import { looksLikeLocalFilePath } from './logic';
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.1.0-beta4.1',
+  version: '2.1.0-beta5',
   tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4.1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4.1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta5-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta5-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -843,7 +843,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.1.0-beta4.1'
+      version: '2.1.0-beta5'
     };
   }
 
@@ -1368,12 +1368,23 @@ export class MockBackend {
       const rootfsName = isRootfsTarget ? baseName || 'rootfs.cpio' : 'rootfs.cpio';
       let route = 'modprobe_path';
       let routeLabel = 'modprobe_path 覆写';
-      if (/ret2usr|no-smep|smep\s*(=|:)?\s*off|smep 关闭/.test(combined)) {
-        route = 'ret2usr'; routeLabel = 'ret2usr（SMEP/SMAP 关闭）';
-      } else if (/core_pattern|static_usermodehelper|core pattern/.test(combined)) {
-        route = 'core_pattern'; routeLabel = 'core_pattern 劫持';
-      } else if (/commit_creds|prepare_kernel_cred|内核\s*rop/.test(combined)) {
-        route = 'commit_creds'; routeLabel = 'commit_creds(init_cred) ROP';
+      let routeReason = '自动选择 modprobe_path（评分 85，状态 unknown）：默认稳妥路线，只需任意写 + STATIC_USERMODEHELPER 未开，无需绕 SMEP/SMAP/KPTI';
+      if (/ret2usr|no-smep|nosmep|no-smap|nosmap|smep\s*(=|:)?\s*off|smap\s*(=|:)?\s*off|smep 关闭|smap 关闭/.test(combined)) {
+        route = 'ret2usr';
+        routeLabel = 'ret2usr（SMEP/SMAP 关闭）';
+        routeReason = '自动选择 ret2usr（评分 94，状态 yes）：SMEP/SMAP 均关闭，可直接跳用户态回调';
+      } else if (/core_pattern|core pattern|static[-_ ]?umh|static_usermodehelper/.test(combined)) {
+        route = 'core_pattern';
+        routeLabel = 'core_pattern 劫持';
+        routeReason = '自动选择 core_pattern（评分 95，状态 yes）：STATIC_USERMODEHELPER=on 时优先 core_pattern 管道处理程序';
+      } else if (/\b(uaf|double[-_ ]?free|cred[-_ ]?overwrite)\b/.test(combined)) {
+        route = 'cred_overwrite';
+        routeLabel = 'current->cred 覆写';
+        routeReason = '自动选择 cred_overwrite（评分 97，状态 yes）：UAF/越界写可定位 task_struct->cred，无需返回帧与 ROP';
+      } else if (/commit_creds|prepare_kernel_cred|内核\s*rop|stack[-_ ]?overflow|栈溢出/.test(combined)) {
+        route = 'commit_creds';
+        routeLabel = 'commit_creds(init_cred) ROP';
+        routeReason = '自动选择 commit_creds（评分 94，状态 yes）：栈溢出/控制流劫持可布置 commit_creds ROP 链，KPTI 开时走 trampoline';
       }
       const kernelVersion = '5.15.0-ctf';
       const flag: string | null = null;
@@ -1385,7 +1396,7 @@ export class MockBackend {
       envAct.stdout = '[mock] 未检测到 qemu-system-x86_64（仍会生成启动脚本）';
       const launchAct = this.addAction('kernel_qemu_launch', '生成 QEMU 启动脚本 / launch.json / kernel.gdb', { 'out-dir': 'scripts/qemu', protections: 'full' });
       launchAct.stdout = '[mock] 已生成 scripts/qemu/run.sh、run.ps1、kernel.gdb、launch.json（dry-run）';
-      const expAct = this.addAction('kernel_exp_template', `生成内核利用脚手架 exp.c（路线 ${route}）`, { route: 'auto', 'out-dir': 'scripts/kernel_exp', arch: 'amd64' });
+      const expAct = this.addAction('kernel_exp_template', `生成内核利用脚手架 exp.c（路线 ${route}）`, { route: 'auto', 'out-dir': 'scripts/kernel_exp', arch: 'amd64', vuln: 'unknown' });
       expAct.stdout = `[mock] 已生成 scripts/kernel_exp/exp.c（${route}）`;
       const nodes: PlanNode[] = [rootNode('kernel_qemu', '本地内核题文件/目录 + 内核关键词')];
       const edges: Plan['edges'] = [];
@@ -1421,7 +1432,7 @@ export class MockBackend {
         ['kernel.rootfs_init', '/init'], ['kernel.rootfs_entries', '12'],
         ['kernel.qemu_available', 'false'], ['kernel.qemu_script', 'scripts/qemu/run.sh'], ['kernel.qemu_gdb', 'scripts/qemu/kernel.gdb'],
         ['kernel.qemu_cmdline', 'console=ttyS0 quiet oops=panic panic=1'],
-        ['kernel.route', route], ['kernel.exp_path', 'scripts/kernel_exp/exp.c'],
+        ['kernel.route', route], ['kernel.route_reason', routeReason], ['kernel.exp_path', 'scripts/kernel_exp/exp.c'],
         ['kernel.followups', 'kernel_triage, kernel_rootfs_scan, kernel_qemu_env, kernel_qemu_launch, kernel_exp_template']
       ];
       for (const [k, v] of kernelFacts) this.fact(k, v, 'plan');
@@ -1429,7 +1440,7 @@ export class MockBackend {
       if (!this.artifacts.find((a) => a.path === 'scripts/qemu/run.sh')) {
         this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/qemu/run.sh', size: this.files['scripts/qemu/run.sh'].length, source: 'plan-kernel', created_at: now() });
       }
-      this.files['scripts/kernel_exp/exp.c'] = `// CTFkit mock 生成的内核利用脚手架（路线 ${route}）\n#include <stdio.h>\n\nint main(void) {\n    puts("[*] kernel exp scaffold: ${route}");\n    return 0;\n}\n`;
+      this.files['scripts/kernel_exp/exp.c'] = `// CTFkit mock 生成的内核利用脚手架（路线 ${route}）\n// ${routeReason}\n#include <stdio.h>\n\nint main(void) {\n    puts("[*] kernel exp scaffold: ${route}");\n    return 0;\n}\n`;
       if (!this.artifacts.find((a) => a.path === 'scripts/kernel_exp/exp.c')) {
         this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/kernel_exp/exp.c', size: this.files['scripts/kernel_exp/exp.c'].length, source: 'plan-kernel', created_at: now() });
       }

@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta4.1");
+    assert_eq!(m.app.version, "2.1.0-beta5");
     assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -197,6 +197,13 @@ fn manifest_v2_sqli_contracts_complete() {
     assert!(kl.contract.consumes.iter().any(|c| c.key == "target.file" && c.arg == "target"));
     let kx = m.tool("kernel_exp_template").unwrap();
     assert!(kx.contract.produces.iter().any(|p| p.key == "kernel.exp_path"));
+    assert!(kx.contract.produces.iter().any(|p| p.key == "kernel.route_reason"), "kernel_exp_template 契约应产出 kernel.route_reason");
+    assert!(kx.contract.consumes.iter().any(|c| c.key == "kernel.vuln" && c.arg == "vuln"), "kernel_exp_template 契约应消费 kernel.vuln");
+    let kx_route = kx.args.iter().find(|a| a.key == "route").expect("kernel_exp_template 缺 route 参数");
+    assert!(kx_route.allow_custom, "route 参数必须允许自定义输入");
+    assert!(kx_route.options.iter().any(|o| o["value"].as_str() == Some("cred_overwrite")), "route 预设应包含 cred_overwrite");
+    let kx_vuln = kx.args.iter().find(|a| a.key == "vuln").expect("kernel_exp_template 缺 vuln 参数");
+    assert!(kx_vuln.allow_custom && kx_vuln.typ == "select", "vuln 参数应为可自定义 select");
 }
 
 #[test]
@@ -1728,6 +1735,8 @@ fn plan_engine_kernel_qemu_triage_rootfs_launch_template_end_to_end() {
     assert_eq!(s.ws.facts.get("kernel.smep"), Some("on"));
     assert_eq!(s.ws.facts.get("kernel.smap"), Some("off"));
     assert_eq!(s.ws.facts.get("kernel.route"), Some("modprobe_path"));
+    let route_reason = s.ws.facts.get("kernel.route_reason").unwrap_or_default();
+    assert!(route_reason.contains("自动选择 modprobe_path") && route_reason.contains("评分"), "kernel.route_reason 应记录自动评分理由: {route_reason:?}");
     assert!(s.ws.facts.get("kernel.rootfs").unwrap_or("").ends_with("rootfs.cpio.gz"), "rootfs={:?}", s.ws.facts.get("kernel.rootfs"));
     assert_eq!(s.ws.facts.get("kernel.qemu_script"), Some("scripts/qemu/run.sh"));
     assert_eq!(s.ws.facts.get("kernel.exp_path"), Some("scripts/kernel_exp/exp.c"));
@@ -1744,6 +1753,9 @@ fn plan_engine_kernel_qemu_triage_rootfs_launch_template_end_to_end() {
     assert!(run_body.contains("-kernel") && run_body.contains("-initrd"), "run.sh 应包含 kernel/initrd 参数: {run_body}");
     let exp_body = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/exp.c")).expect("应生成 scripts/kernel_exp/exp.c");
     assert!(exp_body.contains("modprobe_path") || exp_body.contains("TODO"), "exp.c 应为 modprobe_path 脚手架: {}", exp_body.chars().take(300).collect::<String>());
+    assert!(exp_body.contains("try_read_flags") && exp_body.contains("SYM_MODPROBE_PATH"), "exp.c 应包含通用 flag 读取与符号宏: {}", exp_body.lines().take(20).collect::<Vec<_>>().join(" | "));
+    let notes_body = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/notes.md")).expect("应生成 notes.md");
+    assert!(notes_body.contains("路线对比") && notes_body.contains("路线理由") && notes_body.contains("评分"), "notes.md 应包含路线对比与理由: {}", notes_body.chars().take(400).collect::<String>());
     assert!(ws_root.join("scripts/kernel_exp/Makefile").is_file());
     assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
     assert_plan_no_pending(&plan);
@@ -1857,6 +1869,9 @@ fn plan_engine_kernel_qemu_ext_rootfs_and_arm64_end_to_end() {
     }
     assert_eq!(s.ws.facts.get("kernel.arch"), Some("arm64"));
     assert_eq!(s.ws.facts.get("kernel.qemu_arch"), Some("arm64"));
+    assert_ne!(s.ws.facts.get("kernel.route"), Some("ret2usr"), "非 x86 架构不应自动选 ret2usr");
+    let arm_reason = s.ws.facts.get("kernel.route_reason").unwrap_or_default();
+    assert!(arm_reason.contains("自动选择"), "arm64 Plan 应写入 kernel.route_reason: {arm_reason:?}");
     let arm_launch: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ws_root.join("scripts/qemu/launch.json")).unwrap()).unwrap();
     assert_eq!(arm_launch["arch"].as_str(), Some("arm64"), "launch.json arch 应为 arm64");
     let arm_qemu = arm_launch["args"][0].as_str().unwrap_or("");
@@ -1865,6 +1880,9 @@ fn plan_engine_kernel_qemu_ext_rootfs_and_arm64_end_to_end() {
     assert!(arm_run.contains("qemu-system-aarch64"), "run.sh 应调用 qemu-system-aarch64: {arm_run}");
     let arm_exp = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/exp.c")).unwrap();
     assert!(arm_exp.contains("arch=arm64"), "exp.c banner 应记录实际 arch=arm64，而非 amd64: {}", arm_exp.lines().take(6).collect::<Vec<_>>().join(" | "));
+    assert!(arm_exp.contains("try_read_flags"), "exp.c 应包含通用 flag 读取辅助函数");
+    let arm_notes = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/notes.md")).unwrap();
+    assert!(arm_notes.contains("路线对比") && arm_notes.contains("自动选择"), "arm64 notes.md 应包含路线对比与自动理由");
     let arm_plan = s.ws.plan.clone().unwrap();
     assert_eq!(arm_plan.status, ctfkit_core::plan::PlanStatus::Done);
     assert_plan_no_pending(&arm_plan);

@@ -130,6 +130,11 @@ class Timed:
     def q(self, s):
         return "'" + s.replace("'", "''") + "'"
 
+
+def preview_slots(slots):
+    """进度条预览：未完成位置用占位符，并屏蔽花括号，避免中间态被 flag 正则误识别。"""
+    return "".join(ch or "·" for ch in slots).replace("{", "｛").replace("}", "｝")
+
 PRESETS = {
     "version":  "(SELECT version())",
     "database": "(SELECT database())",
@@ -211,7 +216,7 @@ def main():
             el = time.time() - t0
             eta = el / max(1, i - start + 1) * (n - i)
             sys.stdout.write("\r    [%3d/%3d] %s   (剩约 %ds)"
-                             % (i, n, "".join(out)[-36:], eta))
+                             % (i, n, preview_slots(out)[-36:], eta))
             sys.stdout.flush()
         print()
     else:
@@ -226,7 +231,7 @@ def main():
                     done += 1
                     el = time.time() - t0
                     eta = el / max(1, done) * (total - done)
-                    preview = "".join(ch or "·" for ch in slots)[-36:]
+                    preview = preview_slots(slots)[-36:]
                     sys.stdout.write("\r    [%3d/%3d] %s   (剩约 %ds)"
                                      % (done, total, preview, eta))
                     sys.stdout.flush()
