@@ -55,6 +55,20 @@ flowchart LR
 
 ---
 
+## 📸 界面实拍（v2.1.0-rc2 Windows 安装版）
+
+> 以下截图为 `v2.1.0-rc2` MSI 真机安装后的实际界面（Windows 10/11 x64，1440×900 窗口）。
+
+| Plan 工作台：目标/附件/题型输入与事实黑板 | 手动做题：363 工具，参数表单化 |
+|---|---|
+| ![Plan 工作台](docs/screenshots-v2/plan-home.png) | ![工具库](docs/screenshots-v2/toolbox.png) |
+| **命令面板**：`Ctrl+K` 全局入口，显示当前 `2.1.0-rc2` | **不可运行条目**：非 Python 模板/速查卡隐藏表单与运行按钮 |
+| ![命令面板](docs/screenshots-v2/version-palette.png) | ![不可运行条目](docs/screenshots-v2/nonpy-tool.png) |
+| **等价命令行预览**：长选项值以 `--key=value` 传递 | **目标白名单授权**：首次访问新目标需要确认 |
+| ![批量目标预览](docs/screenshots-v2/batch-preview.png) | ![授权弹窗](docs/screenshots-v2/auth-dialog.png) |
+
+---
+
 ## 📥 下载安装
 
 [![Download MSI](https://img.shields.io/badge/download-CTFkit--2.1.0--rc2.msi-2ea44f?style=flat-square&logo=windows&logoColor=white)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-rc2/CTFkit-2.1.0-rc2-x64.msi)
