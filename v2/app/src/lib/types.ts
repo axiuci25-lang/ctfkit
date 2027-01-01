@@ -390,7 +390,90 @@ export interface Plan {
 export type PlanOutcomeResponse = { outcome: SqliOutcome; workspace: WorkspaceSnapshot };
 // ---------------- 手动做题（工具库）与本地靶场 ----------------
 
-export type AppView = 'plan' | 'tools' | 'lab' | 'ai' | 'ai-security';
+export type AppView = 'plan' | 'tools' | 'lab' | 'ai' | 'ai-security' | 'archive';
+
+// ---------------- 2.1.0-beta1：做题档案 / 1.x 数据迁移 ----------------
+
+export interface ArchiveRun {
+  tool: string;
+  title: string;
+  status: string;
+  duration_ms: number;
+  started_at: string;
+  flag: string | null;
+  summary: string;
+}
+
+export interface ArchiveFile {
+  name: string;
+  content: string;
+  truncated: boolean;
+}
+
+export interface ArchiveEntry {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+  source: 'plan' | 'manual' | 'lab' | 'legacy_run' | 'legacy_academy' | 'legacy_lab' | string;
+  direction: string;
+  chain: string;
+  target: string;
+  flag: string | null;
+  duration_ms: number;
+  summary: string;
+  tags: string[];
+  favorite: boolean;
+  facts: Record<string, string>;
+  runs: ArchiveRun[];
+  files: ArchiveFile[];
+  writeup: string | null;
+  input: PlanInput | null;
+  tool_id: string | null;
+  tool_name: string | null;
+  legacy: unknown | null;
+}
+
+export interface LegacyRunPreview {
+  id: string;
+  tool_id: string;
+  args: string[];
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+  started_text: string;
+  flag: string | null;
+  summary: string;
+}
+
+export interface LegacyPreview {
+  dir: string;
+  found: boolean;
+  favorites_found: boolean;
+  favorites: string[];
+  runs_found: boolean;
+  runs: LegacyRunPreview[];
+  academy_found: boolean;
+  academy_done: string[];
+  lab_found: boolean;
+  lab_done: string[];
+  candidates: string[];
+  errors: string[];
+}
+
+export interface LegacyImportResult {
+  dir: string;
+  favorites_added: number;
+  favorites_total: number;
+  runs_found: number;
+  runs_imported: number;
+  academy_steps: number;
+  academy_imported: boolean;
+  lab_done: number;
+  lab_imported: boolean;
+  entries_new: number;
+  errors: string[];
+}
 
 export type AiProviderId = 'openai' | 'deepseek' | 'ollama' | 'llamacpp' | 'custom';
 

@@ -2268,6 +2268,18 @@
      "positional": false
     },
     {
+     "key": "workers",
+     "label": "并发位数",
+     "type": "number",
+     "required": false,
+     "default": "3",
+     "placeholder": "1-8，默认 3；1=串行",
+     "advanced": true,
+     "options": null,
+     "allowCustom": false,
+     "positional": false
+    },
+    {
      "key": "pos",
      "label": "回显列序号",
      "type": "select",

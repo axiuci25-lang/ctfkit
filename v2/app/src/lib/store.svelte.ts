@@ -8,6 +8,7 @@ import type {
   AiProbeResult,
   AiProviderId,
   AppView,
+  ArchiveEntry,
   Artifact,
   LabChallenge,
   LabChallengesResponse,
@@ -15,6 +16,8 @@ import type {
   LabProgress,
   LabStatus,
   LabSubmitResult,
+  LegacyImportResult,
+  LegacyPreview,
   LlmConfig,
   ManifestInfo,
   PackageStatus,
@@ -261,7 +264,18 @@ class AppState {
   labSubmitting = $state(false);
   labError = $state<string | null>(null);
   labLastSubmit = $state<LabSubmitResult | null>(null);
+  /** 2.1.0-beta1：从档案重开靶场时，用于定位/高亮关卡 id */
+  labFocusId = $state<string | null>(null);
   private mockLabDone: string[] = [];
+
+  // 2.1.0-beta1：做题档案 / 1.x 数据迁移 / 工具收藏
+  archiveEntries = $state<ArchiveEntry[]>([]);
+  archiveLoading = $state(false);
+  favoriteTools = $state<string[]>([]);
+  legacyPreview = $state<LegacyPreview | null>(null);
+  legacyScanning = $state(false);
+  legacyImporting = $state(false);
+  archiveImportOpen = $state(false);
 
   // 右侧编辑器
   activeArtifact = $state<string | null>(null);
@@ -443,17 +457,21 @@ class AppState {
     }
     this.applyAppearance();
     try {
-      const [snap, info, rt, tools] = await Promise.all([
+      const [snap, info, rt, tools, archive, favTools] = await Promise.all([
         invokeCmd<WorkspaceSnapshot>('workspace_new', {}),
         invokeCmd<ManifestInfo>('manifest_info', {}),
         invokeCmd<RuntimeInfo>('probe_runtimes', {}),
-        invokeCmd<ToolDef[]>('manifest_tools', {})
+        invokeCmd<ToolDef[]>('manifest_tools', {}),
+        invokeCmd<ArchiveEntry[]>('archive_list', {}),
+        invokeCmd<string[]>('archive_favorites', {})
       ]);
       this.snapshot = snap;
       this.manifest = info;
       this.runtimes = rt;
       this.solverProbeResult = rt?.solver ?? null;
       this.tools = Array.isArray(tools) ? tools : [];
+      this.archiveEntries = Array.isArray(archive) ? archive : [];
+      this.favoriteTools = Array.isArray(favTools) ? favTools : [];
       // 重启后新 session 默认 LLM 关闭；若 localStorage 恢复为开启，立即重放配置，避免“开关开启但当前工作区未启用模型”
       if (this.llmEnabled) {
         try {
@@ -668,6 +686,7 @@ class AppState {
       this.dagOpen = false;
       this.dagFullscreen = false;
     }
+    if (v === 'archive') void this.refreshArchive(true);
   }
 
   selectManualTool(id: string) {
@@ -718,6 +737,7 @@ class AppState {
       });
       this.manualRecord = res.record;
       this.setSnapshot(res.workspace);
+      void this.refreshArchive();
       const rec = res.record;
       if (rec.flag) this.toast('ok', `命中 flag：${rec.flag}`);
       else if (rec.status === 'ok') this.toast('ok', `${rec.title} 运行完成（${rec.duration_ms}ms）`);
@@ -728,6 +748,175 @@ class AppState {
       this.toast('err', `运行工具失败：${this.manualError}`);
     } finally {
       this.manualRunning = false;
+    }
+  }
+
+  // ---------------- 2.1.0-beta1：做题档案 / 1.x 迁移 / 工具收藏 ----------------
+
+  async refreshArchive(showError = false) {
+    this.archiveLoading = true;
+    try {
+      const list = await invokeCmd<ArchiveEntry[]>('archive_list', {});
+      this.archiveEntries = Array.isArray(list) ? list : [];
+    } catch (e) {
+      if (showError) this.toast('err', `读取做题档案失败：${errorText(e)}`);
+    } finally {
+      this.archiveLoading = false;
+    }
+  }
+
+  async loadFavoriteTools() {
+    try {
+      const ids = await invokeCmd<string[]>('archive_favorites', {});
+      this.favoriteTools = Array.isArray(ids) ? ids : [];
+    } catch {
+      /* 收藏读取失败不阻塞工具页 */
+    }
+  }
+
+  isToolFavorite(toolId: string): boolean {
+    return this.favoriteTools.includes(toolId);
+  }
+
+  async toggleToolFavorite(toolId: string) {
+    try {
+      const ids = await invokeCmd<string[]>('archive_toggle_tool_favorite', { tool_id: toolId });
+      this.favoriteTools = Array.isArray(ids) ? ids : [];
+      this.toast('ok', this.favoriteTools.includes(toolId) ? '已收藏工具（在手动做题页可筛选收藏）' : '已取消收藏工具');
+    } catch (e) {
+      this.toast('err', `切换工具收藏失败：${errorText(e)}`);
+    }
+  }
+
+  async scanLegacy(dir?: string) {
+    this.legacyScanning = true;
+    try {
+      const res = await invokeCmd<LegacyPreview>('archive_scan_legacy', {
+        dir: dir?.trim() ? dir.trim() : null
+      });
+      this.legacyPreview = res;
+      return res;
+    } catch (e) {
+      this.toast('err', `扫描 1.x 数据失败：${errorText(e)}`);
+      return null;
+    } finally {
+      this.legacyScanning = false;
+    }
+  }
+
+  async importLegacy(dir?: string) {
+    if (this.legacyImporting) return null;
+    this.legacyImporting = true;
+    try {
+      const res = await invokeCmd<LegacyImportResult>('archive_import_legacy', {
+        dir: dir?.trim() ? dir.trim() : (this.legacyPreview?.dir || null)
+      });
+      const parts = [
+        `收藏 +${res.favorites_added}`,
+        `运行记录导入 ${res.runs_imported}`,
+        res.academy_imported ? `学院 ${res.academy_steps} 步` : '',
+        res.lab_imported ? `靶场 ${res.lab_done} 关` : '',
+        `新增档案 ${res.entries_new} 条`
+      ].filter(Boolean);
+      this.toast('ok', `1.x 导入完成：${parts.join(' · ')}`);
+      await Promise.all([this.refreshArchive(), this.loadFavoriteTools()]);
+      return res;
+    } catch (e) {
+      this.toast('err', `导入 1.x 数据失败：${errorText(e)}`);
+      return null;
+    } finally {
+      this.legacyImporting = false;
+    }
+  }
+
+  async toggleArchiveFavorite(id: string) {
+    try {
+      const updated = await invokeCmd<ArchiveEntry | null>('archive_toggle_favorite', { id });
+      if (updated) {
+        this.archiveEntries = this.archiveEntries.map((e) => (e.id === id ? updated : e));
+        this.toast('ok', updated.favorite ? '已收藏该档案' : '已取消收藏');
+      }
+    } catch (e) {
+      this.toast('err', `切换档案收藏失败：${errorText(e)}`);
+    }
+  }
+
+  async deleteArchiveEntry(id: string) {
+    try {
+      const list = await invokeCmd<ArchiveEntry[]>('archive_delete', { id });
+      this.archiveEntries = Array.isArray(list) ? list : [];
+      this.toast('ok', '已删除档案条目');
+    } catch (e) {
+      this.toast('err', `删除档案失败：${errorText(e)}`);
+    }
+  }
+
+  async exportArchive(entry: ArchiveEntry, format: 'md' | 'json') {
+    try {
+      const safe = (entry.title || 'ctfkit-archive').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'ctfkit-archive';
+      const suffix = entry.id.slice(-6).replace(/[^a-zA-Z0-9_-]/g, '');
+      const dest = await this.pickSavePath(
+        `${safe}-${suffix}.${format}`,
+        format === 'md' ? 'Markdown 文档' : 'JSON 文件',
+        [format],
+        'CTFkit · 导出做题档案'
+      );
+      if (!dest) {
+        this.toast('info', '已取消导出做题档案');
+        return;
+      }
+      const path = await invokeCmd<string>('archive_export', { id: entry.id, dest, format });
+      this.toast('ok', `档案已导出到 ${path}`);
+    } catch (e) {
+      this.toast('err', `导出档案失败：${errorText(e)}`);
+    }
+  }
+
+  /** 按原始输入重开：Plan 回填并重新生成 Plan；手动工具回填工具；靶场定位关卡 */
+  async reopenArchive(entry: ArchiveEntry) {
+    if (entry.input) {
+      const inp = entry.input;
+      this.planTarget = inp.target ?? '';
+      this.planAttachment = inp.attachment ?? '';
+      this.planType = inp.problem_type || 'auto';
+      this.planCustomType = '';
+      this.globalInput = inp.description ?? '';
+      this.setView('plan');
+      this.toast('info', '已回填原始题目输入，正在重开 Plan…');
+      await this.startPlan();
+      return;
+    }
+    if (entry.tool_id) {
+      this.manualToolId = entry.tool_id;
+      this.setView('tools');
+      this.toast('info', `已打开手动做题工具：${entry.tool_name ?? entry.tool_id}`);
+      return;
+    }
+    if (entry.source === 'lab') {
+      const cid = entry.facts?.['lab.challenge_id'] || entry.target?.replace(/^vulnlab:\/\//, '') || '';
+      this.labFocusId = cid || null;
+      this.setView('lab');
+      this.toast('info', `已打开本地靶场${cid ? `，继续关卡 ${cid}` : ''}`);
+      return;
+    }
+    this.toast('info', '该 1.x 导入条目仅作历史留档，没有可重开的操作入口');
+  }
+
+  private async archiveLabSubmit(res: LabSubmitResult, submittedFlag = '') {
+    if (!res.ok) return;
+    try {
+      const cid = res.challenge_id ?? '';
+      const ch = this.labChallenges.find((c) => c.id === cid);
+      await invokeCmd<ArchiveEntry>('archive_save_lab', {
+        challenge_id: cid,
+        title: res.title || ch?.title || cid || '靶场关卡',
+        category: res.category || ch?.category || '',
+        flag: res.flag || submittedFlag || '',
+        message: res.message ?? ''
+      });
+      await this.refreshArchive();
+    } catch (e) {
+      console.warn('[archive] 靶场通关归档失败', errorText(e));
     }
   }
 
@@ -1196,6 +1385,7 @@ class AppState {
           challenge_id: challengeId
         };
         this.labLastSubmit = res;
+        if (accepted) await this.archiveLabSubmit(res, text);
         this.toast(accepted ? 'ok' : 'warn', res.message);
         await this.refreshLab();
         return res;
@@ -1212,6 +1402,7 @@ class AppState {
       this.labLastSubmit = res;
       if (res.ok) {
         if (res.progress) this.labProgress = res.progress;
+        await this.archiveLabSubmit(res, text);
         this.toast('ok', res.message || 'flag 已提交');
       } else {
         this.toast('warn', res.message || 'flag 未通过');
@@ -1542,6 +1733,8 @@ class AppState {
         this.toast('info', outcome.message);
         break;
     }
+    // 2.1.0-beta1：Plan 每次推进后刷新做题档案（后端已自动 upsert，失败静默）
+    void this.refreshArchive();
   }
 
   // ---------------- 产物与脚本编辑器 ----------------
@@ -1696,6 +1889,11 @@ class AppState {
       extensions,
       title
     });
+  }
+
+  /** 2.1.0-beta1：原生文件夹选择对话框（1.x 数据目录） */
+  async pickFolderPath(title = 'CTFkit · 选择 1.x 数据目录'): Promise<string | null> {
+    return invokeCmd<string | null>('pick_folder_path', { title });
   }
 
   /** rc1：原生打开文件对话框（返回 null 表示用户取消） */

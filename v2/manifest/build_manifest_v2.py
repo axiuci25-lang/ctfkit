@@ -16,7 +16,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
 SHA_FILE = os.path.join(HERE, "package_sha256.json")
-VERSION = "2.0.1"
+VERSION = "2.1.0-beta1"
 
 
 def consume(key, arg, label, required=False, default=None):
@@ -191,6 +191,7 @@ CONTRACTS = {
             consume("sqli.time_sleep", "sleep-text", "sleep 写法"),
             consume("target.base", "base", "参数原始值"),
             consume("web.time_max", "max", "最大取回长度", default="120"),
+            consume("web.time_workers", "workers", "并发提取的位置数（默认 3，1=串行）", default="3"),
         ]),
         "produces": [
             produce("sqli.time_value", "value", "时间盲注取到的值"),
@@ -604,44 +605,59 @@ for tid, (exploit_tool, meta) in WEB_SCAN_TOOLS.items():
 for tid in WEB_EXPLOIT_TOOLS:
     CONTRACTS[tid] = web_exploit_contract(tid)
 
+# 2.1.0-beta1：auto_scan（一键全类体检）作为自动识别阶段的前置候选发现器：
+# runner 自动注入 --json 输出路径并读取 {"url","rows":[[name,level,why,count]...]}，
+# Plan 引擎解析命中项后映射为候选链并加权（显式链不触发全类扫描）。
+CONTRACTS["auto_scan"] = {
+    "direction": "web", "scan": True, "json_file_arg": "json",
+    "consumes": [
+        consume("target.url", "url", "目标 URL", required=True),
+        consume("target.param", "param", "注入参数名"),
+    ],
+    "produces": [],
+    "next": [],
+    "branches": [],
+    "timeout_s": 90,
+}
+
 
 PACKAGES = [
     {
         "id": "core", "name": "核心引擎", "desc": "Rust core：工作区/事实黑板/manifest v2/调度/白名单 + Python sidecar",
         "tier": "core", "directions": [], "default_enabled": True,
-        "asset": "ctfkit-2.0.1-core.zip", "size_hint": "随安装包内置",
+        "asset": "ctfkit-2.1.0-beta1-core.zip", "size_hint": "随安装包内置",
         "python_deps": [],
     },
     {"id": "web", "name": "Web 方向包", "desc": "SQLi/XSS/命令注入/文件上传等 Web 工具", "tier": "default",
-     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-web.zip", "size_hint": "~8MB"},
+     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-web.zip", "size_hint": "~8MB"},
     {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排", "tier": "default",
-     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-pwn.zip", "size_hint": "~6MB",
+     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-pwn.zip", "size_hint": "~6MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "crypto", "name": "Crypto 方向包", "desc": "RSA/AES/格/哈希与编码", "tier": "default",
-     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-crypto.zip", "size_hint": "~5MB",
+     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-crypto.zip", "size_hint": "~5MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "reverse", "name": "Reverse 方向包", "desc": "Ghidra headless 编排 + 多载体 triage（Wasm/Flutter/Godot/Android）", "tier": "default",
-     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-reverse.zip", "size_hint": "~7MB",
+     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-reverse.zip", "size_hint": "~7MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "misc", "name": "Misc 方向包", "desc": "隐写/编码/压缩包/杂项", "tier": "default",
-     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-misc.zip", "size_hint": "~6MB",
+     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-misc.zip", "size_hint": "~6MB",
      "python_deps": ["sympy"]},
     {"id": "traffic", "name": "Traffic 方向包", "desc": "流量分析/协议解析/pcap", "tier": "default",
-     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-traffic.zip", "size_hint": "~5MB"},
+     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-traffic.zip", "size_hint": "~5MB"},
     {"id": "ai-security", "name": "AI Security 方向包", "desc": "攻防双模式：防御自查 + 攻击端工作台（提示注入/文档投毒/Tokenizer/模型文件/MCP 审计）", "tier": "default",
-     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.0.1-pack-ai-security.zip", "size_hint": "~5MB"},
+     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta1-pack-ai-security.zip", "size_hint": "~5MB"},
     {"id": "academy", "name": "学院/靶场包", "desc": "VulnLab 本地靶场 + 新手学院课程（按需下载）", "tier": "ondemand",
-     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.0.1-pack-academy.zip", "size_hint": "~12MB"},
+     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-pack-academy.zip", "size_hint": "~12MB"},
     {"id": "cloud", "name": "云原生方向包", "desc": "k8s/容器/云元数据（按需下载）", "tier": "ondemand",
-     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.0.1-pack-cloud.zip", "size_hint": "~4MB"},
+     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-pack-cloud.zip", "size_hint": "~4MB"},
     {"id": "chain", "name": "区块链方向包", "desc": "EVM/Solana 合约与交易（按需下载）", "tier": "ondemand",
-     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.0.1-pack-chain.zip", "size_hint": "~4MB"},
+     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-pack-chain.zip", "size_hint": "~4MB"},
     {"id": "mobile", "name": "移动端方向包", "desc": "Android/鸿蒙逆向（按需下载）", "tier": "ondemand",
-     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.0.1-pack-mobile.zip", "size_hint": "~4MB"},
+     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-pack-mobile.zip", "size_hint": "~4MB"},
     {"id": "ops", "name": "运维方向包", "desc": "WSL/Docker/SSH 探测与运维辅助（按需下载）", "tier": "ondemand",
-     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.0.1-pack-ops.zip", "size_hint": "~3MB"},
+     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-pack-ops.zip", "size_hint": "~3MB"},
     {"id": "full-offline", "name": "离线全量扩展包", "desc": "全部方向 + 按需包 + 真题回归集，离线环境一次装齐", "tier": "ondemand",
-     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.0.1-offline-full.zip", "size_hint": "~90MB"},
+     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta1-offline-full.zip", "size_hint": "~90MB"},
 ]
 
 

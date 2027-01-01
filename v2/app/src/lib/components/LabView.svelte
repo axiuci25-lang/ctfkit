@@ -81,6 +81,14 @@
     }
   });
 
+  // 2.1.0-beta1：从做题档案「打开靶场」时定位对应关卡
+  $effect(() => {
+    const fid = app.labFocusId;
+    if (!fid || !app.labChallenges.length) return;
+    if (app.labChallenges.some((c) => c.id === fid)) selectChallenge(fid);
+    app.labFocusId = null;
+  });
+
   function diffClass(d: string) {
     return d === '入门' ? 'easy' : d === '进阶' ? 'hard' : 'simple';
   }

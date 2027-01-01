@@ -8,6 +8,7 @@
   import LabView from '$lib/components/LabView.svelte';
   import AiAssistantView from '$lib/components/AiAssistantView.svelte';
   import AiSecurityView from '$lib/components/AiSecurityView.svelte';
+  import ArchiveView from '$lib/components/ArchiveView.svelte';
   import ArtifactsPanel from '$lib/components/ArtifactsPanel.svelte';
   import AuthDialog from '$lib/components/AuthDialog.svelte';
   import CommandPalette from '$lib/components/CommandPalette.svelte';
@@ -94,6 +95,8 @@
         <AiAssistantView />
       {:else if app.view === 'ai-security'}
         <AiSecurityView />
+      {:else if app.view === 'archive'}
+        <ArchiveView />
       {:else}
         <PlanView />
       {/if}

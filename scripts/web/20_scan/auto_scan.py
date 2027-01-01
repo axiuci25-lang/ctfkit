@@ -108,7 +108,7 @@ def main():
     else:
         info("没有确认项。先跑 01_probe/waf_fingerprint.py 看是不是被 WAF 拦了。")
     if a.json_out:
-        json_out(a.json_out, {"url": a.url, "rows": data})
+        json_out({"url": a.url, "rows": data}, a.json_out)
     return 0
 
 

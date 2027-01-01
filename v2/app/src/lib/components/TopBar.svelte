@@ -17,7 +17,8 @@
     Wrench,
     Flag,
     Bot,
-    ShieldAlert
+    ShieldAlert,
+    Archive
   } from 'lucide-svelte';
 </script>
 
@@ -26,7 +27,7 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.0.1'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-beta1'}</span>
     </div>
     <nav class="view-nav" aria-label="工作台视图">
       <button
@@ -59,6 +60,12 @@
         aria-current={app.view === 'ai-security' ? 'page' : undefined}
         onclick={() => app.setView('ai-security')}
       ><ShieldAlert size={14} /><span>AI 安全</span></button>
+      <button
+        class="view-tab {app.view === 'archive' ? 'active' : ''}"
+        data-tip="做题档案：Plan/手动做题/靶场记录、收藏、导出，以及从 1.x 导入旧数据"
+        aria-current={app.view === 'archive' ? 'page' : undefined}
+        onclick={() => app.setView('archive')}
+      ><Archive size={14} /><span>档案</span></button>
     </nav>
     {#if app.view === 'plan'}
       <span class="topbar-sep"></span>

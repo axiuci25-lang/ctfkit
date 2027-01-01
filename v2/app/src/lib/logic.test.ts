@@ -42,6 +42,7 @@ describe('flag 提取与事实工具', () => {
       'picoCTF{not_too_bad}',
       'sun{why_th3}'
     ]);
+    expect(extractFlags('random npnss{o} noise NSSCTF{real_flag}')).toEqual(['NSSCTF{real_flag}']);
   });
 
   it('事实分类与缺失提示', () => {

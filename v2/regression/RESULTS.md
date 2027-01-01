@@ -1,34 +1,44 @@
 # CTFkit 2.0 真题回归集结果
 
-- 生成时间（UTC）：2027-01-01T02:04:52Z
-- 套件：`ctfkit-v2-real-challenge-regression` v1.0.0（schema 1）
-- 资产校验：20 题 / 26 文件 / 5,395,998 B（5.15 MB）/ 上限 104,857,600 B（100 MB）
-- 本次执行：20 题，**20 通过 / 0 失败**，耗时 23.06s
+- 生成时间（UTC）：2027-01-01T02:46:12Z
+- 套件：`ctfkit-v2-real-challenge-regression` v1.1.0（schema 1）
+- 资产校验：30 题 / 36 文件 / 5,576,613 B（5.32 MB）/ 上限 104,857,600 B（100 MB）
+- 本次执行：30 题，**30 通过 / 0 失败**，耗时 47.89s
 
 ## 结果明细
 
 | 方向 | 题目（赛事） | 模式 | 预期基线 | 实测摘要 | 结果 | 耗时(ms) |
 |---|---|---|---|---|---|---|
-| crypto | 13（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{not_too_bad_of_a_problem} | ✅ PASS | 668 |
-| crypto | Easy1（picoCTF 2019） | attachment:auto | done + 2 facts(crypto.kind, crypto.encoding_chain) | status=done; chain=crypto_triage | ✅ PASS | 1080 |
-| crypto | john_pollard（picoCTF 2019） | attachment:auto | done + 2 facts(crypto.kind, crypto.encoding_chain) | status=done; chain=crypto_triage | ✅ PASS | 1120 |
-| crypto | caesar（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{crossingtherubiconzaqjsscr} | ✅ PASS | 608 |
-| crypto | miniRSA（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{n33d_a_lArg3r_e_ccaa7776} | ✅ PASS | 537 |
-| misc | What Lies Within（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{h1d1ng_1n_th3_b1t5} | ✅ PASS | 776 |
-| misc | So Meta（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{s0_m3ta_dc38ce45} | ✅ PASS | 428 |
-| misc | Glory of the Garden（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{more_than_m33ts_the_3y31e0af5C7} | ✅ PASS | 711 |
-| reverse | vault-door-1（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 706 |
-| reverse | Need For Speed（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 644 |
-| reverse | droids0（picoCTF 2019） | attachment:auto | done + 1 facts(rev.kind) | status=done; chain=reverse_format | ✅ PASS | 1062 |
-| reverse | reverse_cipher（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 624 |
-| traffic | PcapPoisoning（picoCTF 2023） | attachment:auto | flag_found + flag | status=flag_found; chain=traffic_triage; flag=picoCTF{P64P_4N4L7S1S_SU55355FUL_4d72dfcc} | ✅ PASS | 430 |
-| traffic | shark on wire 1（picoCTF 2019） | attachment:auto | done + 6 facts(traffic.format, traffic.packets, traffic.services) | status=done; chain=traffic_triage | ✅ PASS | 1992 |
-| traffic | shark on wire 2（picoCTF 2019） | attachment:auto | done + 6 facts(traffic.format, traffic.packets, traffic.services) | status=done; chain=traffic_triage | ✅ PASS | 2271 |
-| pwn | seed-sPRiNG（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2text) | status=done; chain=pwn_triage | ✅ PASS | 1674 |
-| pwn | sice_cream（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2libc) | status=done; chain=pwn_triage | ✅ PASS | 2075 |
-| pwn | zero_to_hero（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2libc) | status=done; chain=pwn_triage | ✅ PASS | 2321 |
-| web | Irish-Name-Repo 1（picoCTF 2019） | target:sqli | flag_found + flag | status=flag_found; chain=sqli; flag=picoCTF{s0m3_SQL_c218b685} | ✅ PASS | 2091 |
-| web | emoji-browser（SunshineCTF 2021） | target:lfi | flag_found + flag | status=flag_found; chain=lfi; flag=sun{why_th3_h3cc_1s_th1s_a_c_str1ng} | ✅ PASS | 1232 |
+| crypto | 13（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{not_too_bad_of_a_problem} | ✅ PASS | 640 |
+| crypto | Easy1（picoCTF 2019） | attachment:auto | done + 2 facts(crypto.kind, crypto.encoding_chain) | status=done; chain=crypto_triage | ✅ PASS | 1100 |
+| crypto | john_pollard（picoCTF 2019） | attachment:auto | done + 2 facts(crypto.kind, crypto.encoding_chain) | status=done; chain=crypto_triage | ✅ PASS | 1437 |
+| crypto | caesar（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{crossingtherubiconzaqjsscr} | ✅ PASS | 895 |
+| crypto | miniRSA（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=crypto_triage; flag=picoCTF{n33d_a_lArg3r_e_ccaa7776} | ✅ PASS | 954 |
+| crypto | Mr-Worldwide（picoCTF 2019） | attachment:auto | done + 2 facts(crypto.kind, crypto.encoding_chain) | status=done; chain=crypto_triage | ✅ PASS | 1403 |
+| crypto | The Numbers（picoCTF 2019） | attachment:auto | done + 2 facts(misc.kind, misc.magic) | status=done; chain=misc_triage | ✅ PASS | 2069 |
+| crypto | Flags（picoCTF 2019） | attachment:auto | done + 2 facts(misc.kind, misc.magic) | status=done; chain=misc_triage | ✅ PASS | 2194 |
+| misc | What Lies Within（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{h1d1ng_1n_th3_b1t5} | ✅ PASS | 1256 |
+| misc | So Meta（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{s0_m3ta_dc38ce45} | ✅ PASS | 678 |
+| misc | Glory of the Garden（picoCTF 2019） | attachment:auto | flag_found + flag | status=flag_found; chain=misc_triage; flag=picoCTF{more_than_m33ts_the_3y31e0af5C7} | ✅ PASS | 1081 |
+| misc | unzip（picoCTF 2019） | attachment:auto | done + 2 facts(misc.kind, misc.magic) | status=done; chain=misc_triage | ✅ PASS | 1379 |
+| reverse | vault-door-1（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 974 |
+| reverse | Need For Speed（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 1044 |
+| reverse | droids0（picoCTF 2019） | attachment:auto | done + 1 facts(rev.kind) | status=done; chain=reverse_format | ✅ PASS | 1590 |
+| reverse | reverse_cipher（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 1106 |
+| reverse | asm1（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 994 |
+| reverse | asm2（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 1082 |
+| reverse | Forky（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 962 |
+| reverse | vault-door-3（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 1024 |
+| reverse | vault-door-training（picoCTF 2019） | attachment:auto | done + 2 facts(rev.kind, rev.compiler) | status=done; chain=reverse_format | ✅ PASS | 960 |
+| traffic | PcapPoisoning（picoCTF 2023） | attachment:auto | flag_found + flag | status=flag_found; chain=traffic_triage; flag=picoCTF{P64P_4N4L7S1S_SU55355FUL_4d72dfcc} | ✅ PASS | 752 |
+| traffic | shark on wire 1（picoCTF 2019） | attachment:auto | done + 6 facts(traffic.format, traffic.packets, traffic.services) | status=done; chain=traffic_triage | ✅ PASS | 2772 |
+| traffic | shark on wire 2（picoCTF 2019） | attachment:auto | done + 6 facts(traffic.format, traffic.packets, traffic.services) | status=done; chain=traffic_triage | ✅ PASS | 3095 |
+| pwn | seed-sPRiNG（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2text) | status=done; chain=pwn_triage | ✅ PASS | 2620 |
+| pwn | sice_cream（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2libc) | status=done; chain=pwn_triage | ✅ PASS | 3199 |
+| pwn | zero_to_hero（picoCTF 2019） | decision | needs_decision(pwn_strategy) → done(choose=pwn-use-ret2libc) | status=done; chain=pwn_triage | ✅ PASS | 3112 |
+| web | Irish-Name-Repo 1（picoCTF 2019） | target:sqli | flag_found + flag | status=flag_found; chain=sqli; flag=picoCTF{s0m3_SQL_c218b685} | ✅ PASS | 2876 |
+| web | emoji-browser（SunshineCTF 2021） | target:lfi | flag_found + flag | status=flag_found; chain=lfi; flag=sun{why_th3_h3cc_1s_th1s_a_c_str1ng} | ✅ PASS | 1726 |
+| web | Irish-Name-Repo 2（picoCTF 2019） | target:sqli | flag_found + flag | status=flag_found; chain=sqli; flag=picoCTF{m0R3_SQL_plz_4273553e} | ✅ PASS | 2898 |
 
 ## 口径说明
 

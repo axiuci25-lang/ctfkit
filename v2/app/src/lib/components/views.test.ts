@@ -100,7 +100,7 @@ describe('2.0 视图入口：Plan / 手动做题 / 靶场', () => {
     expect(app.tools.length).toBeGreaterThanOrEqual(10);
     mountComp(TopBar);
     const tabs = [...document.querySelectorAll('.view-tab')] as HTMLButtonElement[];
-    expect(tabs.map((b) => b.textContent?.trim())).toEqual(['Plan', '手动做题', '靶场', 'AI 助手', 'AI 安全']);
+    expect(tabs.map((b) => b.textContent?.trim())).toEqual(['Plan', '手动做题', '靶场', 'AI 助手', 'AI 安全', '档案']);
     tabs[1].click();
     flushSync();
     expect(app.view).toBe('tools');
@@ -115,6 +115,10 @@ describe('2.0 视图入口：Plan / 手动做题 / 靶场', () => {
     tabs[4].click();
     flushSync();
     expect(app.view).toBe('ai-security');
+    tabs[5].click();
+    flushSync();
+    expect(app.view).toBe('archive');
+    expect(tabs[5].classList.contains('active')).toBe(true);
     tabs[0].click();
     flushSync();
     expect(app.view).toBe('plan');
@@ -128,6 +132,8 @@ describe('2.0 视图入口：Plan / 手动做题 / 靶场', () => {
     expect(titles.some((t) => t.includes('启动本地靶场'))).toBe(true);
     expect(titles.some((t) => t.includes('AI 助手'))).toBe(true);
     expect(titles.some((t) => t.includes('AI Security'))).toBe(true);
+    expect(titles.some((t) => t.includes('做题档案'))).toBe(true);
+    expect(titles.some((t) => t.includes('从 1.x 导入'))).toBe(true);
     const toolsCmd = items.find((b) => b.querySelector('.palette-item-title')?.textContent?.includes('手动做题'))!;
     toolsCmd.click();
     flushSync();

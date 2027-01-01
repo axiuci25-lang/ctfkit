@@ -13,7 +13,8 @@
     AlertTriangle,
     CheckCircle2,
     Info,
-    XCircle
+    XCircle,
+    Star
   } from 'lucide-svelte';
 
   const CAT_LABEL: Record<string, string> = {
@@ -34,6 +35,7 @@
 
   let query = $state('');
   let category = $state('all');
+  let favOnly = $state(false);
   let values = $state<Record<string, string>>({});
   let custom = $state<Record<string, string>>({});
   let checks = $state<Record<string, boolean>>({});
@@ -56,6 +58,7 @@
     const q = query.trim().toLowerCase();
     return app.tools.filter((t) => {
       if (category !== 'all' && t.category !== category) return false;
+      if (favOnly && !app.favoriteTools.includes(t.id)) return false;
       if (!q) return true;
       return `${t.id} ${t.name} ${t.desc} ${t.when ?? ''} ${t.need ?? ''} ${t.got ?? ''} ${CAT_LABEL[t.category] ?? t.category}`
         .toLowerCase()
@@ -238,6 +241,13 @@
           <option value={c}>{catLabel(c)}（{counts[c] ?? 0}）</option>
         {/each}
       </select>
+      <button
+        type="button"
+        class="btn btn-sm fav-filter-btn {favOnly ? 'active' : ''}"
+        aria-pressed={favOnly}
+        onclick={() => (favOnly = !favOnly)}
+        data-tip="只显示已收藏的工具"
+      ><Star size={12} fill={favOnly ? 'currentColor' : 'none'} /> 仅收藏（{app.favoriteTools.length}）</button>
       <div class="tool-list-meta">{filtered.length} / {app.tools.length} 个工具</div>
       <div class="tool-list" role="listbox">
         {#if filtered.length === 0}
@@ -258,6 +268,16 @@
             <span class="tool-item-top">
               <span class="tool-item-name">{t.name}</span>
               <span class="chip chip-sm chip-muted">{catLabel(t.category)}</span>
+              <span
+                class="tool-item-star {app.favoriteTools.includes(t.id) ? 'active' : ''}"
+                role="button"
+                tabindex="0"
+                title={app.favoriteTools.includes(t.id) ? '取消收藏工具' : '收藏工具'}
+                aria-label={app.favoriteTools.includes(t.id) ? '取消收藏工具' : '收藏工具'}
+                aria-pressed={app.favoriteTools.includes(t.id)}
+                onclick={(e) => { e.stopPropagation(); void app.toggleToolFavorite(t.id); }}
+                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); void app.toggleToolFavorite(t.id); } }}
+              ><Star size={13} fill={app.favoriteTools.includes(t.id) ? 'currentColor' : 'none'} /></span>
             </span>
             <span class="tool-item-id">{t.id}</span>
             <span class="tool-item-desc">{t.desc}</span>
@@ -277,6 +297,12 @@
                 <span class="chip chip-sm chip-accent">{catLabel(selected.category)}</span>
                 {#if selected.kit}<span class="chip chip-sm chip-muted">{selected.kit}</span>{/if}
                 {#if selected.status}<span class="chip chip-sm chip-ok">{selected.status}</span>{/if}
+                <button
+                  type="button"
+                  class="btn btn-xs tool-fav-btn {app.favoriteTools.includes(selected.id) ? 'active' : ''}"
+                  aria-pressed={app.favoriteTools.includes(selected.id)}
+                  onclick={() => app.toggleToolFavorite(selected.id)}
+                ><Star size={12} fill={app.favoriteTools.includes(selected.id) ? 'currentColor' : 'none'} /> {app.favoriteTools.includes(selected.id) ? '已收藏' : '收藏工具'}</button>
               </div>
             </div>
           </div>
@@ -542,6 +568,16 @@
   .detail-empty, .tool-list .empty-state { flex: 1 1 auto; justify-content: center; }
   .flag-banner { display: flex; align-items: center; gap: 6px; }
   .flag-banner .flag-text { flex: 1 1 auto; min-width: 0; font-family: var(--font-mono); font-weight: 600; overflow-wrap: anywhere; }
+  .fav-filter-btn { width: 100%; justify-content: center; }
+  .fav-filter-btn.active, .tool-fav-btn.active { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 36%, transparent); background: var(--warn-soft); }
+  .tool-item-star {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: auto; flex: 0 0 auto;
+    border-radius: 6px; color: var(--muted); cursor: pointer;
+  }
+  .tool-item-star:hover { background: var(--panel-hover); color: var(--warn); }
+  .tool-item-star.active { color: var(--warn); }
+  .tool-item-top .chip { margin-left: 0; }
+  .tool-fav-btn { height: 22px; padding: 0 6px; }
   @media (max-width: 1080px) {
     .toolbox-layout { grid-template-columns: 224px minmax(0, 1fr); }
     .toolbox-head-right { display: none; }

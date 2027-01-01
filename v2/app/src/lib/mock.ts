@@ -3,11 +3,14 @@
 // 真实执行一律走 Tauri -> Rust core -> Python sidecar。
 
 import type {
+  ArchiveEntry,
   BranchOption,
   DecisionPoint,
   Fact,
   Hypothesis,
   LabStatus,
+  LegacyImportResult,
+  LegacyPreview,
   ManifestInfo,
   PackageStatus,
   Plan,
@@ -29,24 +32,24 @@ import { looksLikeLocalFilePath } from './logic';
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.0.1',
+  version: '2.1.0-beta1',
   tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.0.1-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.0.1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.0.1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.0.1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.0.1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.0.1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.0.1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.0.1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -391,6 +394,106 @@ export class MockBackend {
   /** rc1 测试钩子：undefined=自动生成路径；null=模拟用户取消；字符串=模拟用户选定路径 */
   dialogOverride: string | null | undefined = undefined;
   dialogCalls: { cmd: string; args: Record<string, unknown> }[] = [];
+  /** 2.1.0-beta1：做题档案 / 1.x 导入 / 工具收藏（Mock 内存态） */
+  archiveEntries: ArchiveEntry[] = [
+    {
+      id: 'plan-demo-0001',
+      created_at: now(),
+      updated_at: now(),
+      title: 'Plan · SQLi UNION 回显演示题',
+      source: 'plan',
+      direction: 'web',
+      chain: 'sqli',
+      target: 'http://127.0.0.1:8899/vuln/get?id=1',
+      flag: 'flag{mock_union_demo}',
+      duration_ms: 4200,
+      summary: 'Mock 演示：自动识别 SQL 注入并联通 UNION 回显提取 flag。',
+      tags: ['已获 flag', 'sqli', 'web'],
+      favorite: true,
+      facts: { 'target.url': 'http://127.0.0.1:8899/vuln/get?id=1', 'sqli.columns': '3', 'sqli.echo_col': '1' },
+      runs: [
+        { tool: 'orderby_probe', title: 'ORDER BY 探列', status: 'ok', duration_ms: 620, started_at: now(), flag: null, summary: 'columns=3' },
+        { tool: 'union_probe', title: 'UNION 探回显', status: 'ok', duration_ms: 780, started_at: now(), flag: null, summary: 'visible=[1,2,3]' }
+      ],
+      files: [],
+      writeup: '# Mock Writeup\n\n演示用做题档案，可在档案视图查看、收藏、导出、按原输入重开。',
+      input: {
+        target: 'http://127.0.0.1:8899/vuln/get?id=1',
+        attachment: '',
+        problem_type: 'auto',
+        description: '',
+        options: {}
+      },
+      tool_id: null,
+      tool_name: null,
+      legacy: null
+    },
+    {
+      id: 'lab-demo-sqli-01',
+      created_at: now(),
+      updated_at: now(),
+      title: '靶场 · 布尔盲注入门',
+      source: 'lab',
+      direction: 'lab',
+      chain: 'vulnlab',
+      target: 'vulnlab://sqli-01',
+      flag: 'flag{mock_lab_demo}',
+      duration_ms: 0,
+      summary: 'Mock 演示：本地靶场通关记录。',
+      tags: ['靶场', '已通关', 'SQL 注入'],
+      favorite: false,
+      facts: { 'lab.challenge_id': 'sqli-01', 'lab.category': 'SQL 注入' },
+      runs: [],
+      files: [],
+      writeup: null,
+      input: null,
+      tool_id: null,
+      tool_name: '布尔盲注入门',
+      legacy: null
+    }
+  ];
+  favoriteTools: string[] = ['orderby_probe'];
+
+  private upsertArchive(entry: ArchiveEntry) {
+    const idx = this.archiveEntries.findIndex((e) => e.id === entry.id);
+    if (idx >= 0) {
+      entry.created_at = this.archiveEntries[idx].created_at;
+      entry.favorite = entry.favorite || this.archiveEntries[idx].favorite;
+      this.archiveEntries[idx] = entry;
+    } else {
+      this.archiveEntries.unshift(entry);
+    }
+  }
+
+  private mockLegacyPreview(dir?: string | null): LegacyPreview {
+    const d = (dir ?? '').trim() || 'C:/ctfkit-1x-demo';
+    return {
+      dir: d,
+      found: true,
+      favorites_found: true,
+      favorites: ['sqlmap_custom', 'jwt_tool'],
+      runs_found: true,
+      runs: [
+        {
+          id: 'run-20261220-001',
+          tool_id: 'sqli_union',
+          args: ['--url', 'http://127.0.0.1:8899/vuln/get?id=1'],
+          exit_code: 0,
+          timed_out: false,
+          duration_ms: 1830,
+          started_text: '2026-12-20 10:00:00',
+          flag: 'flag{mock_legacy_run}',
+          summary: 'Mock 1.x 历史运行输出'
+        }
+      ],
+      academy_found: true,
+      academy_done: ['web:01', 'web:02'],
+      lab_found: true,
+      lab_done: ['sqli-01', 'xss-01'],
+      candidates: [d],
+      errors: []
+    };
+  }
 
   packageStatusFor(p: PluginPackage): PackageStatus {
     const builtin = p.tier === 'core' || p.tier === 'default';
@@ -451,6 +554,35 @@ export class MockBackend {
     } else {
       rec.stdout = `[mock] ${tool.name} 完成\n等价参数：${Object.keys(args).length ? JSON.stringify(args) : '（全部默认）'}`;
     }
+    // 2.1.0-beta1：模拟后端自动归档手动工具运行
+    const archiveId = `manual-${rec.id}`;
+    this.upsertArchive({
+      id: archiveId,
+      created_at: rec.started_at || now(),
+      updated_at: now(),
+      title: `手动 · ${tool.name}`,
+      source: 'manual',
+      direction: tool.category || 'other',
+      chain: toolId,
+      target: String(args.url || args.file || args.path || ''),
+      flag: rec.flag ?? null,
+      duration_ms: rec.duration_ms || 0,
+      summary: rec.flag ? `已获得 flag：${rec.flag}` : `工具运行${rec.status === 'ok' ? '成功' : '结束'}（Mock）`,
+      tags: ['手动做题', tool.category || 'other', toolId],
+      favorite: false,
+      facts: Object.fromEntries(Object.entries(this.facts).map(([k, v]) => [k, String(v.value ?? '')])),
+      runs: [{
+        tool: toolId,
+        title: tool.name,
+        status: rec.status,
+        duration_ms: rec.duration_ms || 0,
+        started_at: rec.started_at || now(),
+        flag: rec.flag ?? null,
+        summary: rec.flag ? `flag：${rec.flag}` : ''
+      }],
+      files: [], writeup: null, input: null,
+      tool_id: toolId, tool_name: tool.name, legacy: null
+    });
     return { record: rec, workspace: this.snapshot() };
   }
 
@@ -705,7 +837,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.0.1'
+      version: '2.1.0-beta1'
     };
   }
 
@@ -1800,7 +1932,36 @@ export class MockBackend {
         return { outcome: res, workspace: this.snapshot() } as T;
       }
       case 'plan_start': {
-        const res = this.plan_start(args.input as PlanInput, (args.budget as Partial<PlanBudget> | null) ?? null);
+        const inputArg = args.input as PlanInput;
+        const res = this.plan_start(inputArg, (args.budget as Partial<PlanBudget> | null) ?? null);
+        if (this.plan) {
+          const p = this.plan;
+          const id = `plan-mock-${p.id || 'current'}`;
+          const existing = this.archiveEntries.find((e) => e.id === id);
+          this.upsertArchive({
+            id,
+            created_at: existing?.created_at ?? now(),
+            updated_at: now(),
+            title: p.title || `Plan · ${inputArg?.target || inputArg?.attachment || '未命名'}`,
+            source: 'plan',
+            direction: (p.detected?.family === 'sql' || p.detected?.family === 'web') ? 'web' : (p.detected?.family || 'other'),
+            chain: p.detected?.chain ?? '',
+            target: inputArg?.target || inputArg?.attachment || '',
+            flag: p.flag ?? null,
+            duration_ms: p.budget?.elapsed_ms ?? 0,
+            summary: res.message || p.message || '',
+            tags: [p.flag ? '已获 flag' : '进行中', p.detected?.chain || 'auto', p.detected?.family || 'web'],
+            favorite: existing?.favorite ?? false,
+            facts: Object.fromEntries(Object.entries(this.facts).map(([k, v]) => [k, String(v.value ?? '')])),
+            runs: this.actions.slice(-12).map((a) => ({
+              tool: a.tool, title: a.title, status: a.status, duration_ms: a.duration_ms,
+              started_at: a.started_at, flag: a.flag ?? null, summary: (a.stdout || '').slice(0, 160)
+            })),
+            files: [], writeup: null,
+            input: inputArg ? { ...inputArg, options: inputArg.options ?? {} } : null,
+            tool_id: null, tool_name: null, legacy: null
+          });
+        }
         return { outcome: res, workspace: this.snapshot() } as T;
       }
       case 'plan_resume': {
@@ -1943,6 +2104,126 @@ export class MockBackend {
       case 'run_tool': {
         const res = this.run_tool(String(args.tool_id ?? ''), (args.overrides as Record<string, unknown>) ?? {});
         return res as T;
+      }
+      case 'archive_list':
+        return [...this.archiveEntries].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) as T;
+      case 'archive_get':
+        return (this.archiveEntries.find((e) => e.id === String(args.id ?? '')) ?? null) as T;
+      case 'archive_toggle_favorite': {
+        const e = this.archiveEntries.find((x) => x.id === String(args.id ?? ''));
+        if (!e) return null as T;
+        e.favorite = !e.favorite;
+        return { ...e } as T;
+      }
+      case 'archive_delete': {
+        const id = String(args.id ?? '');
+        this.archiveEntries = this.archiveEntries.filter((e) => e.id !== id);
+        return [...this.archiveEntries] as T;
+      }
+      case 'archive_export': {
+        const dest = String(args.dest ?? '');
+        return (dest || `mock/archive-${String(args.id ?? 'entry')}.${String(args.format ?? 'md')}`) as T;
+      }
+      case 'archive_scan_legacy':
+        return this.mockLegacyPreview((args.dir as string | null) ?? null) as T;
+      case 'archive_import_legacy': {
+        const p = this.mockLegacyPreview((args.dir as string | null) ?? null);
+        const beforeFav = this.favoriteTools.length;
+        for (const f of p.favorites) if (!this.favoriteTools.includes(f)) this.favoriteTools.push(f);
+        let added = 0;
+        const nowText = now();
+        for (const r of p.runs) {
+          const id = `legacy-run-${r.id}`;
+          if (!this.archiveEntries.some((e) => e.id === id)) {
+            this.archiveEntries.push({
+              id, created_at: nowText, updated_at: nowText,
+              title: `1.x 运行 · ${r.tool_id}`,
+              source: 'legacy_run', direction: 'legacy', chain: r.tool_id, target: '',
+              flag: r.flag, duration_ms: r.duration_ms, summary: r.summary,
+              tags: ['1.x 导入', r.tool_id], favorite: false,
+              facts: { 'legacy.run_id': r.id, 'legacy.tool_id': r.tool_id, 'legacy.exit_code': String(r.exit_code) },
+              runs: [{
+                tool: r.tool_id, title: r.tool_id, status: r.exit_code === 0 ? 'ok' : 'failed',
+                duration_ms: r.duration_ms, started_at: r.started_text, flag: r.flag, summary: r.summary
+              }], files: [], writeup: null, input: null,
+              tool_id: r.tool_id, tool_name: r.tool_id, legacy: r
+            });
+            added++;
+          }
+        }
+        if (p.academy_done.length && !this.archiveEntries.some((e) => e.id === 'legacy-academy-progress')) {
+          this.archiveEntries.push({
+            id: 'legacy-academy-progress', created_at: nowText, updated_at: nowText,
+            title: '1.x 新手学院进度', source: 'legacy_academy', direction: 'legacy', chain: 'academy',
+            target: '', flag: null, duration_ms: 0, summary: `已完成 ${p.academy_done.length} 步`,
+            tags: ['1.x 导入', '学院'], favorite: false,
+            facts: { 'legacy.academy.done': p.academy_done.join(',') },
+            runs: [], files: [], writeup: null, input: null, tool_id: null, tool_name: null, legacy: p.academy_done
+          });
+          added++;
+        }
+        if (p.lab_done.length && !this.archiveEntries.some((e) => e.id === 'legacy-lab-progress')) {
+          this.archiveEntries.push({
+            id: 'legacy-lab-progress', created_at: nowText, updated_at: nowText,
+            title: '1.x 靶场通关进度', source: 'legacy_lab', direction: 'legacy', chain: 'vulnlab',
+            target: '', flag: null, duration_ms: 0, summary: `已通关 ${p.lab_done.length} 关`,
+            tags: ['1.x 导入', '靶场'], favorite: false,
+            facts: { 'legacy.lab.done': p.lab_done.join(',') },
+            runs: [], files: [], writeup: null, input: null, tool_id: null, tool_name: null, legacy: p.lab_done
+          });
+          added++;
+        }
+        return {
+          dir: p.dir,
+          favorites_added: this.favoriteTools.length - beforeFav,
+          favorites_total: this.favoriteTools.length,
+          runs_found: p.runs.length,
+          runs_imported: p.runs.length,
+          academy_steps: p.academy_done.length,
+          academy_imported: added > 0 && p.academy_done.length > 0,
+          lab_done: p.lab_done.length,
+          lab_imported: added > 0 && p.lab_done.length > 0,
+          entries_new: added,
+          errors: []
+        } as T;
+      }
+      case 'archive_favorites':
+        return [...this.favoriteTools] as T;
+      case 'archive_toggle_tool_favorite': {
+        const id = String(args.tool_id ?? '');
+        if (this.favoriteTools.includes(id)) this.favoriteTools = this.favoriteTools.filter((x) => x !== id);
+        else this.favoriteTools.push(id);
+        return [...this.favoriteTools] as T;
+      }
+      case 'archive_save_lab': {
+        const cid = String(args.challenge_id ?? '') || 'unknown';
+        const id = `lab-${cid}`;
+        const existing = this.archiveEntries.find((e) => e.id === id);
+        const entry: ArchiveEntry = {
+          id,
+          created_at: existing?.created_at ?? now(),
+          updated_at: now(),
+          title: `靶场 · ${String(args.title ?? cid)}`,
+          source: 'lab',
+          direction: 'lab',
+          chain: 'vulnlab',
+          target: `vulnlab://${cid}`,
+          flag: String(args.flag ?? '') || null,
+          duration_ms: existing?.duration_ms ?? 0,
+          summary: String(args.message ?? '已通关'),
+          tags: ['靶场', '已通关', String(args.category ?? '未分类')],
+          favorite: existing?.favorite ?? false,
+          facts: { ...(existing?.facts ?? {}), 'lab.challenge_id': cid, 'lab.category': String(args.category ?? '') },
+          runs: existing?.runs ?? [],
+          files: existing?.files ?? [],
+          writeup: existing?.writeup ?? null,
+          input: null,
+          tool_id: null,
+          tool_name: String(args.title ?? cid),
+          legacy: null
+        };
+        this.upsertArchive(entry);
+        return { ...entry } as T;
       }
       case 'lab_status':
         return { ...this.labStatus } as T;

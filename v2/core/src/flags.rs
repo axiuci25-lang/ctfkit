@@ -9,7 +9,7 @@ fn flag_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?i)(?:picoctf|sun|flag|ctf|key|nss|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}{\r\n]{1,200}\}",
+            r"(?i)(?:picoctf|sun|flag|ctf|key|nssctf|isctf|dasctf|ctfhub|sctf|suctf|n1ctf|lilctf|newstar|buaa|hgame|geek|nctf|sekaictf|buckeye)\{[^}{\r\n]{1,200}\}",
         )
         .expect("valid flag regex")
     })
@@ -54,6 +54,13 @@ mod tests {
             extract_flags("decode -> picoCTF{r3v3rs37ee84d27}"),
             vec!["picoCTF{r3v3rs37ee84d27}"]
         );
+    }
+
+    #[test]
+    fn rejects_random_nss_fragment_but_keeps_nssctf_flags() {
+        // 2.1.0-beta1：长随机密文里偶然出现 nss{o}，旧正则 nss 会误报；NSSCTF 完整前缀保留。
+        let t = "random ciphertext npnss{o}kjbgzfht and real NSSCTF{hello_world_123}";
+        assert_eq!(extract_flags(t), vec!["NSSCTF{hello_world_123}"]);
     }
 
     #[test]

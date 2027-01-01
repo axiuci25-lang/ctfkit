@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "name": "ctfkit-v2-real-challenge-regression",
-  "version": "1.0.0",
-  "description": "Lightweight real public CTF challenge regression suite (2-3 per direction, <=100MB total) with reproducible plan-harness assertions.",
-  "generated_at": "2026-12-31",
+  "version": "1.1.0",
+  "description": "Lightweight real public CTF challenge regression suite (30 challenges across 6 directions, <=100MB total) with reproducible plan-harness assertions.",
+  "generated_at": "2027-01-01",
   "max_total_bytes": 104857600,
   "totals": {
-    "challenges": 20,
-    "asset_files": 26,
-    "asset_bytes": 5395998
+    "challenges": 30,
+    "asset_files": 36,
+    "asset_bytes": 5576613
   },
   "challenges": [
     {
@@ -203,6 +203,145 @@
       "size_bytes": 884
     },
     {
+      "id": "crypto-picoctf2019-mr-worldwide",
+      "direction": "crypto",
+      "title": "Mr-Worldwide",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/Mr-Worldwide",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-mr-worldwide/message.txt",
+      "files": [
+        "challenges/crypto/picoctf2019-mr-worldwide/message.txt"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "crypto_triage",
+        "facts": {
+          "crypto.kind": "编码/古典密码",
+          "crypto.encoding_chain": "rot13×1"
+        },
+        "facts_contains": {
+          "crypto.followups": [
+            "crypto_unicode_escape",
+            "crypto_encoding_tool",
+            "crypto_base_variants",
+            "crypto_classical_cipher",
+            "crypto_affine_playfair"
+          ]
+        },
+        "actions_include": [
+          "crypto_unicode_escape",
+          "magic_sniff",
+          "secret_scan",
+          "crypto_encoding_tool",
+          "crypto_base_variants",
+          "crypto_classical_cipher",
+          "crypto_affine_playfair"
+        ]
+      },
+      "notes": "Geo-coordinate cryptogram wrapped in picoCTF{...}; triage classifies as encoding/classical and follows up. Full coordinate decoding is not part of the triage baseline; brace body >200 chars so no false flag.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-mr-worldwide/message.txt": "30637c5accd63b42bfbfbb5dfdcf029c9aca26dbad064dd38e06fbcd2282eb6a"
+      },
+      "size_bytes": 278
+    },
+    {
+      "id": "crypto-picoctf2019-the-numbers",
+      "direction": "crypto",
+      "title": "The Numbers",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/TheNumbers",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-the-numbers/the_numbers.png",
+      "files": [
+        "challenges/crypto/picoctf2019-the-numbers/the_numbers.png"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "misc_triage",
+        "facts": {
+          "misc.kind": "png",
+          "misc.magic": "PNG 图片"
+        },
+        "facts_contains": {
+          "misc.followups": [
+            "misc_png_chunk",
+            "misc_stego_bits",
+            "misc_eof_scan"
+          ]
+        },
+        "actions_include": [
+          "misc_file_magic",
+          "magic_sniff",
+          "misc_png_chunk",
+          "misc_stego_bits",
+          "misc_eof_scan",
+          "misc_strings_entropy",
+          "misc_bin_grep"
+        ]
+      },
+      "notes": "A1Z26-style crypto challenge distributed as PNG; binary triage routes to PNG/stego followups. OCR/visual letter-number decoding is outside the triage baseline (no false flag).",
+      "sha256": {
+        "challenges/crypto/picoctf2019-the-numbers/the_numbers.png": "6491dc212791147f77920715f2094abfe02e0da066278d55f7fc58745a23f7e5"
+      },
+      "size_bytes": 100721
+    },
+    {
+      "id": "crypto-picoctf2019-flags",
+      "direction": "crypto",
+      "title": "Flags",
+      "event": "picoCTF 2019",
+      "category": "Cryptography",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/crypto/Flags",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/crypto/picoctf2019-flags/flag.png",
+      "files": [
+        "challenges/crypto/picoctf2019-flags/flag.png"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "misc_triage",
+        "facts": {
+          "misc.kind": "png",
+          "misc.magic": "PNG 图片"
+        },
+        "facts_contains": {
+          "misc.followups": [
+            "misc_png_chunk",
+            "misc_stego_bits",
+            "misc_eof_scan",
+            "misc_bin_grep"
+          ]
+        },
+        "actions_include": [
+          "misc_file_magic",
+          "magic_sniff",
+          "secret_scan",
+          "misc_png_chunk",
+          "misc_stego_bits",
+          "misc_eof_scan",
+          "misc_strings_entropy",
+          "misc_bin_grep"
+        ]
+      },
+      "notes": "Visual flag challenge packaged as PNG; triage baseline only (no pixel/OCR decode), guards PNG routing and no false-positive flag.",
+      "sha256": {
+        "challenges/crypto/picoctf2019-flags/flag.png": "7249d3dea7c284bc156146368f20361267e1bea56b872a42a17edee37d79e942"
+      },
+      "size_bytes": 43257
+    },
+    {
       "id": "misc-picoctf2019-what-lies-within",
       "direction": "misc",
       "title": "What Lies Within",
@@ -297,6 +436,53 @@
         "challenges/misc/picoctf2019-glory-of-the-garden/garden.jpg": "0be9a7c0b5a417d17973a266c013609918a0cba4f495758f83b240d4547f1eae"
       },
       "size_bytes": 2295192
+    },
+    {
+      "id": "misc-picoctf2019-unzip",
+      "direction": "misc",
+      "title": "unzip",
+      "event": "picoCTF 2019",
+      "category": "Forensics",
+      "source_url": "https://github.com/netanelc305/picoCTF-2019/blob/master/Forensics/unzip/flag.zip",
+      "source_commit": "3fe8fdac227fda7fd9de62b921d84a4d264900c1",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/misc/picoctf2019-unzip/flag.zip",
+      "files": [
+        "challenges/misc/picoctf2019-unzip/flag.zip"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "misc_triage",
+        "facts": {
+          "misc.kind": "zip",
+          "misc.magic": "ZIP 压缩包（也可能是 docx/xlsx/pptx/jar/apk）"
+        },
+        "facts_contains": {
+          "misc.followups": [
+            "misc_file_magic",
+            "misc_zip_probe",
+            "misc_eof_scan",
+            "misc_strings_entropy",
+            "misc_bin_grep"
+          ]
+        },
+        "actions_include": [
+          "misc_file_magic",
+          "magic_sniff",
+          "secret_scan",
+          "misc_zip_probe",
+          "misc_eof_scan",
+          "misc_strings_entropy",
+          "misc_bin_grep"
+        ]
+      },
+      "notes": "Forensics ZIP archive containing flag.png; baseline asserts archive routing/probe and no false flag (unzip + image inspection is the manual follow-up).",
+      "sha256": {
+        "challenges/misc/picoctf2019-unzip/flag.zip": "01458267c840a087904142c0c3358ceca70179debe723b6f40e0ae0fc000342a"
+      },
+      "size_bytes": 20910
     },
     {
       "id": "reverse-picoctf2019-vault-door-1",
@@ -462,6 +648,216 @@
         "challenges/reverse/picoctf2019-reverse-cipher/rev_this": "1ccaa33ec709fafea4ccf30a35cf939775a648dae92fc89fc1ef4df22bb9b2b4"
       },
       "size_bytes": 24
+    },
+    {
+      "id": "reverse-picoctf2019-asm1",
+      "direction": "reverse",
+      "title": "asm1",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/asm1",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-asm1/test.S",
+      "files": [
+        "challenges/reverse/picoctf2019-asm1/test.S"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "x86 assembly reading challenge (test.S); reverse triage baseline only, expected answer is a hex return value not a flag.",
+      "sha256": {
+        "challenges/reverse/picoctf2019-asm1/test.S": "afb115f4646dfd881822ba7193761851031b7d2412c6999054f906ab7cd10541"
+      },
+      "size_bytes": 642
+    },
+    {
+      "id": "reverse-picoctf2019-asm2",
+      "direction": "reverse",
+      "title": "asm2",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/asm2",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-asm2/test.S",
+      "files": [
+        "challenges/reverse/picoctf2019-asm2/test.S"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "x86 assembly loop reading challenge (test.S); reverse triage baseline only, expected answer is a hex return value not a flag.",
+      "sha256": {
+        "challenges/reverse/picoctf2019-asm2/test.S": "90ba94c381a0191c4784bdcbcb889a4fda3806cbcae684a4e81a0b674d2e77f0"
+      },
+      "size_bytes": 478
+    },
+    {
+      "id": "reverse-picoctf2019-forky",
+      "direction": "reverse",
+      "title": "Forky",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/Forky",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-forky/vuln",
+      "files": [
+        "challenges/reverse/picoctf2019-forky/vuln"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "ELF 可执行/共享库",
+          "rev.compiler": "gcc"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "elf_parse"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "elf_parse"
+        ]
+      },
+      "notes": "32-bit ELF fork/int32 arithmetic challenge; triage parses ELF + compiler signature. Full decompilation/answer derivation is outside the triage baseline (no flag).",
+      "sha256": {
+        "challenges/reverse/picoctf2019-forky/vuln": "e6ec977a3849f8039c1068af15f9765a7ce3f3eeff88093c496eeb591deff6c4"
+      },
+      "size_bytes": 7276
+    },
+    {
+      "id": "reverse-picoctf2019-vault-door-3",
+      "direction": "reverse",
+      "title": "vault-door-3",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/vault-door-3",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-vault-door-3/VaultDoor3.java",
+      "files": [
+        "challenges/reverse/picoctf2019-vault-door-3/VaultDoor3.java"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "Java source vault-door challenge; baseline locks reverse triage (Java decompile/flag derivation not auto-solved).",
+      "sha256": {
+        "challenges/reverse/picoctf2019-vault-door-3/VaultDoor3.java": "8c63ac90f664818fc56ad704174628c6976507e37bd66e7266585ea8c931b0a9"
+      },
+      "size_bytes": 1474
+    },
+    {
+      "id": "reverse-picoctf2019-vault-door-training",
+      "direction": "reverse",
+      "title": "vault-door-training",
+      "event": "picoCTF 2019",
+      "category": "Reverse Engineering",
+      "source_url": "https://github.com/sajjadium/ctf-archives/tree/main/ctfs/picoCTF/2019/rev/vault-door-training",
+      "source_commit": "27625d10179229559cc6428c66c2be81a661027f",
+      "license": "Public CTF challenge archive (picoCTF 2019); see source_url",
+      "mode": "attachment",
+      "type": "auto",
+      "attachment": "challenges/reverse/picoctf2019-vault-door-training/VaultDoorTraining.java",
+      "files": [
+        "challenges/reverse/picoctf2019-vault-door-training/VaultDoorTraining.java"
+      ],
+      "expected": {
+        "status": "done",
+        "chain": "reverse_format",
+        "facts": {
+          "rev.kind": "纯文本(无已知魔数)",
+          "rev.compiler": "未识别/无签名匹配"
+        },
+        "facts_contains": {
+          "rev.followups": [
+            "magic_sniff",
+            "rev_compiler_id",
+            "entropy_map"
+          ]
+        },
+        "actions_include": [
+          "magic_sniff",
+          "secret_scan",
+          "rev_compiler_id",
+          "entropy_map"
+        ]
+      },
+      "notes": "Java source vault-door challenge; baseline locks reverse triage (Java decompile/flag derivation not auto-solved).",
+      "sha256": {
+        "challenges/reverse/picoctf2019-vault-door-training/VaultDoorTraining.java": "dc542bedf7c334e95dfd770deabc812140164b8cd31efac473522150e89be7f7"
+      },
+      "size_bytes": 943
     },
     {
       "id": "traffic-picoctf2023-pcap-poisoning",
@@ -888,6 +1284,52 @@
         "challenges/web/sunshine2021-emoji-browser/original/robots.txt": "d8ab36b2d216065aaaf74c8479b88739818a7f5cbcf9e6b3e037600f39132d0d"
       },
       "size_bytes": 24874
+    },
+    {
+      "id": "web-picoctf2019-irish-name-repo-2",
+      "direction": "web",
+      "title": "Irish-Name-Repo 2",
+      "event": "picoCTF 2019",
+      "category": "Web Exploitation",
+      "source_url": "https://stuxf.dev/blog/pico-2019-web/",
+      "source_commit": null,
+      "license": "Offline replay harness written for this regression suite; original challenge had no public source attachment",
+      "mode": "target",
+      "type": "sqli",
+      "harness": "challenges/web/picoctf2019-irish-name-repo-2/harness.py",
+      "target_path": "/login.php?username=guest&password=guest",
+      "budget_requests": 30,
+      "budget_seconds": 60,
+      "files": [
+        "challenges/web/picoctf2019-irish-name-repo-2/harness.py"
+      ],
+      "expected": {
+        "status": "flag_found",
+        "chain": "sqli",
+        "flag": "picoCTF{m0R3_SQL_plz_4273553e}",
+        "facts": {
+          "web.chain": "sqli",
+          "sqli.columns": "4",
+          "sqli.first_bad": "5",
+          "sqli.echo_col": "1",
+          "sqli.visible_cols": "1,2,3,4",
+          "sqli.tables": "users",
+          "sqli.table_columns": "id,name,password,flag",
+          "sqli.flag_table": "users",
+          "sqli.flag_column": "flag",
+          "sqli.value": "picoCTF{m0R3_SQL_plz_4273553e}"
+        },
+        "actions_include": [
+          "orderby_probe",
+          "union_probe",
+          "union_extract"
+        ]
+      },
+      "notes": "Offline SQLite replay of the filtered PHP login query (standalone OR returns SQLi detected; see harness.py). Original flag was per-instance/dynamic; fixed to a public writeup flag picoCTF{m0R3_SQL_plz_4273553e}. UNION-based SQLi still reaches flag extraction.",
+      "sha256": {
+        "challenges/web/picoctf2019-irish-name-repo-2/harness.py": "6a96fc4057828b7a52eec06fa7e36fa5fa40c813fbcf936519538796c87e6fda"
+      },
+      "size_bytes": 4636
     }
   ]
 }

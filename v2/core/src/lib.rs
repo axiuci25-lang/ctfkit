@@ -10,6 +10,7 @@
 //! - flags：flag 正则提取
 
 pub mod ai;
+pub mod archive;
 pub mod facts;
 pub mod flags;
 pub mod manifest;
@@ -22,6 +23,7 @@ pub mod runner;
 pub mod solver;
 pub mod workspace;
 
+pub use archive::{ArchiveEntry, ArchiveFile, ArchiveRun, ArchiveStore, LegacyImportResult, LegacyPreview};
 pub use ai::{AiChatMessage, AiChatRequest, AiChatResponse};
 pub use facts::{Fact, FactStore};
 pub use manifest::{ArgDef, Contract, ManifestV2, ProduceRule, ToolDef};
@@ -32,4 +34,4 @@ pub use plan::{Plan, PlanBudget, PlanInput, PlanNode, ScoreDetail};
 pub use solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
 pub use workspace::{Artifact, Workspace, WorkspaceKind};
 
-pub const VERSION: &str = "2.0.1";
+pub const VERSION: &str = "2.1.0-beta1";

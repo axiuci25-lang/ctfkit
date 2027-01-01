@@ -1272,8 +1272,57 @@ struct ProbeOutcome {
     blocked: Option<TargetDecision>,
 }
 
+/// 2.1.0-beta1：把 auto_scan 体检行映射为候选链 id。
+fn auto_scan_chain_for(row_name: &str, why: &str) -> Option<&'static str> {
+    let name = row_name.trim();
+    let low = why.to_ascii_lowercase();
+    match name {
+        "SQL 注入" => {
+            if low.contains("报错") || low.contains("extractvalue") || low.contains("updatexml") {
+                Some("sqli_err")
+            } else if low.contains("布尔") || low.contains("bool") {
+                Some("sqli_bool")
+            } else if low.contains("时间") || low.contains("延时") || low.contains("sleep") {
+                Some("sqli_time")
+            } else {
+                Some("sqli")
+            }
+        }
+        "NoSQL 注入" => Some("nosql"),
+        "XSS" => Some("xss"),
+        "路径穿越" => Some("lfi"),
+        "SSRF" => Some("ssrf"),
+        "SSTI" => Some("ssti"),
+        "命令注入" | "命令延时" => Some("cmd"),
+        "头/LDAP/XPath" => Some("hdr"),
+        "XXE" => Some("xxe"),
+        _ => {
+            if name.contains("NoSQL") {
+                Some("nosql")
+            } else if name.contains("XSS") {
+                Some("xss")
+            } else if name.contains("SSRF") {
+                Some("ssrf")
+            } else if name.contains("SSTI") {
+                Some("ssti")
+            } else if name.contains("XXE") {
+                Some("xxe")
+            } else if name.contains("路径") || name.contains("穿越") {
+                Some("lfi")
+            } else if name.contains("命令") {
+                Some("cmd")
+            } else if name.contains("SQL") {
+                Some("sqli")
+            } else if name.contains("LDAP") || name.contains("XPath") || name.contains("头") {
+                Some("hdr")
+            } else {
+                None
+            }
+        }
+    }
+}
+
 impl Session {
-    // ---- 预算钩子（由 solver::run_step 调用） ----
 
     pub(crate) fn plan_before_request(&mut self, _tool_id: &str) -> Option<SqliOutcome> {
         let plan = self.ws.plan.as_ref()?;
@@ -1347,6 +1396,258 @@ impl Session {
             decision: dp,
             message: "已超出预算：请选择 继续 / 收窄 / 停止".into(),
         }
+    }
+
+    /// 2.1.0-beta1：解析 auto_scan JSON（{"url","rows":[[name,level,why,count]...]}），
+    /// 把确认/疑似命中映射为候选链并加权；缺失的候选链补入后按每轮候选上限裁剪。
+    fn plan_apply_auto_scan_hits(&mut self, json: &Value) -> Vec<String> {
+        let Some(rows) = json.get("rows").and_then(|v| v.as_array()) else {
+            return Vec::new();
+        };
+        // (chain, conf_boost, response_diff, evidence, 描述)
+        let mut boosts: Vec<(&'static str, f64, f64, String, String)> = Vec::new();
+        for row in rows {
+            let Some(arr) = row.as_array() else { continue };
+            let name = arr.first().and_then(|v| v.as_str()).unwrap_or("");
+            let level = arr.get(1).and_then(|v| v.as_str()).unwrap_or("");
+            let why = arr.get(2).and_then(|v| v.as_str()).unwrap_or("");
+            if level != "确认" && level != "疑似" {
+                continue;
+            }
+            let Some(chain) = auto_scan_chain_for(name, why) else { continue };
+            let (cb, diff) = if level == "确认" { (0.22, 0.30) } else { (0.12, 0.15) };
+            let ev = format!("auto_scan {level}：{name} · {why}");
+            let desc = format!("{name}（{level}：{why}）");
+            // 同一链多条命中（如命令注入 + 命令延时）：取较大置信度并保留各自证据
+            if let Some(existing) = boosts.iter_mut().find(|b| b.0 == chain) {
+                existing.1 = existing.1.max(cb);
+                existing.2 = existing.2.max(diff);
+                if !existing.3.contains(&ev) {
+                    existing.3.push_str("；");
+                    existing.3.push_str(&ev);
+                }
+                if !existing.4.contains(&desc) {
+                    existing.4.push_str("；");
+                    existing.4.push_str(&desc);
+                }
+            } else {
+                boosts.push((chain, cb, diff, ev, desc));
+            }
+        }
+        if boosts.is_empty() {
+            return Vec::new();
+        }
+        let mut hit_desc: Vec<String> = boosts.iter().map(|b| b.4.clone()).collect();
+        {
+            let Some(plan) = self.ws.plan.as_mut() else { return Vec::new() };
+            for (chain, cb, diff, ev, _) in &boosts {
+                if let Some(h) = plan.hypotheses.iter_mut().find(|h| h.chain == *chain) {
+                    h.confidence = (h.confidence + *cb).clamp(0.02, 0.99);
+                    h.response_diff = h.response_diff.max(*diff);
+                    if !h.evidence.contains(ev) {
+                        h.evidence.push(ev.clone());
+                    }
+                    let signals = h.evidence.clone();
+                    let detail = make_score(h.response_diff, h.confidence, h.cost, h.priority, signals);
+                    h.score = detail.utility;
+                    h.score_detail = detail;
+                    h.prune_reason = None;
+                }
+            }
+            // 命中链若原先未进入候选（build_plan 已按初始评分裁剪），补进来参与排序
+            for (chain, cb, diff, ev, _) in &boosts {
+                if plan.hypotheses.iter().any(|h| h.chain == *chain) {
+                    continue;
+                }
+                let Some(meta) = chain_meta(chain) else { continue };
+                let conf = (meta.base_confidence + *cb).clamp(0.02, 0.99);
+                let detail = make_score(*diff, conf, meta.cost, 0, vec![ev.clone()]);
+                plan.hypotheses.push(Hypothesis {
+                    id: format!("hyp-{}", meta.id),
+                    chain: meta.id.to_string(),
+                    title: meta.title.to_string(),
+                    description: format!("auto_scan 前置体检命中并映射为候选链 · 探测工具 {}", meta.probe_tool),
+                    status: HypothesisStatus::Candidate,
+                    score: detail.utility,
+                    confidence: conf,
+                    cost: meta.cost,
+                    response_diff: *diff,
+                    priority: 0,
+                    score_detail: detail,
+                    probe_tool: Some(meta.probe_tool.to_string()),
+                    probe_done: false,
+                    overrides: BTreeMap::new(),
+                    evidence: vec![ev.clone()],
+                    prune_reason: None,
+                    source: "auto_scan".into(),
+                    parallel_group: Some("round-1".into()),
+                });
+            }
+            plan.hypotheses.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+            let limit = plan.budget.max_candidates_per_round.clamp(2, 16);
+            if plan.hypotheses.len() > limit {
+                plan.hypotheses.truncate(limit);
+            }
+            // 清理被裁剪候选的探针节点与悬空边
+            let keep_ids: std::collections::HashSet<String> = plan.hypotheses.iter().map(|h| h.id.clone()).collect();
+            plan.nodes.retain(|n| {
+                if n.kind == "probe" {
+                    if let Some(hid) = &n.hypothesis_id {
+                        return keep_ids.contains(hid);
+                    }
+                }
+                true
+            });
+            let node_ids: std::collections::HashSet<String> = plan.nodes.iter().map(|n| n.id.clone()).collect();
+            plan.edges.retain(|e| node_ids.contains(&e.from) && node_ids.contains(&e.to));
+            // 同步探针节点的评分/证据；若候选链是补入的，则补建探针节点与边
+            let snapshot: Vec<Hypothesis> = plan.hypotheses.clone();
+            for h in &snapshot {
+                let node_id = format!("n-{}-probe", h.id);
+                if let Some(n) = plan.nodes.iter_mut().find(|n| n.id == node_id) {
+                    n.score = Some(h.score_detail.clone());
+                    n.confidence = h.confidence;
+                    n.evidence = h.evidence.clone();
+                    n.note = Some(format!("候选假设 {} · auto_scan 加权后评分 {:.2}", h.id, h.score));
+                } else {
+                    plan.nodes.push(PlanNode {
+                        id: node_id.clone(),
+                        title: format!("探测假设：{}", h.title),
+                        tool: h.probe_tool.clone(),
+                        hypothesis_id: Some(h.id.clone()),
+                        kind: "probe".into(),
+                        status: NodeStatus::Pending,
+                        depends_on: vec!["n-root".into()],
+                        overrides: h.overrides.clone(),
+                        action_id: None,
+                        score: Some(h.score_detail.clone()),
+                        confidence: h.confidence,
+                        cost: h.cost,
+                        evidence: h.evidence.clone(),
+                        prune_reason: None,
+                        note: Some(format!("候选假设 {} · auto_scan 加权后评分 {:.2}", h.id, h.score)),
+                        attempts: 0,
+                    });
+                    plan.edges.push(PlanEdge {
+                        id: format!("e-auto-{}", plan.edges.len() + 1),
+                        from: "n-root".into(),
+                        to: node_id,
+                        kind: "dependency".into(),
+                        label: Some("auto_scan 命中候选".into()),
+                    });
+                }
+            }
+            // 无 URL 路径特征时，让 detected 跟随加权后的最高分候选
+            let had_hint = path_hint(&plan.input.target).is_some();
+            if !had_hint {
+                if let Some(top) = plan.hypotheses.first() {
+                    plan.detected.chain = Some(top.chain.clone());
+                    if let Some(meta) = chain_meta(&top.chain) {
+                        plan.detected.family = meta.family.to_string();
+                    }
+                }
+            }
+            let join = hit_desc.join("；");
+            if !plan.detected.reason.contains("auto_scan") {
+                plan.detected.reason.push_str(&format!("；auto_scan 前置体检命中：{join}"));
+            }
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        }
+        hit_desc.dedup();
+        hit_desc
+    }
+
+    /// 2.1.0-beta1：自动识别模式下的前置候选发现器。显式题型 / 非 URL / 已执行过时不跑全类扫描。
+    fn plan_run_auto_scan_if_auto(&mut self) {
+        let (target, _) = {
+            let Some(plan) = self.ws.plan.as_ref() else { return };
+            if normalize_chain_hint(&plan.input.problem_type).is_some() {
+                return;
+            }
+            if !is_http_url(&plan.input.target) {
+                return;
+            }
+            if plan.nodes.iter().any(|n| n.id == "n-autoscan") {
+                return;
+            }
+            (plan.input.target.clone(), ())
+        };
+        let mut ov = Map::new();
+        ov.insert("url".to_string(), Value::String(target.clone()));
+        ov.insert("timeout".to_string(), Value::String("3".to_string()));
+        ov.insert("quiet".to_string(), Value::Bool(true));
+        let started = std::time::Instant::now();
+        let res = self.runner.run_tool(&mut self.ws, "auto_scan", &ov);
+        let mut hits: Vec<String> = Vec::new();
+        let mut action_id: Option<String> = None;
+        let mut ok = false;
+        let note;
+        let mut err_note: Option<String> = None;
+        match res {
+            Ok(rec) => {
+                action_id = Some(rec.id.clone());
+                ok = rec.status == "ok";
+                if let Some(j) = &rec.json {
+                    hits = self.plan_apply_auto_scan_hits(j);
+                }
+                note = if hits.is_empty() {
+                    "auto_scan 未命中确认/疑似项".to_string()
+                } else {
+                    format!("auto_scan 命中 {} 项：{}", hits.len(), hits.join("；"))
+                };
+            }
+            Err(e) => {
+                err_note = Some(format!("auto_scan 执行失败（已降级，不阻塞主流程）：{e}"));
+                note = "auto_scan 执行失败，回退启发式候选".to_string();
+            }
+        }
+        let elapsed = started.elapsed().as_millis() as u64;
+        let evidence = if hits.is_empty() {
+            vec![err_note.clone().unwrap_or_else(|| note.clone())]
+        } else {
+            hits.iter().map(|h| format!("auto_scan 命中：{h}")).collect()
+        };
+        if let Some(plan) = self.ws.plan.as_mut() {
+            // 预算计数：前置体检也消耗 1 次工具调用预算
+            plan.budget.requests_used += 1;
+            plan.budget.elapsed_ms += elapsed;
+            plan.budget.cost_used += 1.0;
+            plan.nodes.insert(
+                1,
+                PlanNode {
+                    id: "n-autoscan".into(),
+                    title: "自动识别：auto_scan 全类体检".into(),
+                    tool: Some("auto_scan".into()),
+                    hypothesis_id: None,
+                    kind: "probe".into(),
+                    status: if ok { NodeStatus::Ok } else { NodeStatus::Failed },
+                    depends_on: vec!["n-root".into()],
+                    overrides: BTreeMap::new(),
+                    action_id,
+                    score: None,
+                    confidence: if hits.is_empty() { 0.2 } else { 0.8 },
+                    cost: 1.0,
+                    evidence: evidence.clone(),
+                    prune_reason: None,
+                    note: Some(note.clone()),
+                    attempts: 1,
+                },
+            );
+            plan.edges.push(PlanEdge {
+                id: format!("e-autoscan-{}", plan.edges.len() + 1),
+                from: "n-root".into(),
+                to: "n-autoscan".into(),
+                kind: "dependency".into(),
+                label: Some("前置候选发现".into()),
+            });
+            plan.updated_at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        }
+        if !hits.is_empty() {
+            self.ws.facts.set("web.auto_scan_hits", &hits.join("；"), "auto_scan");
+        } else if let Some(e) = &err_note {
+            self.ws.facts.set("web.auto_scan_note", e, "auto_scan");
+        }
+        let _ = self.ws.save_state();
     }
 
     // ---- 公开 Plan API ----
@@ -1513,6 +1814,8 @@ impl Session {
                 message: "目标尚未授权：确认后会把该 host 加入当前工作区白名单并继续当前 Plan".into(),
             };
         }
+        // 2.1.0-beta1：自动识别模式先跑 auto_scan 全类体检，把命中映射为候选链并加权（显式题型跳过）。
+        self.plan_run_auto_scan_if_auto();
         // beta5：首次进入执行前先做一次轻量语义先验打分（仅影响排序；失败自动忽略）。
         if !self.ws.plan.as_ref().map(|p| p.reflections.iter().any(|r| r.stage == "semantic_prior")).unwrap_or(false) {
             self.plan_apply_semantic_priors();
@@ -1549,6 +1852,7 @@ impl Session {
             if plan.active_hypothesis.is_some() {
                 return self.plan_execute_selected();
             }
+            self.plan_run_auto_scan_if_auto();
             if !plan.reflections.iter().any(|r| r.stage == "semantic_prior") {
                 self.plan_apply_semantic_priors();
             }
@@ -1717,8 +2021,17 @@ impl Session {
                 let chain = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.chain.clone()).unwrap_or_default();
                 match &o.rec {
                     Some(rec) => {
+                        let prior_auto_ev: Vec<String> = self.ws.plan.as_ref()
+                            .and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id))
+                            .map(|h| h.evidence.iter().filter(|e| e.contains("auto_scan")).cloned().collect())
+                            .unwrap_or_default();
                         let old_detail = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.score_detail.clone()).unwrap_or_default();
-                        let (diff, conf, mut signals, evidence) = self.plan_probe_evidence(&chain, rec);
+                        let (diff, conf, mut signals, mut evidence) = self.plan_probe_evidence(&chain, rec);
+                        // 2.1.0-beta1：保留 auto_scan 前置体检证据/加权信号，避免探针结算后丢失前置发现依据
+                        for ev in &prior_auto_ev {
+                            if !evidence.contains(ev) { evidence.push(ev.clone()); }
+                            if !signals.contains(ev) { signals.push(ev.clone()); }
+                        }
                         let priority = self.ws.plan.as_ref().and_then(|p| p.hypotheses.iter().find(|h| h.id == o.hypothesis_id)).map(|h| h.priority).unwrap_or(0);
                         let cost = chain_meta(&chain).map(|m| m.cost).unwrap_or(2.0);
                         let mut detail = make_score(diff, conf, cost, priority, signals.clone());

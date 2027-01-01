@@ -440,7 +440,7 @@ dependencies = [
 
 [[package]]
 name = "ctfkit-app"
-version = "2.0.1"
+version = "2.1.0-beta1"
 dependencies = [
  "chrono",
  "ctfkit-core",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "ctfkit-core"
-version = "2.0.1"
+version = "2.1.0-beta1"
 dependencies = [
  "chrono",
  "ctrlc",

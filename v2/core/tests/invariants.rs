@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.0.1");
+    assert_eq!(m.app.version, "2.1.0-beta1");
     assert_eq!(m.tools.len(), 347, "331 个 1.x 工具 + beta2/rc1/rc2 新增 16 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -121,7 +121,18 @@ fn manifest_v2_sqli_contracts_complete() {
         assert!(et.entry.starts_with("v2/"), "{exploit} 应位于 v2/tools");
         assert!(repo.join(&et.entry).exists(), "脚本不存在: {}", et.entry);
     }
-    assert!(m.tool("time_engine").unwrap().contract.timeout_s.unwrap_or(0) >= 600);
+    let te = m.tool("time_engine").unwrap();
+    assert!(te.contract.timeout_s.unwrap_or(0) >= 600);
+    // 2.1.0-beta1：时间盲注并发参数与 auto_scan 前置扫描契约
+    let workers = te.args.iter().find(|a| a.key == "workers").expect("time_engine 应有 workers 参数");
+    assert_eq!(workers.default.as_ref().and_then(|v| v.as_str()), Some("3"));
+    assert_eq!(workers.typ, "number");
+    assert!(te.contract.consumes.iter().any(|c| c.key == "web.time_workers" && c.arg == "workers"));
+    let auto = m.tool("auto_scan").expect("应存在 auto_scan 工具");
+    assert!(auto.contract.scan, "auto_scan 契约应标记 scan=true");
+    assert_eq!(auto.contract.json_file_arg.as_deref(), Some("json"));
+    assert_eq!(auto.contract.timeout_s, Some(90));
+    assert!(auto.contract.consumes.iter().any(|c| c.key == "target.url" && c.arg == "url" && c.required));
     assert!(m.tool("ssti_exploit").unwrap().contract.branches.iter().any(|b| b.id == "exploit_no_flag"));
     assert!(m.tool("ssti_scan").unwrap().contract.branches.iter().any(|b| b.id == "scan_no_hit"));
     // 关键示例事实键出现在契约中
@@ -660,6 +671,84 @@ fn plan_engine_sqli_budget_priority_rerun_and_exports() {
 
     s.ws.close().unwrap();
     assert!(!ws_root.exists());
+}
+
+#[test]
+fn plan_engine_auto_scan_precheck_weights_hypotheses_and_respects_explicit_chain() {
+    let lab = LabGuard::start();
+    let url = lab.url();
+    let base = url.split("/vuln/").next().unwrap().to_string();
+
+    // 1) auto 模式：先跑 auto_scan 体检，命中写入事实与节点并给候选加权
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    s.authorize_target(&url, true);
+    let out = s.plan_start_with_budget(plan_input(&url, "auto", ""), None);
+    let plan = s.ws.plan.clone().expect("auto 模式应生成 Plan");
+    let scan_node = plan
+        .nodes
+        .iter()
+        .find(|n| n.id == "n-autoscan")
+        .expect("auto 模式应包含 n-autoscan 前置体检节点");
+    assert_eq!(scan_node.tool.as_deref(), Some("auto_scan"));
+    assert_eq!(scan_node.kind, "probe");
+    assert_eq!(scan_node.status, ctfkit_core::plan::NodeStatus::Ok, "auto_scan 节点应成功: {:?}", scan_node.note);
+    assert!(
+        s.ws.actions.iter().any(|a| a.tool == "auto_scan" && a.status == "ok"),
+        "actions 应包含成功的 auto_scan 运行记录"
+    );
+    let hits = s.ws.facts.get("web.auto_scan_hits").unwrap_or("").to_string();
+    assert!(hits.contains("SQL 注入"), "命中事实应含 SQL 注入: {hits}");
+    assert!(plan.detected.reason.contains("auto_scan"), "识别理由应附 auto_scan 命中摘要: {}", plan.detected.reason);
+    let weighted = plan
+        .hypotheses
+        .iter()
+        .find(|h| h.evidence.iter().any(|e| e.contains("auto_scan")))
+        .unwrap_or_else(|| {
+            panic!(
+                "应有被 auto_scan 加权的候选假设；当前候选: {:?}",
+                plan.hypotheses.iter().map(|h| (&h.id, &h.chain, &h.evidence, &h.score_detail.signals)).collect::<Vec<_>>()
+            )
+        });
+    assert!(
+        weighted.score_detail.signals.iter().any(|sig| sig.contains("auto_scan")),
+        "加权候选评分信号应体现 auto_scan: {:?}",
+        weighted.score_detail.signals
+    );
+    assert!(
+        weighted.evidence.iter().any(|e| e.contains("SQL 注入")),
+        "加权候选证据应包含 SQL 注入命中: {:?}",
+        weighted.evidence
+    );
+    assert!(plan.budget.requests_used >= 1, "auto_scan 应计入预算请求数");
+    assert!(plan.budget.cost_used >= 1.0, "auto_scan 应计入预算代价");
+    assert!(validate_plan_dag(&plan), "加入 auto_scan 节点后 Plan DAG 仍应合法");
+    assert!(
+        matches!(out, SqliOutcome::FlagFound { .. } | SqliOutcome::NeedsDecision { .. } | SqliOutcome::Done { .. }),
+        "auto 模式应正常推进: {out:?}"
+    );
+    s.ws.close().unwrap();
+    assert!(!ws_root.exists());
+
+    // 2) 显式题型（sqli）：不跑 auto_scan，保持原链路与耗时
+    let url2 = format!("{base}/vuln/get?id=1");
+    let ws2 = Workspace::create_temp().unwrap();
+    let ws2_root = ws2.root.clone();
+    let mut s2 = build_session(ws2);
+    s2.authorize_target(&url2, true);
+    let out2 = s2.plan_start_with_budget(plan_input(&url2, "sqli", ""), None);
+    let plan2 = s2.ws.plan.clone().expect("显式 sqli 应生成 Plan");
+    assert!(!plan2.nodes.iter().any(|n| n.id == "n-autoscan"), "显式链不应插入 auto_scan 节点");
+    assert!(!s2.ws.actions.iter().any(|a| a.tool == "auto_scan"), "显式链不应运行 auto_scan");
+    assert_eq!(s2.ws.facts.get("web.auto_scan_hits"), None, "显式链不应写 auto_scan 命中事实");
+    assert_eq!(plan2.detected.chain.as_deref(), Some("sqli"));
+    match out2 {
+        SqliOutcome::FlagFound { flag, .. } => assert_eq!(flag, "flag{l4b_union_1s_e4sy}"),
+        other => panic!("显式 sqli 应命中 flag，实际: {other:?}"),
+    }
+    s2.ws.close().unwrap();
+    assert!(!ws2_root.exists());
 }
 
 fn validate_plan_dag(plan: &ctfkit_core::Plan) -> bool {

@@ -4,6 +4,7 @@
 mod secrets;
 
 use ctfkit_core::ai::{AiChatMessage, AiChatRequest, AiChatResponse};
+use ctfkit_core::archive::{self, ArchiveEntry, ArchiveStore, LegacyImportResult, LegacyPreview};
 use ctfkit_core::manifest::ManifestV2;
 use ctfkit_core::plan::{LlmConfig, PlanBudget, PlanInput};
 use ctfkit_core::policy::{TargetDecision, WhitelistEntry};
@@ -55,6 +56,8 @@ pub struct AppState {
     scripts: PathBuf,
     /// 插件包本地缓存目录（可按需包解压位置 + <id>.meta.json）
     pkg_dir: PathBuf,
+    /// 2.1.0-beta1：做题档案与 1.x 迁移数据目录
+    archive_dir: PathBuf,
 }
 
 fn find_repo_from(start: &std::path::Path) -> Option<PathBuf> {
@@ -105,6 +108,18 @@ impl AppState {
                 .map(|p| p.join("packages"))
                 .unwrap_or_else(|_| repo.join("v2/.packages"))
         };
+        let archive_dir = if let Ok(dir) = std::env::var("CTFKIT_ARCHIVE_DIR") {
+            if dir.trim().is_empty() {
+                repo.join("v2/.archive")
+            } else {
+                PathBuf::from(dir)
+            }
+        } else {
+            app.path()
+                .app_local_data_dir()
+                .map(|p| p.join("archive"))
+                .unwrap_or_else(|_| repo.join("v2/.archive"))
+        };
         let python = detect_python();
         Ok(Self {
             session: Mutex::new(None),
@@ -115,7 +130,12 @@ impl AppState {
             sidecar,
             scripts,
             pkg_dir,
+            archive_dir,
         })
+    }
+
+    fn archive_store(&self) -> ArchiveStore {
+        ArchiveStore::new(self.archive_dir.clone())
     }
 
     fn make_session(&self) -> Result<Session, String> {
@@ -235,6 +255,12 @@ struct RunResponse {
 struct PathResponse {
     path: String,
     workspace: WorkspaceSnapshot,
+}
+
+fn archive_plan_quiet(store: &ArchiveStore, s: &Session) {
+    if let Err(e) = archive::archive_from_session(store, s) {
+        eprintln!("[archive] 自动归档 Plan 失败: {e}");
+    }
 }
 
 // ---------------- 工作区 ----------------
@@ -375,6 +401,16 @@ fn run_tool(
             .runner
             .run_tool(&mut s.ws, &tool_id, &ov)
             .map_err(|e| e.to_string())?;
+        let direction = state
+            .manifest
+            .tools
+            .iter()
+            .find(|t| t.id == tool_id)
+            .map(|t| t.category.clone())
+            .unwrap_or_default();
+        if let Err(e) = archive::archive_manual_run(&state.archive_store(), s, &record, &direction) {
+            eprintln!("[archive] 自动归档手动运行失败: {e}");
+        }
         Ok(RunResponse {
             record,
             workspace: snap(s),
@@ -396,6 +432,9 @@ fn run_script(
             .runner
             .run_user_script(&mut s.ws, &name, &code, &lang)
             .map_err(|e| e.to_string())?;
+        if let Err(e) = archive::archive_manual_run(&state.archive_store(), s, &record, "script") {
+            eprintln!("[archive] 自动归档自定义脚本失败: {e}");
+        }
         Ok(RunResponse {
             record,
             workspace: snap(s),
@@ -599,40 +638,50 @@ fn plan_start(
     input: PlanInput,
     budget: Option<PlanBudget>,
 ) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_start_with_budget(input, budget);
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
 
 #[tauri::command(rename_all = "snake_case")]
 fn plan_resume(state: tauri::State<'_, AppState>) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_resume();
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
 
 #[tauri::command(rename_all = "snake_case")]
 fn plan_choose(state: tauri::State<'_, AppState>, option_id: String) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_choose(&option_id);
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
 
 #[tauri::command(rename_all = "snake_case")]
 fn plan_select_hypothesis(state: tauri::State<'_, AppState>, hypothesis_id: String) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_select_hypothesis(&hypothesis_id);
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
 
 #[tauri::command(rename_all = "snake_case")]
 fn plan_resume_node(state: tauri::State<'_, AppState>, node_id: String) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_resume_node(&node_id);
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
@@ -643,8 +692,10 @@ fn plan_rerun_node(
     node_id: String,
     overrides: Option<std::collections::BTreeMap<String, Value>>,
 ) -> Result<OutcomeResponse, String> {
+    let store = state.archive_store();
     state.with_session(|s| {
         let outcome = s.plan_rerun_node(&node_id, overrides.unwrap_or_default());
+        archive_plan_quiet(&store, s);
         Ok(OutcomeResponse { outcome, workspace: snap(s) })
     })
 }
@@ -696,6 +747,74 @@ fn solver_probe(state: tauri::State<'_, AppState>) -> Result<Value, String> {
 #[tauri::command(rename_all = "snake_case")]
 fn solver_solve(state: tauri::State<'_, AppState>, spec: Value) -> Result<Value, String> {
     state.with_session(|s| s.solver_solve(&spec))
+}
+
+// ---------------- 2.1.0-beta1：做题档案 / 1.x 迁移 ----------------
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_list(state: tauri::State<'_, AppState>) -> Result<Vec<ArchiveEntry>, String> {
+    Ok(state.archive_store().list())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_get(state: tauri::State<'_, AppState>, id: String) -> Result<Option<ArchiveEntry>, String> {
+    Ok(state.archive_store().get(&id))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_delete(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<ArchiveEntry>, String> {
+    let store = state.archive_store();
+    store.delete(&id)?;
+    Ok(store.list())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_toggle_favorite(state: tauri::State<'_, AppState>, id: String) -> Result<Option<ArchiveEntry>, String> {
+    state.archive_store().set_favorite(&id, !state.archive_store().get(&id).map(|e| e.favorite).unwrap_or(false))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_export(state: tauri::State<'_, AppState>, id: String, dest: String, format: String) -> Result<String, String> {
+    archive::export_entry(&state.archive_store(), &id, std::path::Path::new(&dest), &format)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_scan_legacy(dir: Option<String>) -> Result<LegacyPreview, String> {
+    Ok(archive::scan_legacy_dir(dir))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_import_legacy(state: tauri::State<'_, AppState>, dir: Option<String>) -> Result<LegacyImportResult, String> {
+    archive::import_legacy(&state.archive_store(), dir)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_favorites(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(state.archive_store().tool_favorites())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_toggle_tool_favorite(state: tauri::State<'_, AppState>, tool_id: String) -> Result<Vec<String>, String> {
+    state.archive_store().toggle_tool_favorite(&tool_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn archive_save_lab(
+    state: tauri::State<'_, AppState>,
+    challenge_id: String,
+    title: String,
+    category: String,
+    flag: String,
+    message: String,
+) -> Result<ArchiveEntry, String> {
+    archive::archive_lab_result(
+        &state.archive_store(),
+        &challenge_id,
+        &title,
+        &category,
+        &flag,
+        &message,
+    )
 }
 
 // ---------------- 元信息 / 运行时 ----------------
@@ -1067,6 +1186,16 @@ pub fn run() {
             plan_adjust_priority,
             plan_set_budget,
             plan_llm_config,
+            archive_list,
+            archive_get,
+            archive_delete,
+            archive_toggle_favorite,
+            archive_export,
+            archive_scan_legacy,
+            archive_import_legacy,
+            archive_favorites,
+            archive_toggle_tool_favorite,
+            archive_save_lab,
             solver_probe,
             solver_solve,
             choose_branch,
