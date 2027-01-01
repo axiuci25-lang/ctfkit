@@ -31,27 +31,40 @@ fn repo_root(arg: &Option<String>) -> PathBuf {
     cwd
 }
 
-fn usage() {
-    eprintln!(
-        "ctfkit-core {} —— CTFkit 2.0 core CLI\n\
-         用法: ctfkit-core [--repo DIR] <command>\n\
-         \n\
-         命令:\n\
-           sqli --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n\
-                [--budget-seconds N] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]\n\
-                --authorize 首次入白名单（公网扫描不授权）；--authorize-scan 显式二次确认公网扫描\n\
-                跑一条 SQLi 一把梭闭环（默认临时工作区，结束自动清理；--out 用持久目录保留现场）\n\
-           web --chain CHAIN --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n\
-                [--budget-seconds N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n\
-                [--zip PATH] [--out DIR] [--json]\n\
-                Web 全链一把梭：sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n\
-                / nosql / crlf / hdr\n\
-                （链名大小写不敏感；空链名会报错；--opt 需 key=value，数值参数有范围校验）\n\
-           manifest-check   校验 manifest v2 与 Web/SQLi 契约\n\
-           probe            探测 Python / Node 运行时\n\
-           version          打印版本\n",
+fn usage_text() -> String {
+    format!(
+        concat!(
+            "ctfkit-core {} —— CTFkit 2.0 core CLI\n",
+            "用法: ctfkit-core [--repo DIR] <command>\n",
+            "\n",
+            "命令:\n",
+            "  sqli --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n",
+            "       [--budget-seconds N] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]\n",
+            "       --authorize 首次入白名单（公网扫描不授权）；--authorize-scan 显式二次确认公网扫描\n",
+            "       跑一条 SQLi 一把梭闭环（默认临时工作区，结束自动清理；--out 用持久目录保留现场）\n",
+            "  web --chain CHAIN --url URL [--param P] [--quote Q] [--comment C] [--authorize | --authorize-scan]\n",
+            "      [--budget-seconds N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup]\n",
+            "      [--zip PATH] [--out DIR] [--json]\n",
+            "      Web 全链一把梭：sqli / sqli_bool / sqli_time / sqli_err / xss / ssti / cmd / lfi / ssrf / xxe / upload / noalnum\n",
+            "      / nosql / crlf / hdr\n",
+            "      （链名大小写不敏感；空链名会报错；--opt 需 key=value，数值参数有范围校验）\n",
+            "  plan [--url URL | --attachment FILE | --desc TEXT] [--type auto|web|链名|本地文件链]\n",
+            "       [--authorize | --authorize-scan] [--budget-requests N] [--budget-seconds N]\n",
+            "       [--parallel N] [--candidates N] [--opt key=value ...] [--choose option_id ...]\n",
+            "       [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]\n",
+            "       通用 Plan 一把梭：Web URL / 本地附件（--attach 为 --attachment 别名）/ 纯题目描述\n",
+            "  solver [--probe] [--spec JSON | --json JSON]\n",
+            "         求解器探测（z3 / sympy）或按 JSON spec 求解，输出 JSON\n",
+            "  manifest-check   校验 manifest v2 与 Web/SQLi 契约\n",
+            "  probe            探测 Python / Node 运行时\n",
+            "  version          打印版本\n",
+        ),
         ctfkit_core::VERSION
-    );
+    )
+}
+
+fn usage() {
+    eprintln!("{}", usage_text());
 }
 
 static ACTIVE_TMP_WS: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
@@ -458,7 +471,7 @@ fn main() {
             while j < rest.len() {
                 match rest[j].as_str() {
                     "--target" | "--url" if j + 1 < rest.len() => { target = rest[j + 1].clone(); j += 2; }
-                    "--attachment" if j + 1 < rest.len() => { attachment = rest[j + 1].clone(); j += 2; }
+                    "--attachment" | "--attach" if j + 1 < rest.len() => { attachment = rest[j + 1].clone(); j += 2; }
                     "--type" if j + 1 < rest.len() => { problem_type = rest[j + 1].clone(); j += 2; }
                     "--desc" if j + 1 < rest.len() => { description = rest[j + 1].clone(); j += 2; }
                     "--opt" if j + 1 < rest.len() => {
@@ -833,5 +846,19 @@ fn cmd_web(rest: &[String], manifest_path: &Path, sidecar: &Path, scripts_dir: &
     }
     if matches!(final_outcome, SqliOutcome::Failed { .. }) {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usage_lists_all_subcommands_and_plan_aliases() {
+        let text = usage_text();
+        for needle in ["sqli ", "web ", "plan ", "solver ", "--attachment", "--attach", "--probe", "--spec"] {
+            assert!(text.contains(needle), "usage 缺少 {needle}:\n{text}");
+        }
+        assert!(text.contains(&format!("ctfkit-core {} ", ctfkit_core::VERSION)));
     }
 }

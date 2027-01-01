@@ -143,9 +143,13 @@ class AppState {
   llmTimeout = $state(30);
 
   normalizeNpuConfig() {
-    this.semanticWeight = Math.min(0.05, Math.max(0, Number(this.semanticWeight) || 0.05));
-    this.semanticWeight = Math.round(this.semanticWeight * 1000) / 1000;
-    this.llmTimeout = Math.round(Math.min(300, Math.max(3, Number(this.llmTimeout) || 30)));
+    // 2.0.1：0 是合法值（语义先验权重范围 0–0.05），不能再用 `|| 默认值` 把 0 吞掉
+    const clampFinite = (value: unknown, min: number, max: number, fallback: number) => {
+      const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    this.semanticWeight = Math.round(clampFinite(this.semanticWeight, 0, 0.05, 0.05) * 1000) / 1000;
+    this.llmTimeout = Math.round(clampFinite(this.llmTimeout, 3, 300, 30));
     writeLS(
       LS.npu,
       JSON.stringify({
@@ -1286,11 +1290,15 @@ class AppState {
     if (parsed.target) {
       this.planTarget = parsed.target;
       this.planAttachment = '';
-    }
-    if (parsed.attachment) {
+    } else if (parsed.attachment) {
       // 全局输入是本地文件路径：清空默认 URL 并写入附件路径（后端 target 为空时用 attachment 兜底走本地文件链）
       this.planAttachment = parsed.attachment;
       this.planTarget = '';
+    } else {
+      // 2.0.1：纯题目描述作为独立全局输入时，必须清空上一次/默认的目标 URL 与附件，
+      // 否则会带着默认靶场 URL 去校验授权/规划，而不是按描述生成 Plan。
+      this.planTarget = '';
+      this.planAttachment = '';
     }
     this.globalInput = parsed.description ?? '';
     await this.startPlan();

@@ -1,4 +1,4 @@
-# CTFkit 2.0 — `v2` 分支（2.0.0 正式版：347 工具 / 22 题型 / 14 包 / 20 题真题回归）
+# CTFkit 2.0 — `v2` 分支（2.0.1 补丁版：347 工具 / 22 题型 / 14 包 / 20 题真题回归）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
@@ -8,6 +8,18 @@
 > **本次更新为 2.0.0-rc2 预发布节点（2026-12-31）**：在 rc1 后续工作区基础上，① 修复 3 个真题问题：miniRSA 参数提取 + Pollard rho 步数预算（约 0.5s 解出 `picoCTF{n33d_a_lArg3r_e_ccaa7776}`）、caesar 密文误判（保留 `picoCTF{...}` 外壳做凯撒候选，解出 `picoCTF{crossingtherubiconzaqjsscr}`）、reverse_cipher/rev_this 嵌套花括号密文误判（不再当 flag）；② 6 方向真题回归集扩到 **20 题 / 26 文件 / 5,395,998 B**，自动回归 **20/20 PASS**；③ 统一版本到 `2.0.0-rc2`（manifest **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包**），重新打包 Windows MSI `CTFkit-2.0.0-rc2-x64.msi`（8,651,408 B，SHA-256 `32a845203819b8d8a5fb306741468e4038728bce009b01cc2435d624749cb368`）+ 14 个 `ctfkit-2.0.0-rc2-*.zip` + `SHA256SUMS.txt`，回填 14 包 SHA-256，完成静默安装 / 启动窗口标题 / 安装目录 manifest 与 Plan / 静默卸载冒烟并发布 `v2.0.0-rc2` GitHub 预发布（未动 main）。此前「rc1 后续工作区（未发版）」各节（NoSQL/CRLF/HDR、AI 助手 / AI Security、本地文件 Plan 编排与真题回归集）现随 rc2 一并发布，历史段落中的“未发版”为当时记录。
 
 > **本次更新为 2.0.0 正式版（2026-12-31）**：以 `2.0.0-rc2` 为基线收口首个 2.0 正式版：① 版本统一为 `2.0.0`（窗口标题与页面标题统一为 `CTFkit 2.0`，清理 rc2 后缀与 `app.html` 旧 rc1 标题）；② manifest 重建为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.0`**，14 包 SHA-256 全部回填；③ 打包 Windows MSI `CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`；④ 全量验证（真题回归 20/20、Rust 63、前端 58、`svelte-check` 0 errors、`vite build`、`manifest-check`）与安装/界面入口/安装目录资源/卸载真机验收通过，发布 GitHub Release `v2.0.0` 正式版（非 prerelease；MSI + 14 zip + SHA256SUMS.txt），未动 `main`。
+
+> **本次更新为 2.0.1 补丁版（2027-01-01）**：按「累计修满 3 个 bug 统一升 patch」修复 3 个真实问题：① 全局命令面板只输入纯题目描述时不再沿用旧的默认靶场 URL/附件（`startPlanFromGlobal` 无 target/attachment 时清空两者），避免误触发 `127.0.0.1:8899` 授权与请求；② 设置中语义先验权重允许设为 `0`（不再被 `|| 0.05` 重置），`0–0.05` 区间与 0 合法值正确落盘，`llmTimeout` 空值/越界统一按 3–300 归一化；③ `ctfkit-core --help` 补齐已有 `plan` / `solver` 子命令与参数说明，并支持文档中的 `--attach` 作为 `--attachment` 别名。版本统一 `2.0.1`（manifest 347 工具 / 98 契约 / 14 包，14 包 SHA-256 全部回填），Rust 全量 64 passed、前端 61 passed、真题回归 20/20，重新打包 Windows MSI + 14 zip + SHA256SUMS.txt 并发布 `v2.0.1` GitHub Release（补丁版 patch），未动 `main`。
+
+## 2.0.1 补丁版 — 3 个真实 bug 修复
+
+- **修复 1 · 全局输入纯描述误带旧目标**：`store.svelte.ts` 的 `startPlanFromGlobal` 以前只对解析出的 URL/本地路径互斥清空；用户直接在 `Ctrl+K` 命令面板输入纯题目描述（如「这是一道 RSA 题，e=3」）时，`PlanView` 的默认靶场 `http://127.0.0.1:8899/vuln/get?id=1` 或上一次附件仍会保留，导致 `startPlan` 先对默认 URL 走 `check_target` 授权/探测而非按描述规划。现无 target/attachment 分支也会清空 `planTarget` 与 `planAttachment`，纯描述独立生成 Plan。新增 `src/lib/regression-201.test.ts` 断言 `plan_start` 收到 `target="" / attachment=""` 且不调用 `check_target`。
+- **修复 2 · 语义先验权重 0 被重置为 0.05**：设置里「语义先验权重（0–0.05）」的 `normalizeNpuConfig` 原先写 `Number(...) || 0.05`，输入合法值 `0` 会被当作缺省重置为 `0.05`，无法关闭语义先验加权。现改为有限数判断 + 钳制：`0` 保留并落盘为 `0`，NaN/空值回退 `0.05`，超上限钳制到 `0.05`；`llmTimeout` 同步改为空值回退 30、数值钳制 3–300（输入 0 不再回退 30）。回归测试覆盖 `0`、NaN、0.2 三种输入。
+- **修复 3 · CLI 帮助漏列与参数别名不一致**：`v2/core/src/main.rs` 的 `usage_text()` 补齐已有 `plan`（含 `--url/--attachment/--desc/--type/预算/导出/--out/--json`）与 `solver`（`--probe/--spec/--json`）子命令及说明，同时支持架构文档中写的 `--attach` 作为 `--attachment` 别名；新增 `usage_lists_all_subcommands_and_plan_aliases` 单测。`docs/ARCHITECTURE.md` §13.3 CLI 行同步。
+- **版本与发布件**：前端/Tauri/Rust core/manifest/打包脚本统一 `2.0.1`；`manifest.v2.json` 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.1`**，14 包 SHA-256 全部回填（manifest SHA-256 `3D0F4F13E8C2DBB54620D99B1E92C73A9ABC71361519C6A74C776EDCAD13F3C5`）；`releases_v2.0.1/CTFkit-2.0.1-x64.msi`（8,647,312 B，SHA-256 `17c88355aeba678d43d27cadf502487f231588fb7f8052a13d762b7ff0a4bcd2`）+ 14 个 `ctfkit-2.0.1-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行）。
+- **验证（Windows 本机，2027-01-01）**：真题回归 **20/20 PASS**（20 题 / 26 文件 / 5,395,998 B，23.06s）；Rust 全量 `cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **37 lib unit + 1 CLI unit + 26 invariants = 64 passed / 0 failed**；前端 `npm test -- --run` → **61 passed（7 files，含新增 3 个回归）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功；`ctfkit-core version` → `2.0.1`；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.1 OK`；`--help` 已列出 `plan` / `solver` 与 `--attach` 别名；`plan --desc ... --attach <missing>` 正确进入文件方向校验而非「未知参数」。
+- **真机验收（PC-20261228QECA，2027-01-01）**：MSI 静默安装 exit 0（401 files / 30,021,303 B，安装至 `C:\Program Files\CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.1 / axiuci`、ProductCode `{16F23093-3A36-4C73-B99E-A29FCEE849F3}`；安装目录 manifest 与仓库字节一致（SHA-256 `3D0F4F13…AD13F3C5`）；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0`、正常响应；release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0" manifest-check` → `schema=2 tools=347 packages=14 version=2.0.1 OK`。验收记录与日志见项目目录 `screenshots_v2.0.1_accept/`。
+- **发布**：`v2` 分支提交推送并打 `v2.0.1` tag，发布 GitHub Release `v2.0.1` 补丁版（patch，`prerelease=false`；MSI + 14 zip + SHA256SUMS.txt 共 16 附件）；未动 `main`。
 
 ## 2.0.0 正式版 — 首个 2.0 正式版收口
 
@@ -385,18 +397,18 @@ python3 tests/test_r29_lab.py && python3 tests/test_manifest.py
 
 ## 版本与发布规则
 
-- 当前版本：**2.0.0（正式版）**（首个 2.0 正式版：在 rc2 的 347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包与 20 题真题回归（含 3 个真题修复）基础上收口版本，完成全量测试、Windows MSI/14 包打包、安装/界面入口/安装目录资源/卸载真机验收并发布正式版；功能范围覆盖 rc1 及后续全部能力——原生保存/打开对话框、报错注入 `sqli_err`、反射型 XSS `xss`、NoSQL/CRLF/HDR、AI 助手 / AI Security 工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排、按需方向包 / 离线全量包、手动做题 / 靶场入口与 VulnLab 首页优化、算法引擎 + 通用 Plan 视图 + Codex × Harness GUI + NPU 可选后端）。
-- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0（当前） → 2.1.0-beta1`。
-- 已在关键节点打标签并发布安装包；**`v2` 分支已推送并发布 `v2.0.0` GitHub 正式版（非 prerelease；Windows MSI `CTFkit-2.0.0-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；rc1 / rc2 历史发布记录保留在下方。
+- 当前版本：**2.0.1（补丁版 patch）**（在 2.0.0 正式版（347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / 20 题真题回归）基础上累计修复 3 个 bug：全局输入纯题目描述清空旧目标/附件、语义先验权重 0 不再被重置、CLI 帮助补齐 `plan`/`solver` 与 `--attach` 别名；Rust 64 passed / 前端 61 passed / 真题回归 20/20，Windows MSI + 14 包重新打包并发布补丁版）。
+- 推进节奏：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1（当前，补丁版） → 2.1.0-beta1`。
+- 已在关键节点打标签并发布安装包；**`v2` 分支已推送并发布 `v2.0.1` GitHub 补丁版（非 prerelease；Windows MSI `CTFkit-2.0.1-x64.msi` + 14 个 zip + SHA256SUMS.txt），未动 main**；`v2.0.0` 正式版与 rc1 / rc2 历史发布记录保留在下方。
 - 2.0.x 正式版的 bug 修复沿用「累计 3 个 bug 再统一升 patch 并发布」；beta/canary/rc 与关键功能节点例外（rc2 同时包含 3 个真题修复与 rc1 后续功能）。
-- 如需复现 2.0.0 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.0.0 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。
+- 如需复现 2.0.1 发布件：`python v2\packaging\build_release_packages.py --out releases_v2.0.1 --write-manifest-hashes` → `python v2\manifest\build_manifest_v2.py` → `python v2\packaging\stage_msi_resources.py` → `cd v2\app && npm run tauri build -- --bundles msi`；发布目录内 `SHA256SUMS.txt` 覆盖 MSI 与 14 个 zip。
 
 ## 已知限制
 
 - `src-tauri` 未在 VM 编译（缺 WebKitGTK/GTK 系统库）；Tauri 新增 `plan_*` / `solver_*` 命令与高 DPI UI 需 Windows 真机验收。
-- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.0` 并完成真机验收：安装版窗口标题 `CTFkit 2.0`、安装目录 manifest（`version=2.0.0 / 347 工具 / 14 包 / 0 空哈希`，SHA-256 `6E02B4F0…7BB3C8277`）与仓库一致，真实鼠标点击复验 Plan / 手动做题 / 靶场 / AI 安全入口，安装目录资源 7 个 Plan 场景（3 真题修复 + 4 新 Web 链）全部 PASS，静默卸载后 1.13.4 保留；详见 `screenshots_v2.0.0_accept/REPORT.md`。rc1 / rc2 的历史安装与验收记录保留在「2.0.0-rc1 / 2.0.0-rc2 打包与发布」及 `screenshots_rc1_msi/REPORT.md`、`screenshots_rc2_accept/REPORT.md`。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本；开发调试可用 `beta5\ctfkit-beta5\v2\app\src-tauri\target\debug\ctfkit-app.exe`（配合 `v2\app` 的 `npm run dev` 1420 端口），日常使用请安装发布页的 MSI。
+- Windows 本地 clone `beta5\ctfkit-beta5` 已同步 `2.0.1` 并完成安装验收：安装版窗口标题 `CTFkit 2.0`、ARP `2.0.1`、安装目录 manifest（`version=2.0.1 / 347 工具 / 14 包 / 0 空哈希`，SHA-256 `3D0F4F13…AD13F3C5`）与仓库一致，release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0" manifest-check` 通过；2.0.0 时期的历史真机验收记录与截图保留在 `screenshots_v2.0.0_accept/REPORT.md`，2.0.1 验收日志见 `screenshots_v2.0.1_accept/`。rc1 / rc2 的安装与验收记录保留在「2.0.0-rc1 / 2.0.0-rc2 打包与发布」及 `screenshots_rc1_msi/REPORT.md`、`screenshots_rc2_accept/REPORT.md`。旧 beta1 clone `ctfkit_v2_local\ctfkit` 保留为历史副本；开发调试可用 `beta5\ctfkit-beta5\v2\app\src-tauri\target\debug\ctfkit-app.exe`（配合 `v2\app` 的 `npm run dev` 1420 端口），日常使用请安装发布页的 MSI。
 - 靶场历史进度文件按旧 LabManager 约定位于 `scripts/web/lab_progress.json`，新 Tauri `lab_start` 使用相同 cwd（`scripts/web`）；若从仓库根手动运行 `vuln_lab.py`，进度/错题文件会落在当前 cwd，请注意保持同一工作目录。
 - LLM 反思默认关闭，真实远端 LLM 仅按 OpenAI 兼容协议对接（VM 用本地 mock 验证）；本机未装 sympy，仅验证缺失提示。
 - 时间盲注整链约 90–100s（预算 180s 内），接近体验上限，后续可并行加速。
-- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；`2.0.0` 的 `manifest.v2.json` 14 个包 `sha256` 已全部回填并与 `releases_v2.0.0` 内 14 个 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
+- 插件包下载 / SHA-256 校验 / 本地缓存 / 离线导入 / 卸载已接入；`2.0.1` 的 `manifest.v2.json` 14 个包 `sha256` 已全部回填并与 `releases_v2.0.1` 内 14 个 zip 实测一致，下载/离线导入后均走同一校验流程；`sha256` 缺失时仍会禁用下载并提示手动提供校验值（便于后续节点/自定义包）。当前 347 个工具仍随仓库内置，按需包缓存用于离线分发与后续扩展加载。
 - 原生保存 / 打开对话框、报错注入链 `sqli_err` 与反射型 XSS 链 `xss` 已随 `2.0.0-rc1` 接入；NoSQL / CRLF / HDR 三条链、AI 助手 / AI Security 攻防工作台、Reverse/Pwn/Crypto/Misc/Traffic 本地文件 Plan 编排与 20 题真题回归集（含 3 个真题修复）随 `2.0.0-rc2` 纳入并随 **`2.0.0` 正式版**发布（347 工具 / 98 契约 / 15 条 Web 链 + 7 条文件链）；旧 1.x 数据导入、`auto_scan` 纳入链尚未接；XSS 链的盲打/管理员外带场景需通过 `--payload` 自定义回调载荷，默认全自动面向反射型/响应含 flag 的题；代码签名/自动更新为后续范围（2.0.0 打包、MSI、按需包附件与 GitHub 正式版发布已完成）。

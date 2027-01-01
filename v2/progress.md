@@ -3,9 +3,26 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.0.0`（正式版）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0（当前，正式版） → 2.1.0-beta1`
-- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**2.0.0 已完成 Windows MSI + 14 个方向/离线包打包、全量测试 + 安装/界面入口/安装目录资源/卸载真机验收并发布 `v2.0.0` GitHub 正式版（2026-12-31）**
+- 当前版本：`2.0.1`（补丁版 patch）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1（当前，补丁版） → 2.1.0-beta1`
+- 发布策略：关键节点才发预发布 + 安装包；2.0.x 正式版沿用「累计 3 个 bug 再统一升 patch」；**2.0.1 已完成 3 个 bug 修复、Windows MSI + 14 个方向/离线包打包、全量测试、真题回归 20/20、安装/启动/安装目录资源真机验收并发布 `v2.0.1` GitHub 补丁版（2027-01-01）**
+
+## 2027-01-01 · 2.0.1 补丁版节点：3 个真实 bug 修复、全量回归与 Windows MSI/14 包发布
+
+### 本轮完成（累计 3 个 bug 统一升 patch）
+- **bug 1 · 全局输入纯描述误带旧目标/附件**：`v2/app/src/lib/store.svelte.ts` 的 `startPlanFromGlobal` 原先仅在解析到 target/attachment 时互斥清空；纯题目描述分支保留 `PlanView` 默认靶场 URL 或上次附件，`startPlan` 先对默认 `http://127.0.0.1:8899/vuln/get?id=1` 走 `check_target` 授权/探测。现增加 else 分支同时清空 `planTarget` / `planAttachment`，纯描述独立生成 Plan。新增 `v2/app/src/lib/regression-201.test.ts`（`plan_start` 收到 target/attachment 为空且不调用 `check_target`）。
+- **bug 2 · 语义先验权重 0 被重置为 0.05**：`store.svelte.ts` `normalizeNpuConfig` 原先 `Number(this.semanticWeight) || 0.05` 把合法值 0 当缺省；现用有限数判断 + 钳制（0 保留并落盘，NaN/空值回退 0.05，上限 0.05），`llmTimeout` 同步改为空值回退 30、数值钳制 3–300。回归测试覆盖 0 / NaN / 0.2。
+- **bug 3 · CLI 帮助漏列与别名不一致**：`v2/core/src/main.rs` `usage_text()` 补齐已有 `plan` / `solver` 子命令与参数说明，支持文档中的 `--attach` 作为 `--attachment` 别名；新增 `usage_lists_all_subcommands_and_plan_aliases` 单测；`v2/docs/ARCHITECTURE.md` §13.3 CLI 行同步。
+- **版本统一**：前端 `package.json` / `package-lock.json` / `mock.ts` / `TopBar` / `layout.test.ts`，Tauri `Cargo.toml` / `Cargo.lock` / `tauri.conf.json` / `lib.rs`（`save_zip` 默认名与启动日志改为读取 `CARGO_PKG_VERSION`），Rust core `Cargo.toml` / `Cargo.lock` / `lib.rs` / `invariants.rs`，`build_manifest_v2.py`、`build_release_packages.py` 全部统一为 `2.0.1`。
+- **Manifest 与发布件**：`manifest.v2.json` 为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.1`**（SHA-256 `3D0F4F13E8C2DBB54620D99B1E92C73A9ABC71361519C6A74C776EDCAD13F3C5`），14 包 `sha256` 全部回填且与 `releases_v2.0.1` 内 zip 一致；`releases_v2.0.1/CTFkit-2.0.1-x64.msi`（8,647,312 B，SHA-256 `17c88355aeba678d43d27cadf502487f231588fb7f8052a13d762b7ff0a4bcd2`）+ 14 个 `ctfkit-2.0.1-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行）。
+- **真机验收（PC-20261228QECA）**：MSI 静默安装 exit 0（401 files / 30,021,303 B，`C:\Program Files\CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.1 / axiuci`、ProductCode `{16F23093-3A36-4C73-B99E-A29FCEE849F3}`；安装目录 manifest 与仓库字节一致；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0`；release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0" manifest-check` → `schema=2 tools=347 packages=14 version=2.0.1 OK`。日志见项目目录 `screenshots_v2.0.1_accept/`。
+
+### 验证（Windows 本机，2027-01-01）
+- **真题回归**：20/20 PASS，asset 26 files / 5,395,998 B，23.06s。
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **37 lib unit + 1 CLI unit + 26 invariants = 64 passed / 0 failed**（invariants 130.22s）。
+- **前端**：`npm test -- --run` → **61 passed（7 files，49.85s，含新增 3 个回归）**；`npm run check` → **0 errors / 24 warnings**；`npm run build` 成功。
+- **CLI/Manifest**：`ctfkit-core version` → `2.0.1`；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.1 OK`；`--help` 列出 `plan` / `solver` 与 `--attach` 别名；`plan --desc ... --attach <missing>` 进入文件方向校验而非未知参数。
+- **发布**：`v2` 分支提交推送并打 `v2.0.1` tag，发布 GitHub Release `v2.0.1` 补丁版（`prerelease=false`；MSI + 14 zip + SHA256SUMS.txt 共 16 附件），未动 `main`。
 
 ## 2026-12-31 · 2.0.0 正式版节点（首个 2.0 正式版）：版本收口、全量回归、Windows MSI/14 包与真机验收
 

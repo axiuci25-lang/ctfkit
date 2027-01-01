@@ -308,7 +308,7 @@ Plan {
 9. 持久化/导出：`plan_sync_from_actions` 把 Runner 动作回填节点/假设；`.ctfkit/plan.json`；writeup 增「通用 Plan（算法引擎）」段（状态/识别/预算/算法/公式/候选假设表/步骤/反思）；runner/CLI/Tauri 共用同一 `Session` API。
 
 ### 13.3 CLI 与 Tauri 对应
-- CLI：`ctfkit-core [--repo DIR] plan --url URL [--attach FILE] [--type auto|web|10链] [--desc TEXT] [--authorize] [--budget-requests N] [--budget-seconds N] [--choose option_id ...] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]`；`solver --probe | --spec JSON`。
+- CLI：`ctfkit-core [--repo DIR] plan --url URL [--attachment FILE，别名 --attach] [--type auto|web|链名|本地文件链] [--desc TEXT] [--authorize | --authorize-scan] [--budget-requests N] [--budget-seconds N] [--parallel N] [--candidates N] [--opt key=value ...] [--choose option_id ...] [--export-exp] [--writeup] [--zip PATH] [--out DIR] [--json]`；`solver --probe | --spec JSON | --json JSON`。
 - Tauri：`plan_start/plan_resume/plan_choose/plan_select_hypothesis/plan_resume_node/plan_rerun_node/plan_adjust_priority/plan_set_budget/plan_llm_config/solver_probe/solver_solve`（均为 `rename_all="snake_case"`）。
 
 ## 14. Raycast 风 GUI 设计系统（`v2/app`）
@@ -432,3 +432,10 @@ Plan {
 - **打包产物**：`releases_v2.0.0/CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行）。
 - **真机验收（PC-20261228QECA，2026-12-31）**：MSI 静默安装 exit 0（401 files / 30,023,130 B，安装至 `C:\Program Files\CTFkit 2.0`，与 `CTFkit 1.13.4` 并存）；ARP `CTFkit 2.0 / 2.0.0 / axiuci`、ProductCode `{E356F773-6D28-4A35-B579-237140782ABE}`；安装目录 manifest 与仓库字节一致；干净 PATH 启动安装版，窗口标题 `CTFkit 2.0`、正常响应；真实鼠标点击复验 Plan / 手动做题（347 工具）/ 靶场（54 关 + 7 真题精选，未启动态）/ AI 安全（20 工具）；用 release `ctfkit-core --repo "C:\Program Files\CTFkit 2.0"` 跑安装目录资源端到端 **7/7 PASS**（miniRSA `picoCTF{n33d_a_lArg3r_e_ccaa7776}`、caesar `picoCTF{crossingtherubiconzaqjsscr}`、reverse_cipher `done` 无 flag、NoSQL `flag{s2_nosql_regex_drawer}`、CRLF `flag{s2_crlf_boss_header}`、LDAP `flag{s2_hdr_ldap_bypass}`、XPath `flag{s2_hdr_xpath_bypass}`）；静默卸载 exit 0，安装目录/CTFkit 2.0 ARP/快捷方式移除，8899 无监听，1.13.4 保留。验收截图与报告：项目目录 `screenshots_v2.0.0_accept/REPORT.md`。
 - **发布**：推送 `v2` 分支并打 `v2.0.0` tag，发布 GitHub Release `v2.0.0` 正式版（`prerelease=false`，MSI + 14 zip + SHA256SUMS.txt 共 16 附件）；未动 `main`。2.0.x 后续沿用修满 3 个 bug 再统一升 patch。
+
+### 17.10 2.0.1 补丁版 — 3 个真实 bug 修复
+- **全局输入纯描述清旧目标/附件**：`store.svelte.ts` `startPlanFromGlobal` 在解析结果既无 target 也无 attachment（纯题目描述）时清空 `planTarget` 与 `planAttachment`，防止默认 `http://127.0.0.1:8899/vuln/get?id=1` 或上次附件残留触发 `check_target` 授权/请求；`regression-201.test.ts` 锁定 `plan_start` 输入与不调用 `check_target`。
+- **语义先验权重 0 合法值**：`normalizeNpuConfig` 改为有限数判断 + 钳制，权重 0 保留并落盘、NaN/空值回退 0.05、上限 0.05；`llmTimeout` 空值回退 30、数值钳制 3–300。保留 `0` 与 `0.2`、NaN 三组回归测试。
+- **CLI 帮助与别名**：`main.rs` `usage_text()` 补齐 `plan` / `solver` 子命令与参数说明，`plan` 支持 `--attach` 别名；`ARCHITECTURE.md` §13.3 同步；新增二进制单测 `usage_lists_all_subcommands_and_plan_aliases`。
+- **版本/发布**：全部版本号、manifest/打包脚本统一 `2.0.1`，`manifest.v2.json` 为 347 工具 / 98 契约 / 22 题型 / 14 包（14 个包 SHA-256 回填，manifest SHA-256 `3D0F4F13…AD13F3C5`）；`releases_v2.0.1/CTFkit-2.0.1-x64.msi`（8,647,312 B，SHA-256 `17c88355aeba678d43d27cadf502487f231588fb7f8052a13d762b7ff0a4bcd2`）+ 14 个 zip（总 2,605,511 B）+ `SHA256SUMS.txt`（15 行）。
+- **验证（Windows 本机，2027-01-01）**：真题回归 20/20 PASS（23.06s）；Rust 全量 **37 lib unit + 1 CLI unit + 26 invariants = 64 passed / 0 failed**（invariants 130.22s）；前端 `vitest` **61 passed（7 files）**、`svelte-check` **0 errors / 24 warnings**、`vite build` 成功；`manifest-check` → `schema=2 tools=347 packages=14 version=2.0.1 OK`；MSI 静默安装 exit 0（401 files / 30,021,303 B，ARP `2.0.1`），安装目录 manifest 与仓库一致，安装版启动窗口标题 `CTFkit 2.0`，安装目录资源 `manifest-check` 通过；发布 GitHub Release `v2.0.1` 补丁版，未动 `main`。

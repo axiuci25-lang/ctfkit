@@ -576,7 +576,8 @@ fn save_zip(state: tauri::State<'_, AppState>, dest: String) -> Result<PathRespo
     state.with_session(|s| {
         let path = if dest.trim().is_empty() {
             std::env::temp_dir().join(format!(
-                "ctfkit-2.0.0-pack-{}.zip",
+                "ctfkit-{}-pack-{}.zip",
+                env!("CARGO_PKG_VERSION"),
                 chrono::Local::now().format("%Y%m%d-%H%M%S")
             ))
         } else {
@@ -1044,7 +1045,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 fit_window_to_work_area(&window);
             }
-            println!("[ctfkit] 2.0.0 启动；AI Key 存储后端: {backend}");
+            println!("[ctfkit] {} 启动；AI Key 存储后端: {backend}", env!("CARGO_PKG_VERSION"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
