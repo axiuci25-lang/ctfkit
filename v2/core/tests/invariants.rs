@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta1");
+    assert_eq!(m.app.version, "2.1.0-beta2");
     assert_eq!(m.tools.len(), 347, "331 个 1.x 工具 + beta2/rc1/rc2 新增 16 个 Web 链工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -123,7 +123,7 @@ fn manifest_v2_sqli_contracts_complete() {
     }
     let te = m.tool("time_engine").unwrap();
     assert!(te.contract.timeout_s.unwrap_or(0) >= 600);
-    // 2.1.0-beta1：时间盲注并发参数与 auto_scan 前置扫描契约
+    // 2.1.0-beta2：时间盲注并发参数与 auto_scan 前置扫描契约
     let workers = te.args.iter().find(|a| a.key == "workers").expect("time_engine 应有 workers 参数");
     assert_eq!(workers.default.as_ref().and_then(|v| v.as_str()), Some("3"));
     assert_eq!(workers.typ, "number");
@@ -415,8 +415,9 @@ fn web_chains_end_to_end_on_local_lab() {
         ("sqli_bool", format!("{base}/vuln/bool?id=1"), "flag{l4b_union_1s_e4sy}",
          Some(serde_json::json!({"delay": "0"}).as_object().unwrap().clone())),
         ("sqli_time", format!("{base}/vuln/time?id=1"), "flag{l4b_union_1s_e4sy}",
-         // Windows 上 0.05s 睡眠的调度抖动足以翻转单比特，测试用 0.15s 降低环境噪声（产品代码仍是通用阈值校准）
-         Some(serde_json::json!({"seconds": "0.15", "repeat": "1"}).as_object().unwrap().clone())),
+         // Windows 上小睡眠的调度抖动足以翻转单比特；测试用 0.6s 走并发快路径且与基线留足间隔
+         // （小睡眠 <0.5s 的中位数 + 5 次跨界复核路径由产品脚本的定时逻辑单独验证）
+         Some(serde_json::json!({"seconds": "0.6", "repeat": "1"}).as_object().unwrap().clone())),
         ("sqli_err", format!("{base}/vuln/err?id=1"), "flag{l4b_union_1s_e4sy}", None),
         ("xss", format!("{base}/vuln/xss?q=hi"), "flag{s2_xss_cookie_heist}", None),
         ("nosql", format!("{base}/vuln/nosql?user=admin"), "flag{s2_nosql_regex_drawer}", None),

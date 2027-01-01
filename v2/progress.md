@@ -3,9 +3,25 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta1`（次版本预发布 minor）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1（当前，次版本预发布） → 2.1.0-beta2（C 环境探测与更新） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，2.0.x 正式版补丁沿用「累计 3 个 bug 再统一升 patch」；**2.1.0-beta1 已完成 A 做题档案/1.x 导入 + B 时间盲注并行/auto_scan 纳入 Plan/真题回归 30 题，全量测试、Windows MSI + 14 包打包、真机安装/档案导入验收并发布 `v2.1.0-beta1` GitHub 预发布（2027-01-01）**
+- 当前版本：`2.1.0-beta2`（次版本预发布 minor）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2（当前，C 环境探测与更新） → 2.1.0-beta3（D Reverse + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，2.0.x 正式版补丁沿用「累计 3 个 bug 再统一升 patch」；**2.1.0-beta2 已完成 C 环境探测与更新（envprobe / update / Tauri 命令 / 设置第 6 页签与 TopBar 徽标）、时间盲注小睡眠稳健性修复，全量测试、Windows MSI + 14 包打包与真机验收并发布 `v2.1.0-beta2` GitHub 预发布（2027-01-01）**
+
+## 2027-01-01 · 2.1.0-beta2 次版本预发布：C 环境探测与更新
+
+### 本轮完成
+- **C1 Rust 环境探测 `v2/core/src/envprobe.rs`**：只读探测 Python、Node.js、curl、GCC/G++/GDB/objdump/make/Java/Git（Unix 另含 readelf）与 10 个 Python 依赖（z3-solver/sympy/pwntools/capstone/pycryptodome 核心，numpy/onnxruntime/openvino/openvino-genai/tokenizers 可选），Python 依赖用一次子进程 `find_spec` + `importlib.metadata.version` 批量探测；缺失项按平台生成 Windows winget / macOS brew / Linux apt 安装命令，核心 Python 包缺失聚合 `python -m pip install ...`；`EnvReport/EnvItem/EnvCategory/EnvSummary`；Windows 版本用 `cmd /U /C ver` UTF-16LE 解码避免中文系统乱码，二进制路径不截断；5 单测；CLI 新增 `ctfkit-core env`。
+- **C2 Rust 更新检查/下载 `v2/core/src/update.rs`**：SemVer + 预发布通道（beta2<beta10<正式版）、GitHub Releases API（系统 curl）、6 小时本地缓存（原子写；失败回退旧缓存并标错误）、MSI 资产选择（x64 + ctfkit 优先）、GitHub 官方域名 HTTPS 校验（`api.github.com` 仅 releases/assets 资产端点）、文件名净化、SHA-256 校验（`finalize_download` 不匹配或校验格式无效均清理 `.partial`）、已有目标哈希匹配复用；`UpdateAsset` 同时记录 `url` 与 `api_url`，下载优先走 API 资产端点（`Accept: application/octet-stream`，规避本机 `github.com` 直链超时）；`download_update` 只下载校验不运行安装包/不提权；6 单测 + 真实 API 资产下载冒烟（8,786,576 B SHA-256 匹配、复用、错误摘要清理）；CLI 新增 `update-check [--include-prerelease|--stable] [--force] [--json]`。
+- **C3 Tauri 命令**：`AppState` 增加 `update_cache`（`CTFKIT_UPDATE_CACHE` → app_local_data_dir/update-cache.json → repo/v2/.update-cache.json）与 `download_dir`（`CTFKIT_DOWNLOAD_DIR` → app download_dir → repo/downloads）；注册 `env_probe`/`update_check`/`update_download`/`reveal_update_file`（校验文件在下载目录内；Windows 打开所在文件夹、macOS `open -R`、Linux `xdg-open`）。
+- **C3 前端环境与更新面板**：新增 `EnvironmentPanel.svelte` 并接入 `SettingsDialog` 第 6 页签「环境与更新」（应用版本与更新卡：当前/最新版本、缓存标记、时间、更新通道、检查更新、打开发布页、更新说明、下载 MSI、校验结果、打开所在文件夹、手动安装提示；本机运行环境：分类摘要、必需项齐全/缺失、Python 核心依赖补齐命令、三组环境项、缺失项安装提示/命令、逐项与分组复制、只读说明）；`store.svelte.ts` 增加 `SettingsTab='environment'`、`ctfkit.updatePrerelease`、启动后台探测/检查与全部方法；`TopBar.svelte` 增加更新「新」徽标与环境缺失徽标；`CommandPalette.svelte` 增加打开 环境与更新 / 检查应用更新 / 重新探测本机环境 3 条命令；`app.css` 徽标与状态按钮样式；`mock.ts` 环境报告与更新模拟；新增 `environment.test.ts` 4 测试。
+- **时间盲注稳健性**：`scripts/web/05_time/time_engine.py` 小睡眠改为 `small_sleep = sleep_secs < 0.5` 标志并保持串行；`ask()` 先取 3 次中位数，3 次跨界时补 2 次取 5 次中位数；`invariants.rs` 的 `sqli_time` 改用 `seconds=0.6, repeat=1` 覆盖并发快路径（192.20s 全量 invariants 通过）。
+- **版本/Manifest**：版本统一 `2.1.0-beta2`；manifest **347 工具 / 99 契约 / 14 包 / `2.1.0-beta2`**（14 包 SHA-256 全回填，14 zip 总 2,608,328 B）。
+
+### 验证（Windows 本机，2027-01-01）
+- **Rust 全量**：`cargo test --manifest-path v2\core\Cargo.toml -- --test-threads=1` → **51 lib unit + 1 CLI unit + 27 invariants = 79 passed / 0 failed**（invariants 184.00s）；`cargo check --manifest-path v2\app\src-tauri\Cargo.toml` 通过。
+- **前端**：`npm test -- --run` → **71 passed（9 files）**；`npm run check` → **0 errors / 27 warnings**；`npm run build` 成功。
+- **CLI 实测**：`ctfkit-core env` 本机 20 项（运行环境 3/3、CTF 工具链 4/7、Python 依赖 7/10，必需项 0 缺失，`os_version=Windows 10.0.26200.6584`，长路径完整）；`ctfkit-core update-check` 当前 `2.1.0-beta2` 已是最新（最新 Release `v2.1.0-beta1`，含预发布通道）。
+- **打包/真机验收/发布**：`releases_v2.1.0-beta2/CTFkit-2.1.0-beta2-x64.msi` 8,880,784 B / SHA-256 `6d3897fca1b5719ea962bbf001030bb5bf5a1b363d806344b630ba7653635268` + 14 zip + `SHA256SUMS.txt`（15 行，14 zip 总 2,608,328 B）。真机（PC-20261228QECA）静默覆盖安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{BD17CFB7-9F17-4AC1-BFD2-9DBFE9CE95C6}`），exe FileVersion/ProductVersion `2.1.0-beta2`，安装目录 manifest SHA-256 `700767bd57daf04a8392c9bdbe4921eb37a0d3fad1d080d1eae604c4064a2b77` 与仓库一致，`manifest-check` → `schema=2 tools=347 packages=14 version=2.1.0-beta2 OK`；GUI 实测设置 6 页签、环境与更新页真实探测与检查更新（当前 beta2 / 最新 beta1 / 通道切换仅正式版显示 v2.0.1）、核心缺项「核心 · 未安装」、单条/分组复制剪贴板校验、注入模拟新版缓存后的 TopBar「新」徽标/更新面板/下载校验复用路径（toast 8.38 MB SHA-256 校验通过、长路径换行、打开文件夹按钮）；静默卸载 exit 0 且保留 `CTFkit 1.13.4`，清理验收残留。`v2` 分支提交推送并打 tag `v2.1.0-beta2`，GitHub Release 预发布（16 附件）；未动 `main`。报告/截图/日志：项目目录 `screenshots_v2.1.0-beta2_accept/REPORT.md`。
 
 ## 2027-01-01 · 2.1.0-beta1 次版本预发布：A 做题档案/1.x 导入 + B 自动化提速 + 30 题真题回归
 

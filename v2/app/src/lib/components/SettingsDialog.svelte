@@ -8,6 +8,7 @@
     Brain,
     Cpu,
     Boxes,
+    Activity,
     Sun,
     Moon,
     Rows3,
@@ -20,12 +21,14 @@
     Plus,
     ShieldCheck
   } from 'lucide-svelte';
+  import EnvironmentPanel from './EnvironmentPanel.svelte';
 
   const tabs = [
     { id: 'appearance', label: '外观', icon: Palette },
     { id: 'budget', label: '算法预算', icon: Gauge },
     { id: 'llm', label: 'LLM / NPU', icon: Brain },
     { id: 'solver', label: '求解器 / 运行时', icon: Cpu },
+    { id: 'environment', label: '环境与更新', icon: Activity },
     { id: 'workspace', label: '工作区', icon: Boxes }
   ] as const;
 
@@ -51,7 +54,7 @@
         <nav class="settings-nav" aria-label="设置分类">
           {#each tabs as t (t.id)}
             {@const Icon = t.icon}
-            <button class="tab {app.settingsTab === t.id ? 'active' : ''}" onclick={() => (app.settingsTab = t.id)}>
+            <button class="tab {app.settingsTab === t.id ? 'active' : ''}" aria-current={app.settingsTab === t.id ? 'page' : undefined} onclick={() => app.openSettingsTab(t.id)}>
               <Icon size={14} /> {t.label}
             </button>
           {/each}
@@ -329,6 +332,8 @@
                 </div>
               {/if}
             </div>
+          {:else if app.settingsTab === 'environment'}
+            <EnvironmentPanel />
           {:else}
             <div class="setting-card">
               <div class="setting-card-title">当前临时工作区</div>
@@ -372,7 +377,7 @@
       </div>
     </div>
     <div class="dialog-foot">
-      <span class="field-hint grow">设置即时生效；外观、密度与 NPU 模型配置保存在本地，不上传。</span>
+      <span class="field-hint grow">设置即时生效；外观、密度、更新通道与 NPU 模型配置保存在本地，不上传。</span>
       <button class="btn btn-primary btn-sm" onclick={close}>完成</button>
     </div>
   </div>

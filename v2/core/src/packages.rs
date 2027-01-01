@@ -344,6 +344,11 @@ pub fn file_sha256(path: &Path) -> Result<String, String> {
 
 /// 通过系统 curl 下载（不经过 shell 拼接）；失败时清理半成品文件。
 pub fn http_download(url: &str, dest: &Path) -> Result<u64, String> {
+    http_download_with_accept(url, dest, None)
+}
+
+/// 同上，可附带一个 `Accept` 请求头（GitHub API 资产端点需 `application/octet-stream` 才会 302 到二进制）。
+pub fn http_download_with_accept(url: &str, dest: &Path, accept: Option<&str>) -> Result<u64, String> {
     validate_http_url(url)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("创建缓存目录失败: {e}"))?;
@@ -360,8 +365,11 @@ pub fn http_download(url: &str, dest: &Path) -> Result<u64, String> {
         "20",
         "--max-time",
         "600",
-        "-o",
-    ])
+    ]);
+    if let Some(a) = accept {
+        cmd.args(["-H", &format!("Accept: {a}")]);
+    }
+    cmd.arg("-o")
     .arg(dest)
     .arg(url)
     .stdin(Stdio::null())

@@ -57,6 +57,9 @@ fn usage_text() -> String {
             "         求解器探测（z3 / sympy）或按 JSON spec 求解，输出 JSON\n",
             "  manifest-check   校验 manifest v2 与 Web/SQLi 契约\n",
             "  probe            探测 Python / Node 运行时\n",
+            "  env              探测本机运行环境、CTF 工具链与 Python 依赖（输出 JSON）\n",
+            "  update-check [--include-prerelease | --stable] [--force] [--json]\n",
+            "               检查 GitHub Releases 最新版本（默认按当前版本通道；--force 绕过 6 小时缓存）\n",
             "  version          打印版本\n",
         ),
         ctfkit_core::VERSION
@@ -204,6 +207,65 @@ fn main() {
 
     match rest[0].as_str() {
         "version" => println!("ctfkit-core {}", ctfkit_core::VERSION),
+        "env" => {
+            let py = detect_python();
+            let report = ctfkit_core::envprobe::probe_environment(&py);
+            match serde_json::to_string_pretty(&report) {
+                Ok(s) => println!("{s}"),
+                Err(e) => {
+                    eprintln!("[!] 序列化环境探测结果失败：{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "update-check" => {
+            let mut include_prerelease = ctfkit_core::update::is_prerelease(ctfkit_core::VERSION);
+            let mut force = false;
+            let mut json_out = false;
+            for a in rest.iter().skip(1) {
+                match a.as_str() {
+                    "--include-prerelease" | "--prerelease" => include_prerelease = true,
+                    "--stable" => include_prerelease = false,
+                    "--force" => force = true,
+                    "--json" => json_out = true,
+                    other => {
+                        eprintln!("[!] update-check 未知参数：{other}");
+                        usage();
+                        std::process::exit(2);
+                    }
+                }
+            }
+            let cache = repo.join("v2/.update-cache.json");
+            let result = ctfkit_core::update::check_for_update(
+                ctfkit_core::VERSION,
+                include_prerelease,
+                force,
+                Some(&cache),
+                ctfkit_core::update::now_secs(),
+            );
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&result).unwrap_or_else(|_| "{}".into()));
+            } else if let Some(rel) = &result.release {
+                if result.update_available {
+                    println!(
+                        "发现新版本：v{}（当前 {}，通道：{}）\nRelease：{}\n下载：{}",
+                        rel.version,
+                        result.current_version,
+                        if include_prerelease { "含预发布" } else { "仅正式版" },
+                        rel.html_url,
+                        rel.asset.as_ref().map(|a| a.url.as_str()).unwrap_or("（无 MSI 附件）")
+                    );
+                } else {
+                    println!("已是最新：当前 {}（最新 v{}，通道：{}）", result.current_version, rel.version, if include_prerelease { "含预发布" } else { "仅正式版" });
+                }
+                if let Some(err) = &result.error {
+                    eprintln!("[!] {err}");
+                }
+            } else {
+                eprintln!("[!] {}", result.error.unwrap_or_else(|| "检查更新失败".into()));
+                std::process::exit(1);
+            }
+        }
         "manifest-check" => {
             let manifest = match ManifestV2::from_path(&manifest_path) {
                 Ok(m) => m,

@@ -6,6 +6,9 @@ import type {
   ArchiveEntry,
   BranchOption,
   DecisionPoint,
+  EnvCategory,
+  EnvItem,
+  EnvReport,
   Fact,
   Hypothesis,
   LabStatus,
@@ -18,12 +21,15 @@ import type {
   PlanInput,
   PlanNode,
   PluginPackage,
+  ReleaseInfo,
   RunRecord,
   RuntimeInfo,
   ScoreDetail,
   SqliOutcome,
   TargetDecision,
   ToolDef,
+  UpdateCheck,
+  UpdateDownload,
   WhitelistEntry,
   WorkspaceSnapshot
 } from './types';
@@ -32,24 +38,24 @@ import { looksLikeLocalFilePath } from './logic';
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.1.0-beta1',
+  version: '2.1.0-beta2',
   tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta1-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta1-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta2-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta2-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -837,7 +843,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.1.0-beta1'
+      version: '2.1.0-beta2'
     };
   }
 
@@ -2295,6 +2301,88 @@ export class MockBackend {
           model, provider, elapsed_ms: 320, usage: { prompt_tokens: 42, completion_tokens: 24 }
         } as T;
       }
+      case 'env_probe': {
+        const cur = DEMO_PACKAGES.version;
+        const items: EnvItem[] = [
+          { id: 'python', name: 'Python 3', category: 'runtime', required: true, found: true, version: 'Python 3.12.8 (mock)', binary: 'python' },
+          { id: 'node', name: 'Node.js', category: 'runtime', required: false, found: true, version: 'v22.11.0 (mock)', binary: 'node' },
+          { id: 'curl', name: 'curl', category: 'runtime', required: true, found: true, version: 'curl 8.9.1 (mock)', binary: 'curl' },
+          { id: 'gcc', name: 'GCC / gcc', category: 'toolchain', required: false, found: true, version: 'gcc 14.2.0 (mock)', binary: 'gcc' },
+          { id: 'g++', name: 'G++ / g++', category: 'toolchain', required: false, found: false, install_command: 'winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT', install_hint: '可选：安装 MinGW-w64 并确保 bin 目录在 PATH 中' },
+          { id: 'gdb', name: 'GDB 调试器', category: 'toolchain', required: false, found: false, install_command: 'winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT', install_hint: '可选：本地调试 Pwn、Reverse 工具时需要' },
+          { id: 'objdump', name: 'objdump', category: 'toolchain', required: false, found: false, install_command: 'winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT' },
+          { id: 'make', name: 'make', category: 'toolchain', required: false, found: false, install_command: 'winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT' },
+          { id: 'java', name: 'Java', category: 'toolchain', required: false, found: false, install_command: 'winget install -e --id EclipseAdoptium.Temurin.21.JDK' },
+          { id: 'git', name: 'Git', category: 'toolchain', required: false, found: true, version: 'git version 2.47.0.windows.1 (mock)', binary: 'git' },
+          { id: 'z3-solver', name: 'z3-solver', category: 'python', required: false, found: true, version: '4.13.4' },
+          { id: 'sympy', name: 'sympy', category: 'python', required: false, found: true, version: '1.13.3' },
+          { id: 'pwntools', name: 'pwntools', category: 'python', required: false, found: false, install_command: 'python -m pip install pwntools' },
+          { id: 'capstone', name: 'capstone', category: 'python', required: false, found: false, install_command: 'python -m pip install capstone' },
+          { id: 'pycryptodome', name: 'pycryptodome', category: 'python', required: false, found: true, version: '3.21.0' },
+          { id: 'numpy', name: 'numpy', category: 'python', required: false, found: true, version: '2.1.3' },
+          { id: 'onnxruntime', name: 'onnxruntime', category: 'python', required: false, found: true, version: '1.20.1' },
+          { id: 'openvino', name: 'openvino', category: 'python', required: false, found: false, install_hint: '可选加速组件：兼容版本组合见「LLM / NPU」页，暂不批量安装' },
+          { id: 'openvino-genai', name: 'openvino-genai', category: 'python', required: false, found: false, install_hint: '可选加速组件：兼容版本组合见「LLM / NPU」页，暂不批量安装' },
+          { id: 'tokenizers', name: 'tokenizers', category: 'python', required: false, found: true, version: '1.0.1' }
+        ];
+        const ok = items.filter((i) => i.found).length;
+        const requiredMissing = items.filter((i) => i.required && !i.found).length;
+        const categories: EnvCategory[] = [
+          { id: 'runtime', label: '运行环境', ok: items.filter((i) => i.category === 'runtime' && i.found).length, total: items.filter((i) => i.category === 'runtime').length },
+          { id: 'toolchain', label: 'CTF 工具链', ok: items.filter((i) => i.category === 'toolchain' && i.found).length, total: items.filter((i) => i.category === 'toolchain').length },
+          { id: 'python', label: 'Python 依赖', ok: items.filter((i) => i.category === 'python' && i.found).length, total: items.filter((i) => i.category === 'python').length }
+        ];
+        ret = {
+          app_version: cur, generated_at: now(), os: 'windows', os_version: 'Windows 11 (mock)', arch: 'x86_64', python: 'python',
+          items, categories,
+          summary: {
+            total: items.length, ok, missing: items.length - ok, required_missing: requiredMissing,
+            optional_missing: items.length - ok - requiredMissing, python_found: true,
+            python_packages_missing: items.filter((i) => i.category === 'python' && !i.found).length,
+            toolchain_missing: items.filter((i) => i.category === 'toolchain' && !i.found).length,
+            all_required_ok: requiredMissing === 0
+          },
+          pip_bundle_command: 'python -m pip install pwntools capstone'
+        } satisfies EnvReport;
+        break;
+      }
+      case 'update_check': {
+        const cur = DEMO_PACKAGES.version;
+        const rel: ReleaseInfo = {
+          tag: `v${cur}`, version: cur, name: `CTFkit 2.0 v${cur}`,
+          html_url: `https://github.com/axiuci25-lang/ctfkit/releases/tag/v${cur}`,
+          notes: '浏览器 Mock 环境：当前已是最新版本。桌面端会通过系统 curl 读取 GitHub Releases 并比较版本号。',
+          published_at: '2027-01-01T00:00:00Z',
+          prerelease: /-(alpha|beta|rc|canary)/i.test(cur),
+          asset: {
+            name: `CTFkit-${cur}-x64.msi`,
+            url: `https://github.com/axiuci25-lang/ctfkit/releases/download/v${cur}/CTFkit-${cur}-x64.msi`,
+            api_url: 'https://api.github.com/repos/axiuci25-lang/ctfkit/releases/assets/987654',
+            size: 8786576,
+            sha256: 'b'.repeat(64)
+          }
+        };
+        ret = {
+          ok: true, current_version: cur, latest_version: cur, update_available: false,
+          include_prerelease: Boolean(args.include_prerelease ?? true), release: rel,
+          checked_at: Math.floor(Date.now() / 1000), cached: false, error: null
+        } satisfies UpdateCheck;
+        break;
+      }
+      case 'update_download': {
+        const fileName = String(args.file_name ?? 'CTFkit-update-x64.msi');
+        ret = {
+          path: `C:\\Users\\Administrator\\Downloads\\${fileName}`,
+          file_name: fileName,
+          size: 8786576,
+          sha256: String(args.sha256 ?? 'b'.repeat(64)),
+          verified: Boolean(args.sha256)
+        } satisfies UpdateDownload;
+        break;
+      }
+      case 'reveal_update_file':
+        ret = null;
+        break;
       case 'probe_runtimes':
         ret = {
           python: { found: true, version: 'Python 3.12 (mock)', binary: 'python3' },

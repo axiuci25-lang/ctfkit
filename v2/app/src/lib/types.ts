@@ -637,3 +637,90 @@ export interface LabSubmitResult {
   progress?: LabProgress;
   mistake?: Record<string, unknown>;
 }
+
+// ---------------- 2.1.0-beta2（C）：环境探测与应用更新 ----------------
+
+export interface EnvItem {
+  id: string;
+  name: string;
+  /** runtime | toolchain | python */
+  category: string;
+  required: boolean;
+  found: boolean;
+  version?: string | null;
+  binary?: string | null;
+  install_command?: string | null;
+  install_hint?: string | null;
+}
+
+export interface EnvCategory {
+  id: string;
+  label: string;
+  ok: number;
+  total: number;
+}
+
+export interface EnvSummary {
+  total: number;
+  ok: number;
+  missing: number;
+  required_missing: number;
+  optional_missing: number;
+  python_found: boolean;
+  python_packages_missing: number;
+  toolchain_missing: number;
+  all_required_ok: boolean;
+}
+
+export interface EnvReport {
+  app_version: string;
+  generated_at: string;
+  os: string;
+  os_version?: string | null;
+  arch: string;
+  python: string;
+  items: EnvItem[];
+  categories: EnvCategory[];
+  summary: EnvSummary;
+  pip_bundle_command?: string | null;
+}
+
+export interface UpdateAsset {
+  name: string;
+  url: string;
+  /** GitHub API 资产端点（优先用于下载，需 Accept: application/octet-stream） */
+  api_url?: string | null;
+  size: number;
+  sha256?: string | null;
+}
+
+export interface ReleaseInfo {
+  tag: string;
+  version: string;
+  name: string;
+  html_url: string;
+  notes: string;
+  published_at: string;
+  prerelease: boolean;
+  asset?: UpdateAsset | null;
+}
+
+export interface UpdateCheck {
+  ok: boolean;
+  current_version: string;
+  latest_version?: string | null;
+  update_available: boolean;
+  include_prerelease: boolean;
+  release?: ReleaseInfo | null;
+  checked_at: number;
+  cached: boolean;
+  error?: string | null;
+}
+
+export interface UpdateDownload {
+  path: string;
+  file_name: string;
+  size: number;
+  sha256: string;
+  verified: boolean;
+}

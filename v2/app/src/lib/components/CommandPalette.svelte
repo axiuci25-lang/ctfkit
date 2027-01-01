@@ -60,6 +60,9 @@
     { id: 'toggle-density', title: `切换界面间距（当前：${app.density === 'compact' ? '紧凑' : '舒适'}）`, keywords: '间距 密度 紧凑 舒适 compact comfortable 外观', run: () => app.setDensity(app.density === 'compact' ? 'comfortable' : 'compact') },
     { id: 'toggle-motion', title: app.reduceMotion ? '开启动效' : '减少动效', keywords: '动效 动画 motion reduce 减少', run: () => app.toggleReduceMotion() },
     { id: 'settings', title: '打开设置', keywords: '设置 外观 主题 密度 预算 llm 求解器 工作区', run: () => (app.settingsOpen = true) },
+    { id: 'env-update', title: '打开 环境与更新', hint: app.updateInfo?.update_available ? `发现新版本 v${app.updateInfo.latest_version}` : '系统探测 / 缺失安装命令 / 检查更新', keywords: '环境 探测 更新 升级 版本 python node curl 工具链 安装命令 release', run: () => app.openSettingsTab('environment') },
+    { id: 'check-update', title: '检查应用更新', hint: app.updateInfo?.latest_version ? `当前 ${app.updateInfo.current_version} · 最新 ${app.updateInfo.latest_version}` : 'GitHub Releases · 6 小时缓存', keywords: '检查 更新 升级 版本 github release update', run: () => { app.settingsTab = 'environment'; app.settingsOpen = true; void app.checkUpdate(true, false); } },
+    { id: 'refresh-env', title: '重新探测本机环境', hint: app.envReport ? `${app.envReport.summary.ok}/${app.envReport.summary.total} 项就绪` : 'Python / Node / curl / 工具链 / 依赖', keywords: '环境 探测 重新 刷新 python node curl gcc gdb 工具链 依赖', run: () => { app.settingsTab = 'environment'; app.settingsOpen = true; void app.refreshEnv(true); } },
     { id: 'plugins', title: '打开 插件包', keywords: '插件 方向包 扩展包 github releases', run: () => (app.pluginOpen = true) }
   ]);
 
@@ -121,6 +124,9 @@
     'toggle-density': Rows3,
     'toggle-motion': ZapOff,
     settings: Settings2,
+    'env-update': Settings2,
+    'check-update': Download,
+    'refresh-env': Cpu,
     plugins: Puzzle
   };
 

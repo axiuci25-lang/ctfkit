@@ -18,7 +18,8 @@
     Flag,
     Bot,
     ShieldAlert,
-    Archive
+    Archive,
+    Download
   } from 'lucide-svelte';
 </script>
 
@@ -27,7 +28,7 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-beta1'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-beta2'}</span>
     </div>
     <nav class="view-nav" aria-label="工作台视图">
       <button
@@ -119,6 +120,21 @@
       onclick={() => app.toggleTheme()}
     >{#if app.theme === 'dark'}<Sun size={16} />{:else}<Moon size={16} />{/if}</button>
     <button class="icon-btn tb-btn" data-tip="插件包" aria-label="打开插件包" onclick={() => (app.pluginOpen = true)}><Puzzle size={15} /><span class="tb-label">插件</span></button>
-    <button class="icon-btn tb-btn" data-tip="设置（外观 / 预算 / LLM·NPU / 求解器）" aria-label="打开设置" onclick={() => (app.settingsOpen = true)}><Settings2 size={15} /><span class="tb-label">设置</span></button>
+    {#if app.updateInfo?.ok && app.updateInfo.update_available}
+      <button
+        class="icon-btn tb-btn status-btn update-available"
+        data-tip={`发现新版本 v${app.updateInfo.latest_version}（当前 v${app.updateInfo.current_version}）· 点击查看更新`}
+        aria-label="发现应用更新"
+        onclick={() => app.openSettingsTab('environment')}
+      ><Download size={15} /><span class="tb-label">更新</span><span class="tb-badge">新</span></button>
+    {:else if app.envReport && !app.envReport.summary.all_required_ok}
+      <button
+        class="icon-btn tb-btn status-btn env-missing"
+        data-tip={`环境探测：缺失 ${app.envReport.summary.required_missing} 个必需项 · 点击查看安装命令`}
+        aria-label="查看环境探测结果"
+        onclick={() => app.openSettingsTab('environment')}
+      ><ShieldAlert size={15} /><span class="tb-label">环境</span><span class="tb-badge warn">{app.envReport.summary.required_missing}</span></button>
+    {/if}
+    <button class="icon-btn tb-btn" data-tip="设置（外观 / 预算 / LLM·NPU / 求解器 / 环境与更新）" aria-label="打开设置" onclick={() => (app.settingsOpen = true)}><Settings2 size={15} /><span class="tb-label">设置</span></button>
   </div>
 </header>

@@ -1,6 +1,6 @@
 [package]
 name = "ctfkit-core"
-version = "2.1.0-beta1"
+version = "2.1.0-beta2"
 edition = "2021"
 description = "CTFkit 2.0 core: workspace, fact blackboard, manifest v2, policy whitelist, runner, SQLi solver"
 license = "MIT-NC"

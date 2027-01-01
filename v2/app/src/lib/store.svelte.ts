@@ -10,6 +10,7 @@ import type {
   AppView,
   ArchiveEntry,
   Artifact,
+  EnvReport,
   LabChallenge,
   LabChallengesResponse,
   LabNext,
@@ -30,6 +31,8 @@ import type {
   SqliOutcome,
   TargetDecision,
   ToolDef,
+  UpdateCheck,
+  UpdateDownload,
   WebChain,
   WorkspaceSnapshot
 } from './types';
@@ -50,7 +53,7 @@ export interface Toast {
   text: string;
 }
 
-type SettingsTab = 'appearance' | 'budget' | 'llm' | 'solver' | 'workspace';
+type SettingsTab = 'appearance' | 'budget' | 'llm' | 'solver' | 'environment' | 'workspace';
 
 const LS = {
   theme: 'ctfkit.theme',
@@ -58,7 +61,8 @@ const LS = {
   infoDensity: 'ctfkit.infoDensity',
   reduce: 'ctfkit.reduceMotion',
   budget: 'ctfkit.budget',
-  npu: 'ctfkit.npu'
+  npu: 'ctfkit.npu',
+  updatePrerelease: 'ctfkit.updatePrerelease'
 };
 
 function readLS(key: string): string | null {
@@ -82,6 +86,18 @@ class AppState {
   manifest = $state<ManifestInfo | null>(null);
   runtimes = $state<RuntimeInfo | null>(null);
   solverProbeResult = $state<SolverProbe | null>(null);
+  // 2.1.0-beta2（C）：环境探测 / 应用更新
+  envReport = $state<EnvReport | null>(null);
+  envProbing = $state(false);
+  envError = $state<string | null>(null);
+  updateInfo = $state<UpdateCheck | null>(null);
+  updateChecking = $state(false);
+  updateError = $state<string | null>(null);
+  updateDownloading = $state(false);
+  updateDownloadResult = $state<UpdateDownload | null>(null);
+  updateDownloadError = $state<string | null>(null);
+  /** 是否检查预发布版本（beta/rc 构建默认开启；正式版默认只看正式 Release） */
+  updateIncludePrerelease = $state(true);
   ready = $state(false);
   busy = $state(false);
   browserDemo = $state(!isTauri());
@@ -467,6 +483,10 @@ class AppState {
       ]);
       this.snapshot = snap;
       this.manifest = info;
+      const savedChannel = readLS(LS.updatePrerelease);
+      this.updateIncludePrerelease = savedChannel === null
+        ? /-(alpha|beta|rc|canary)/i.test(info?.version ?? '')
+        : savedChannel === '1';
       this.runtimes = rt;
       this.solverProbeResult = rt?.solver ?? null;
       this.tools = Array.isArray(tools) ? tools : [];
@@ -486,6 +506,9 @@ class AppState {
       this.ready = true;
       void this.refreshAiKeyStatus();
       await this.refreshPackages(false);
+      // 2.1.0-beta2：启动后台环境探测与更新检查（走缓存，不阻塞 UI、不自动下载）
+      void this.refreshEnv(false);
+      void this.checkUpdate(false, true);
       this.handleLayout(typeof window !== 'undefined' ? window.innerWidth : 1440);
     } catch (e) {
       this.toast('err', `初始化失败：${errorText(e)}`);
@@ -1691,6 +1714,128 @@ class AppState {
       this.toast('ok', this.llmEnabled ? label : '已关闭 LLM/模型增强，算法引擎独立运行');
     } catch (e) {
       this.toast('err', `保存 LLM 配置失败：${errorText(e)}`);
+    }
+  }
+
+  // ---------------- 2.1.0-beta2（C）：环境探测 / 应用更新 ----------------
+
+  /** 打开设置中指定页签；环境与更新页会按需触发一次探测。 */
+  openSettingsTab(tab: SettingsTab = 'environment') {
+    this.settingsTab = tab;
+    this.settingsOpen = true;
+    if (tab === 'environment' && !this.envReport && !this.envProbing) void this.refreshEnv(false);
+  }
+
+  async refreshEnv(showToast = true) {
+    if (this.envProbing) return;
+    this.envProbing = true;
+    this.envError = null;
+    try {
+      const r = await invokeCmd<EnvReport>('env_probe', {});
+      this.envReport = r;
+      if (showToast) {
+        const s = r.summary;
+        this.toast(s.required_missing ? 'warn' : 'ok', `环境探测完成：${s.ok}/${s.total} 项就绪${s.required_missing ? ` · 缺失必需项 ${s.required_missing}` : ''}`);
+      }
+    } catch (e) {
+      this.envError = errorText(e);
+      if (showToast) this.toast('err', `环境探测失败：${this.envError}`);
+    } finally {
+      this.envProbing = false;
+    }
+  }
+
+  async checkUpdate(force = true, silent = false) {
+    if (this.updateChecking) return;
+    this.updateChecking = true;
+    this.updateError = null;
+    try {
+      const res = await invokeCmd<UpdateCheck>('update_check', {
+        force,
+        include_prerelease: this.updateIncludePrerelease
+      });
+      this.updateInfo = res;
+      if (res.error) this.updateError = res.error;
+      if (!silent) {
+        if (!res.ok) this.toast('warn', res.error ?? '检查更新失败');
+        else if (res.update_available) this.toast('ok', `发现新版本 v${res.latest_version}（当前 ${res.current_version}）`);
+        else this.toast('ok', `已是最新版本（当前 ${res.current_version}）`);
+      }
+    } catch (e) {
+      this.updateError = errorText(e);
+      if (!silent) this.toast('err', `检查更新失败：${this.updateError}`);
+    } finally {
+      this.updateChecking = false;
+    }
+  }
+
+  async setUpdateChannel(includePrerelease: boolean) {
+    this.updateIncludePrerelease = includePrerelease;
+    writeLS(LS.updatePrerelease, includePrerelease ? '1' : '0');
+    this.updateDownloadResult = null;
+    this.updateDownloadError = null;
+    await this.checkUpdate(true, false);
+  }
+
+  async downloadUpdate() {
+    const asset = this.updateInfo?.release?.asset;
+    if (this.updateDownloading) return;
+    if (!asset) {
+      this.toast('warn', '该 Release 没有可下载的 Windows MSI 安装包');
+      return;
+    }
+    this.updateDownloading = true;
+    this.updateDownloadError = null;
+    try {
+      const res = await invokeCmd<UpdateDownload>('update_download', {
+        url: asset.api_url || asset.url,
+        file_name: asset.name,
+        sha256: asset.sha256 ?? null
+      });
+      this.updateDownloadResult = res;
+      this.toast('ok', res.verified
+        ? `安装包已下载并通过 SHA-256 校验（${formatBytes(res.size)}）`
+        : `安装包已下载（${formatBytes(res.size)}，上游未提供校验值）`);
+    } catch (e) {
+      this.updateDownloadError = errorText(e);
+      this.toast('err', `下载更新失败：${this.updateDownloadError}`);
+    } finally {
+      this.updateDownloading = false;
+    }
+  }
+
+  async revealUpdateFile() {
+    const path = this.updateDownloadResult?.path;
+    if (!path) return;
+    try {
+      await invokeCmd('reveal_update_file', { path });
+    } catch (e) {
+      this.toast('err', `打开下载目录失败：${errorText(e)}`);
+    }
+  }
+
+  /** 复制文本到剪贴板（Tauri / 浏览器 / 单测环境均容错），并给出 toast 反馈。 */
+  async copyText(text: string, okMessage = '已复制到剪贴板') {
+    if (!text.trim()) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+        ta.remove();
+        if (!ok) throw new Error('当前环境不支持剪贴板');
+      } else {
+        throw new Error('当前环境不支持剪贴板');
+      }
+      this.toast('ok', okMessage);
+    } catch (e) {
+      this.toast('warn', `复制失败，请手动选择文本：${errorText(e)}`);
     }
   }
 

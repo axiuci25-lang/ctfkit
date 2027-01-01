@@ -58,6 +58,10 @@ pub struct AppState {
     pkg_dir: PathBuf,
     /// 2.1.0-beta1：做题档案与 1.x 迁移数据目录
     archive_dir: PathBuf,
+    /// 2.1.0-beta2：更新检查缓存（6 小时 TTL）
+    update_cache: PathBuf,
+    /// 2.1.0-beta2：更新安装包默认下载目录（系统「下载」）
+    download_dir: PathBuf,
 }
 
 fn find_repo_from(start: &std::path::Path) -> Option<PathBuf> {
@@ -120,6 +124,29 @@ impl AppState {
                 .map(|p| p.join("archive"))
                 .unwrap_or_else(|_| repo.join("v2/.archive"))
         };
+        let update_cache = if let Ok(p) = std::env::var("CTFKIT_UPDATE_CACHE") {
+            if p.trim().is_empty() {
+                repo.join("v2/.update-cache.json")
+            } else {
+                PathBuf::from(p)
+            }
+        } else {
+            app.path()
+                .app_local_data_dir()
+                .map(|p| p.join("update-cache.json"))
+                .unwrap_or_else(|_| repo.join("v2/.update-cache.json"))
+        };
+        let download_dir = if let Ok(p) = std::env::var("CTFKIT_DOWNLOAD_DIR") {
+            if p.trim().is_empty() {
+                repo.join("downloads")
+            } else {
+                PathBuf::from(p)
+            }
+        } else {
+            app.path()
+                .download_dir()
+                .unwrap_or_else(|_| repo.join("downloads"))
+        };
         let python = detect_python();
         Ok(Self {
             session: Mutex::new(None),
@@ -131,6 +158,8 @@ impl AppState {
             scripts,
             pkg_dir,
             archive_dir,
+            update_cache,
+            download_dir,
         })
     }
 
@@ -852,6 +881,102 @@ fn probe_runtimes(state: tauri::State<'_, AppState>) -> Result<Value, String> {
     state.with_session(|s| Ok(s.runner.probe_runtimes()))
 }
 
+// ---------------- 2.1.0-beta2 环境探测 / 应用更新（C） ----------------
+
+/// 只读探测本机运行环境、CTF 工具链与 Python 依赖（不安装、不修改系统）。
+#[tauri::command(rename_all = "snake_case")]
+async fn env_probe(state: tauri::State<'_, AppState>) -> Result<Value, String> {
+    let python = state.python.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let report = ctfkit_core::envprobe::probe_environment(&python);
+        serde_json::to_value(report).map_err(|e| format!("序列化环境探测结果失败：{e}"))
+    })
+    .await
+    .map_err(|e| format!("环境探测任务异常：{e}"))?
+}
+
+/// 检查 GitHub Releases 最新版本：启动检查走 6 小时缓存，手动检查可 force 绕过。
+#[tauri::command(rename_all = "snake_case")]
+async fn update_check(
+    state: tauri::State<'_, AppState>,
+    force: Option<bool>,
+    include_prerelease: Option<bool>,
+) -> Result<ctfkit_core::update::UpdateCheck, String> {
+    let cache = state.update_cache.clone();
+    let include = include_prerelease
+        .unwrap_or_else(|| ctfkit_core::update::is_prerelease(ctfkit_core::VERSION));
+    let force = force.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        ctfkit_core::update::check_for_update(
+            ctfkit_core::VERSION,
+            include,
+            force,
+            Some(&cache),
+            ctfkit_core::update::now_secs(),
+        )
+    })
+    .await
+    .map_err(|e| format!("检查更新任务异常：{e}"))
+}
+
+/// 下载更新 MSI 到系统「下载」目录并校验 SHA-256；不执行安装包、不自动提权。
+#[tauri::command(rename_all = "snake_case")]
+async fn update_download(
+    state: tauri::State<'_, AppState>,
+    url: String,
+    file_name: String,
+    sha256: Option<String>,
+) -> Result<ctfkit_core::update::UpdateDownload, String> {
+    let dest_dir = state.download_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        ctfkit_core::update::download_update(&url, &dest_dir, &file_name, sha256.as_deref())
+    })
+    .await
+    .map_err(|e| format!("下载更新任务异常：{e}"))?
+}
+
+/// 在系统文件管理器中定位已下载的更新安装包（仅允许下载目录下的已有文件）。
+#[tauri::command(rename_all = "snake_case")]
+fn reveal_update_file(state: tauri::State<'_, AppState>, path: String) -> Result<(), String> {
+    let file = PathBuf::from(&path);
+    if !file.is_file() {
+        return Err(format!("安装包不存在：{path}"));
+    }
+    let base = fs::canonicalize(&state.download_dir)
+        .map_err(|e| format!("无法定位下载目录：{e}"))?;
+    let target = fs::canonicalize(&file).map_err(|e| format!("无法定位安装包：{e}"))?;
+    if !target.starts_with(&base) {
+        return Err("只允许定位下载目录内的更新安装包".into());
+    }
+    let parent = target.parent().unwrap_or(&target);
+    let mut cmd = match std::env::consts::OS {
+        "windows" => {
+            // 直接打开所在文件夹（避免 explorer /select,<带空格路径> 的引号兼容问题）
+            let mut c = Command::new("explorer");
+            c.arg(parent);
+            c
+        }
+        "macos" => {
+            let mut c = Command::new("open");
+            c.arg("-R").arg(&target);
+            c
+        }
+        _ => {
+            let mut c = Command::new("xdg-open");
+            c.arg(parent);
+            c
+        }
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开下载目录失败：{e}"))
+}
+
 // ---------------- 插件包（方向包下载 / SHA-256 校验 / 本地缓存 / 离线导入） ----------------
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1217,6 +1342,10 @@ pub fn run() {
             package_remove,
             open_package_dir,
             probe_runtimes,
+            env_probe,
+            update_check,
+            update_download,
+            reveal_update_file,
             lab_status,
             lab_start,
             lab_stop,
