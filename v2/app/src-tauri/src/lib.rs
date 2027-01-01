@@ -349,6 +349,23 @@ fn check_target(state: tauri::State<'_, AppState>, url: String, scan: bool) -> R
     state.with_session(|s| Ok(s.check_target(&url, scan)))
 }
 
+/// 前端手动运行前的授权预检：由 Rust 解析与执行期相同的目标 URL（含 urls/base/paths/raw_replay/host）。
+#[tauri::command(rename_all = "snake_case")]
+fn manual_policy_urls(
+    state: tauri::State<'_, AppState>,
+    tool_id: String,
+    overrides: Option<Value>,
+) -> Result<Vec<String>, String> {
+    state.with_session(|s| {
+        let ov = overrides
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        s.runner
+            .target_urls_for(&s.ws, &tool_id, &ov)
+            .map_err(|e| e.to_string())
+    })
+}
+
 #[tauri::command(rename_all = "snake_case")]
 fn authorize_target(
     state: tauri::State<'_, AppState>,
@@ -1299,6 +1316,7 @@ pub fn run() {
             fact_set,
             fact_delete,
             check_target,
+            manual_policy_urls,
             authorize_target,
             oneclick_sqli,
             oneclick_web,

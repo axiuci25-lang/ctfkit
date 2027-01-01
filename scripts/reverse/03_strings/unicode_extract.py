@@ -67,13 +67,22 @@ def scan(data, enc, minlen):
             consumed = 1
             if step == 2:
                 unit = data[i:i + 2]
+                consumed = 2
                 try:
                     u = unit.decode(enc)
                     if len(u) == 1:
                         ch = u
-                    consumed = 2
                 except UnicodeDecodeError:
-                    consumed = 1
+                    # UTF-16 代理对（emoji / 非 BMP 汉字）占 4 字节；不能按 1 字节跳过，
+                    # 否则会破坏 2 字节对齐，导致后续中文整段丢失。
+                    if i + 4 <= n:
+                        try:
+                            pair = data[i:i + 4].decode(enc)
+                        except UnicodeDecodeError:
+                            pair = ""
+                        if len(pair) == 1:
+                            ch = pair
+                            consumed = 4
             else:
                 for ln in (1, 2, 3, 4):
                     if i + ln > n:
@@ -109,7 +118,19 @@ def main():
     minlen = 3
     encs = ["gbk", "utf-16-le"]
     if "-n" in args:
-        minlen = int(args[args.index("-n") + 1])
+        idx = args.index("-n")
+        if idx + 1 >= len(args):
+            print(__doc__)
+            return
+        raw_minlen = args[idx + 1]
+        try:
+            minlen = int(raw_minlen)
+        except ValueError:
+            print("[!] -n 需要正整数，收到: %s" % raw_minlen)
+            raise SystemExit(2)
+        if minlen < 1:
+            print("[!] -n 需要正整数，收到: %s" % raw_minlen)
+            raise SystemExit(2)
     if "--enc" in args:
         idx = args.index("--enc")
         if idx + 1 >= len(args):

@@ -7,6 +7,7 @@
 用法：python3 v2/manifest/build_manifest_v2.py
 输出：v2/manifest/manifest.v2.json
 """
+import hashlib
 import json
 import os
 import sys
@@ -16,7 +17,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
 SHA_FILE = os.path.join(HERE, "package_sha256.json")
-VERSION = "2.1.0-rc1"
+VERSION = "2.1.0-rc2"
 
 
 def consume(key, arg, label, required=False, default=None):
@@ -1074,40 +1075,69 @@ PACKAGES = [
     {
         "id": "core", "name": "核心引擎", "desc": "Rust core：工作区/事实黑板/manifest v2/调度/白名单 + Python sidecar",
         "tier": "core", "directions": [], "default_enabled": True,
-        "asset": "ctfkit-2.1.0-rc1-core.zip", "size_hint": "随安装包内置",
+        "asset": "ctfkit-2.1.0-rc2-core.zip", "size_hint": "随安装包内置",
         "python_deps": [],
     },
     {"id": "web", "name": "Web 方向包", "desc": "SQLi/XSS/命令注入/文件上传等 Web 工具", "tier": "default",
-     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-web.zip", "size_hint": "~8MB"},
+     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-web.zip", "size_hint": "~8MB"},
     {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排（triage/rootfs/launch/template）", "tier": "default",
-     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-pwn.zip", "size_hint": "~6MB",
+     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-pwn.zip", "size_hint": "~6MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "crypto", "name": "Crypto 方向包", "desc": "RSA/AES/格/哈希与编码", "tier": "default",
-     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-crypto.zip", "size_hint": "~5MB",
+     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-crypto.zip", "size_hint": "~5MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "reverse", "name": "Reverse 方向包", "desc": "Ghidra headless 编排 + 多载体 triage（Wasm/Flutter/Godot/Android）", "tier": "default",
-     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-reverse.zip", "size_hint": "~7MB",
+     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-reverse.zip", "size_hint": "~7MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "misc", "name": "Misc 方向包", "desc": "隐写/编码/压缩包/杂项", "tier": "default",
-     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-misc.zip", "size_hint": "~6MB",
+     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-misc.zip", "size_hint": "~6MB",
      "python_deps": ["sympy"]},
     {"id": "traffic", "name": "Traffic 方向包", "desc": "流量分析/协议解析/pcap", "tier": "default",
-     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-traffic.zip", "size_hint": "~5MB"},
+     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-traffic.zip", "size_hint": "~5MB"},
     {"id": "ai-security", "name": "AI Security 方向包", "desc": "攻防双模式：防御自查 + 攻击端工作台（提示注入/文档投毒/Tokenizer/模型文件/MCP 审计）", "tier": "default",
-     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-ai-security.zip", "size_hint": "~5MB"},
+     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc2-pack-ai-security.zip", "size_hint": "~5MB"},
     {"id": "academy", "name": "学院/靶场包", "desc": "VulnLab 本地靶场 + 新手学院课程（按需下载）", "tier": "ondemand",
-     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-academy.zip", "size_hint": "~12MB"},
+     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-pack-academy.zip", "size_hint": "~12MB"},
     {"id": "cloud", "name": "云原生方向包", "desc": "k8s/容器/云元数据（按需下载）", "tier": "ondemand",
-     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-cloud.zip", "size_hint": "~4MB"},
+     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-pack-cloud.zip", "size_hint": "~4MB"},
     {"id": "chain", "name": "区块链方向包", "desc": "EVM/Solana 合约与交易（按需下载）", "tier": "ondemand",
-     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-chain.zip", "size_hint": "~4MB"},
+     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-pack-chain.zip", "size_hint": "~4MB"},
     {"id": "mobile", "name": "移动端方向包", "desc": "Android/鸿蒙逆向（按需下载）", "tier": "ondemand",
-     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-mobile.zip", "size_hint": "~4MB"},
+     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-pack-mobile.zip", "size_hint": "~4MB"},
     {"id": "ops", "name": "运维方向包", "desc": "WSL/Docker/SSH 探测与运维辅助（按需下载）", "tier": "ondemand",
-     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-ops.zip", "size_hint": "~3MB"},
+     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-pack-ops.zip", "size_hint": "~3MB"},
     {"id": "full-offline", "name": "离线全量扩展包", "desc": "全部方向 + 按需包 + 真题回归集，离线环境一次装齐", "tier": "ondemand",
-     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-offline-full.zip", "size_hint": "~90MB"},
+     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc2-offline-full.zip", "size_hint": "~90MB"},
 ]
+
+
+# rc1 后续巡检：1.x 遗留的主动扫描/注入/发包工具此前没有机器契约，contract.scan 默认 false，
+# 导致公网目标首次普通访问授权后，扫描/注入工具不再触发「公网扫描二次确认」。
+# 这里为这些主动探测类工具补齐 scan=True（不改 Plan 方向，不扩 CONTRACTS 计数）。
+SCAN_EXTRA = {
+    "blind_speed",
+    "dir_scan",
+    "header_scan",
+    "hdr_inject",
+    "json_probe",
+    "nosql_probe",
+    "param_scan",
+    "raw_replay",
+    "req_send",
+    "waf_fingerprint",
+    "web_cors_probe",
+    "web_graphql_introspect",
+    "web_host_header_probe",
+    "web_open_redirect_probe",
+    "auto_dir_bust",
+    "auto_http_batch",
+    "auto_batch_targets",
+    "auto_pipeline",
+    "auto_recipe_run",
+    "auto_lab_smoke",
+    "auto_lab_patrol",
+    "auto_port_probe",
+}
 
 
 def main():
@@ -1152,6 +1182,9 @@ def main():
         if not os.path.exists(entry):
             print("[!] 工具脚本不存在:", t["id"], t["entry"])
             sys.exit(1)
+        # 巡检修复：checksum 必须反映当前入口脚本内容（1.x 旧清单里 9 个脚本已改动、32 个新工具空缺）
+        with open(entry, "rb") as ef:
+            t["checksum"] = hashlib.sha256(ef.read()).hexdigest()
         # 所有带 json 开关的工具在 v2 中默认开启 --json（runner 解析事实依赖它）
         for a in t.get("args", []):
             # 规范化 1.x manifest 里的 null 字段，方便 v2 强类型反序列化
@@ -1172,7 +1205,16 @@ def main():
             "next": [],
             "branches": [],
         })
+        if t["id"] in SCAN_EXTRA:
+            c["scan"] = True
         t["contract"] = c
+
+    # 巡检不变量：SCAN_EXTRA 引用的工具必须存在且已标记 scan=True
+    for tid in SCAN_EXTRA:
+        if tid not in by_id:
+            print("[!] SCAN_EXTRA 引用了不存在的工具:", tid)
+            sys.exit(1)
+        assert by_id[tid]["contract"].get("scan") is True, tid
 
     # 校验 13 个 SQLi 工具契约完整
     for tid in CONTRACTS:

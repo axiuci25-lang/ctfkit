@@ -3,9 +3,48 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-rc1`（候选版 rc，预发布；功能冻结前系统巡检修复：`unicode_extract` 编码归一/GBK 多字节抽取、`capstone_dump` 架构校验、遗留单短横线参数、`flag_hunt` 契约清理、数字输入 `.trim()` 修复）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1（当前，候选版 rc：巡检修复与收口） → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）；2.1.0-rc1 已发布（rc 候选版预发布：巡检修复与收口，2027-01-01）**
+- 当前版本：`2.1.0-rc2`（候选版 rc / patch：rc1 后深度巡检修复收口；不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1（候选版 rc：巡检修复与收口） → 2.1.0-rc2（当前，候选版 rc / patch：rc1 后深度巡检修复收口） → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）；2.1.0-rc1 已发布（rc 候选版预发布：巡检修复与收口，2027-01-01）；2.1.0-rc2 已发布（rc 候选版预发布 / patch：rc1 后深度巡检修复收口，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-rc2 候选版预发布：rc1 后深度巡检修复收口（rc / patch）
+
+### 版本与打包
+- 版本：`2.1.0-rc2`（候选版 rc，补丁收口；不新增工具，仍 363 工具 / 115 契约 / 14 包，`scan=true` 57）；`v2` 分支，`main` 未动。
+- Manifest：1,110,510 B / SHA-256 `7fdff7ab7f4646707b3ddf2b80714cf29e67fd98576d0be1a1a29a8d6c83a26f`；14 包 SHA-256 全部回填且与 `releases_v2.1.0-rc2` 0 不匹配（总 2,792,873 B，离线全量 1,363,257 B，core 176,728 B）。
+- 安装包：`CTFkit-2.1.0-rc2-x64.msi` 9,047,756 B / SHA-256 `0933fe6d96ae0a79e76708ee75ff723e23b713cd80309a6b93fa7c3525a2245a`；14 个 `ctfkit-2.1.0-rc2-*.zip`；`SHA256SUMS.txt` 15 行。
+- 发布：`v2` 分支提交推送 + `v2.1.0-rc2` tag，GitHub 预发布（rc / patch，16 附件，`prerelease=true`），未动 `main`。
+
+### 修复摘要
+- `unicode_extract`：UTF-16 代理对按 4 字节消费保持相位；`-n` 缺值打印用法、非法/0/负值 exit 2。
+- `capstone_dump`：`--rva/--off/-n` 缺值/非法/负值、坏文件/截断 ELF/PE、缺失文件均友好报错 exit 2，不再抛 Traceback。
+- `build_manifest_v2.py`：按当前 entry 重算 363 工具 SHA-256（0 missing/0 mismatch）；`SCAN_EXTRA` 覆盖主动扫描/注入/发包/批量/流水线/配方（scan=true 57）。
+- 授权：Rust `policy_urls_for` 覆盖 `url/urls/base/paths`、raw_replay Burp Host、auto_port_probe host、watchlist 文件、batch targets+args、pipeline steps、recipe vars；Tauri `manual_policy_urls` + 前端逐目标预检、多目标逐 host 授权、确认后重新完整预检。
+- 非 Python 条目：Rust `NotExecutable` + 前端 `isExecutableToolEntry` 显示「不可运行」；长选项 `--key=value` 解析/预览；手动结果按当前工具展示。
+
+### 验证与真机验收
+- Python **41 passed**（`test_rc1_audit.py` 7 + 内核 14 + Reverse 12 + Pwn 堆 7 + 时间预览 1）；Rust **85 passed**（51 lib + 1 CLI + 33 invariants，invariants 182.89s）；前端 **78 passed（9 files）**、`svelte-check` 0 errors / 27 warnings、`vite build` 成功；Tauri `cargo check` 通过；30 题真题回归 **30/30 PASS（35.20s）**；`ctfkit-core version` → `2.1.0-rc2`，`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0-rc2 OK`。
+- 真机静默安装 exit 0（ARP 单条 `CTFkit 2.0 / 2.1.0`，ProductCode `{86364995-B7EF-48B3-B23D-0F1212E24217}`），`ctfkit-app.exe` FileVersion/ProductVersion `2.1.0-rc2`（26,383,597 B）；安装目录 manifest 与仓库一致，363/363 工具 checksum 匹配（0 missing / 0 mismatch），57 scan=true、14 包 SHA 全回填；安装版脚本验收 29 项全过（`unicode_extract` 各编码/代理对/边界、`capstone_dump` 未知架构/边界/坏文件/stub 正常、`kernel_triage --target`、`kernel_qemu_launch --target`、`kernel_exp_template` modprobe_path）；GUI 实拍首页、命令面板「当前 2.1.0-rc2 · 最新 2.1.0-rc1」、`frida_hook_template`「不可运行」、`auto_batch_targets` 预览 `--args="--comment \"-- -\" --url {target}"`、点击运行弹新目标首次授权框并确认写入白名单（`manual_policy_urls` 生效）；静默卸载 exit 0，保留 `CTFkit 1.13.4`。验收产物在 `screenshots_v2.1.0-rc2_accept/`（截图 8 张 + REPORT + hash/CLI/安装日志）。
+
+## 2027-01-01 · 2.1.0-rc1 后续深度巡检修复（已随 rc2 发布；工作区阶段记录）
+
+> 状态：该批修复先在已发布 `v2.1.0-rc1`（commit `94ebbce`）后的工作区完成（当时 manifest 1,110,510 B / SHA-256 `63c6f6a3…`），现已随上节 `2.1.0-rc2` 统一收口发布；rc1 附件保持原样。
+
+### 修复清单
+- **`unicode_extract` 代理对与边界**：UTF-16 2 字节解码失败时尝试 4 字节代理对（解出 1 字符消费 4 字节，否则消费 2 字节保持相位），修复 emoji/非 BMP 字符后中文丢失；`-n` 缺值打印用法，非法值/`<1` 报错 exit 2。
+- **`capstone_dump` 边界**：`--rva/--off/-n` 缺值打印用法，非法/负值/`-n<1` exit 2；坏文件/截断 ELF/PE 友好报错；raw 文件提示偏移 0；入口兜底异常打印 `[!] 类型: 消息`。
+- **manifest 校验和/scan 契约**：`build_manifest_v2.py` 对全部 363 工具按当前 entry 重算 SHA-256（0 missing / 0 mismatch）；新增 `SCAN_EXTRA` 19 项（含 `auto_batch_targets`/`auto_pipeline`/`auto_recipe_run`），`scan=true` 54 → **57**。
+- **授权覆盖**：`runner.rs::policy_urls_for` 覆盖 `url`/`urls`/`base`/`paths`/`raw_replay --file`/`auto_port_probe --host`/`auto_watch_run/loop --file`（watchlist JSON）/`auto_batch_targets`（targets + args 模板）/`auto_pipeline --steps`/`auto_recipe_run --vars`；新增 Tauri `manual_policy_urls` 与前端 `runManualTool` 多目标逐 host 预检、确认后重新完整预检；`AuthDialog` 支持多目标顺序授权。
+- **非 Python 条目不可运行**：Rust `RunnerError::NotExecutable`（`prepare_run` 拒绝非 `.py`），前端 `isExecutableToolEntry` 在 store 与 `ToolboxView` 拦截并展示「不可运行」说明。
+- **前端结果/命令行**：手动结果按 `manualRecord.tool === selected.id` 显示；长选项值以 `-` 开头统一用 `--key=value`（Rust `resolve_argv`、Runner resolved 解析、前端预览），修 `--args "--url {target}"` 等值被 argparse 误判的问题；`mock.ts` 补 `manual_policy_urls`。
+- **未改架构的边界说明**：`pwn_canary_bruteforce` 只生成文本模板不发请求；单请求 watch 工具已由 `url` 覆盖；动态拼接目标的自动化脚本仍有 sidecar 层理论边界，留待后续评估。
+
+### 验证（Windows 本机，2027-01-01）
+- **Python**：`test_rc1_audit.py` **7 passed** + 内核 14 + Reverse 12 + Pwn 堆 7 + 时间预览 1 = **41 passed / 0 failed**。
+- **Rust 全量**：`cargo test -- --test-threads=1` → **51 lib + 1 CLI + 33 invariants = 85 passed / 0 failed**（invariants 182.89s）；Tauri `cargo check` 通过。
+- **前端**：`npm test -- --run` → **78 passed（9 files）**；`npm run check` 0 errors / 27 warnings；`npm run build` 成功。
+- **真题回归**：30/30 PASS（35.20s），36 文件 / 5,576,613 B。
+- **CLI/manifest**：`ctfkit-core version` → `2.1.0-rc1`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0-rc1 OK`；工作区 manifest **1,110,510 B**，SHA-256 `63c6f6a306cbc1390ff38b29d5cbd6bee161636174eb1e06f25c5af3183495ee`，363 工具 / 115 契约 / 14 包 / 57 scan=true，checksum 0 缺失 0 不匹配。
 
 ## 2027-01-01 · 2.1.0-rc1 候选版预发布：巡检修复与收口（rc）
 

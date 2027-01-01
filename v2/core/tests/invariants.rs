@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-rc1");
+    assert_eq!(m.app.version, "2.1.0-rc2");
     assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -204,7 +204,7 @@ fn manifest_v2_sqli_contracts_complete() {
     assert!(kx_route.options.iter().any(|o| o["value"].as_str() == Some("cred_overwrite")), "route 预设应包含 cred_overwrite");
     let kx_vuln = kx.args.iter().find(|a| a.key == "vuln").expect("kernel_exp_template 缺 vuln 参数");
     assert!(kx_vuln.allow_custom && kx_vuln.typ == "select", "vuln 参数应为可自定义 select");
-    // 2.1.0-rc1 巡检：所有工具 select 必须允许自定义输入，契约 consumes arg 必须存在
+    // 2.1.0-rc2 巡检：所有工具 select 必须允许自定义输入，契约 consumes arg 必须存在
     for t in &m.tools {
         let keys: Vec<&str> = t.args.iter().map(|a| a.key.as_str()).collect();
         for a in &t.args {
@@ -229,6 +229,17 @@ fn manifest_v2_sqli_contracts_complete() {
     assert!(argv.contains(&"-n".to_string()), "单短横线参数应保持 -n: {argv:?}");
     assert!(!argv.iter().any(|a| a == "---n"), "不应拼出 ---n: {argv:?}");
     assert!(argv.windows(2).any(|w| w[0] == "-n" && w[1] == "4"), "应传递 -n 4: {argv:?}");
+    // 值以 -- 开头的长选项（如 batch_targets 的 --args 模板）必须合并成 --args=...，否则 argparse 会把值当成新选项
+    let bt = m.tool("auto_batch_targets").expect("应存在 auto_batch_targets");
+    let mut bt_ov = serde_json::Map::new();
+    bt_ov.insert("tool".into(), serde_json::json!("magic_sniff"));
+    bt_ov.insert("targets".into(), serde_json::json!("sample.bin"));
+    bt_ov.insert("args".into(), serde_json::json!("--file {target}"));
+    let bt_argv = m.resolve_argv(bt, &ctfkit_core::facts::FactStore::default(), &bt_ov);
+    assert!(
+        bt_argv.iter().any(|a| a == "--args=--file {target}"),
+        "--args 的值以 -- 开头时应使用 --args=value 形式: {bt_argv:?}"
+    );
 }
 
 #[test]
@@ -277,6 +288,273 @@ fn whitelist_blocks_unconfirmed_and_public_scan() {
 
     s.ws.close().unwrap();
     assert!(!root.exists(), "临时工作区关闭后必须清理");
+}
+
+#[test]
+fn policy_covers_batch_urls_base_paths_raw_replay_and_host() {
+    use ctfkit_core::policy::TargetDecision;
+    use ctfkit_core::runner::RunnerError;
+
+    let ws = Workspace::create_temp().unwrap();
+    let root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    let obj = |v: serde_json::Value| v.as_object().unwrap().clone();
+
+    // 前端授权预检 API：与执行期同一套 URL 提取（批量 urls 去方法前缀、base、paths 绝对 URL、raw_replay、host）
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_http_batch",
+            &obj(serde_json::json!({"urls": "POST http://batch.example.com/a\nhttps://second.example.com/b"})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://batch.example.com/a", "https://second.example.com/b"]);
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_lab_patrol",
+            &obj(serde_json::json!({"base": "http://127.0.0.1:8899", "paths": "/,http://paths-public.example.com/x"})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://127.0.0.1:8899", "http://paths-public.example.com/x"]);
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_port_probe",
+            &obj(serde_json::json!({"host": "ports.example.com", "ports": "80"})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://ports.example.com"]);
+
+    // 批量 urls（含 POST 前缀与多行）必须逐个过白名单；扫描类公网 → NeedsEscalation
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_http_batch",
+        &obj(serde_json::json!({"urls": "POST http://batch.example.com/a\nhttps://second.example.com/b"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, scan, .. })) => {
+            assert_eq!(host, "batch.example.com");
+            assert!(scan);
+        }
+        other => panic!("auto_http_batch 公网 urls 应触发扫描越界拦截，实际: {other:?}"),
+    }
+
+    // 靶场巡检 base（非 url 参数）公网 → NeedsEscalation
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_lab_smoke",
+        &obj(serde_json::json!({"base": "http://lab-public.example.com", "paths": "/"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, .. })) => {
+            assert_eq!(host, "lab-public.example.com");
+        }
+        other => panic!("auto_lab_smoke 公网 base 应拦截，实际: {other:?}"),
+    }
+
+    // paths 里的绝对 URL 也要检查（先把本地 base 加入白名单，确保拦截来自 paths 里的外站 URL）
+    s.ws.policy.authorize("http://127.0.0.1:8899/", true);
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_lab_patrol",
+        &obj(serde_json::json!({"base": "http://127.0.0.1:8899", "paths": "/,http://paths-public.example.com/x"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, .. })) => {
+            assert_eq!(host, "paths-public.example.com");
+        }
+        other => panic!("auto_lab_patrol paths 内的绝对 URL 应被拦截，实际: {other:?}"),
+    }
+
+    // raw_replay 的目标藏在 Burp 原文 Host 头里
+    std::fs::write(
+        s.ws.root.join("raw_req.txt"),
+        "GET /vuln/get?id=1 HTTP/1.1\r\nHost: raw-target.example.com\r\nUser-Agent: t\r\n\r\n",
+    )
+    .unwrap();
+    let urls = s
+        .runner
+        .target_urls_for(&s.ws, "raw_replay", &obj(serde_json::json!({"file": "raw_req.txt"})))
+        .unwrap();
+    assert_eq!(urls, vec!["http://raw-target.example.com/vuln/get?id=1"]);
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "raw_replay",
+        &obj(serde_json::json!({"file": "raw_req.txt"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, scan, .. })) => {
+            assert_eq!(host, "raw-target.example.com");
+            assert!(scan);
+        }
+        other => panic!("raw_replay 原文 Host 公网应触发越界拦截，实际: {other:?}"),
+    }
+
+    // auto_port_probe 的 host 参数（自动补 http:// 后按扫描类校验）
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_port_probe",
+        &obj(serde_json::json!({"host": "ports.example.com", "ports": "80"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, scan, .. })) => {
+            assert_eq!(host, "ports.example.com");
+            assert!(scan);
+        }
+        other => panic!("auto_port_probe 公网 host 应触发越界拦截，实际: {other:?}"),
+    }
+
+    // auto_watch_run / auto_watch_loop 的目标 URL 藏在 watchlist.json 里：预检提取并拦截未授权公网目标
+    std::fs::write(
+        s.ws.root.join("watchlist.json"),
+        r#"{"watchlist":[{"url":"http://watch-public.example.com/a","name":"watch","interval_min":5}]}"#,
+    )
+    .unwrap();
+    let urls = s
+        .runner
+        .target_urls_for(&s.ws, "auto_watch_run", &obj(serde_json::json!({"file": "watchlist.json"})))
+        .unwrap();
+    assert_eq!(urls, vec!["http://watch-public.example.com/a"]);
+    let urls = s
+        .runner
+        .target_urls_for(&s.ws, "auto_watch_loop", &obj(serde_json::json!({"file": "watchlist.json"})))
+        .unwrap();
+    assert_eq!(urls, vec!["http://watch-public.example.com/a"]);
+    for tid in ["auto_watch_run", "auto_watch_loop"] {
+        let rec = s.runner.run_tool(
+            &mut s.ws,
+            tid,
+            &obj(serde_json::json!({"file": "watchlist.json", "state": "watch_state.json", "history": "watch_history.jsonl"})),
+        );
+        match rec {
+            Err(RunnerError::PolicyBlocked(TargetDecision::NeedsFirstAuth { host, .. })) => {
+                assert_eq!(host, "watch-public.example.com", "{tid}");
+            }
+            other => panic!("{tid} 清单内公网目标应触发授权拦截，实际: {other:?}"),
+        }
+    }
+
+    // auto_batch_targets 可间接执行任意工具：targets 与 --args 模板中的 URL 也要进入授权校验（扫描类）
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_batch_targets",
+            &obj(serde_json::json!({"tool": "flag_hunt", "targets": "http://batch-target.example.com/x", "args": "--url {target}"})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://batch-target.example.com/x"]);
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_batch_targets",
+            &obj(serde_json::json!({"tool": "magic_sniff", "targets": "sample.bin", "args": "--file {target}"})),
+        )
+        .unwrap();
+    assert!(urls.is_empty(), "本地文件批量目标不应被当成网络 URL: {urls:?}");
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_batch_targets",
+        &obj(serde_json::json!({"tool": "flag_hunt", "targets": "http://batch-target.example.com/x", "args": "--url {target}"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, scan, .. })) => {
+            assert_eq!(host, "batch-target.example.com");
+            assert!(scan);
+        }
+        other => panic!("auto_batch_targets 公网目标应触发扫描授权拦截，实际: {other:?}"),
+    }
+    // --args 模板里硬编码的额外 URL 同样不能被绕过
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_batch_targets",
+            &obj(serde_json::json!({"tool": "magic_sniff", "targets": "sample.bin", "args": "--file {target} --url=http://extra-public.example.com/y"})),
+        )
+        .unwrap();
+    assert!(urls.contains(&"http://extra-public.example.com/y".to_string()), "{urls:?}");
+
+    // auto_pipeline / auto_recipe_run 的步骤/变量文本里的 URL 同样纳入扫描授权校验
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_pipeline",
+            &obj(serde_json::json!({"steps": "flag_hunt --url http://pipe-public.example.com/a ; crypto_encoding_tool --mode auto --input eA=="})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://pipe-public.example.com/a"]);
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_pipeline",
+            &obj(serde_json::json!({"steps": "crypto_encoding_tool --mode auto --input eA=="})),
+        )
+        .unwrap();
+    assert!(urls.is_empty(), "纯本地步骤不应产生授权目标: {urls:?}");
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_pipeline",
+        &obj(serde_json::json!({"steps": "flag_hunt --url http://pipe-public.example.com/a"})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, .. })) => {
+            assert_eq!(host, "pipe-public.example.com");
+        }
+        other => panic!("auto_pipeline 公网步骤应触发扫描授权拦截，实际: {other:?}"),
+    }
+    let vars = "url=http://recipe-public.example.com/a; file=sample.bin";
+    let urls = s
+        .runner
+        .target_urls_for(
+            &s.ws,
+            "auto_recipe_run",
+            &obj(serde_json::json!({"recipe": "web_site_headers", "vars": vars})),
+        )
+        .unwrap();
+    assert_eq!(urls, vec!["http://recipe-public.example.com/a"]);
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "auto_recipe_run",
+        &obj(serde_json::json!({"recipe": "web_site_headers", "vars": vars})),
+    );
+    match rec {
+        Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { host, .. })) => {
+            assert_eq!(host, "recipe-public.example.com");
+        }
+        other => panic!("auto_recipe_run 公网变量应触发扫描授权拦截，实际: {other:?}"),
+    }
+
+    // 主动发包工具 scan=true：公网未授权 → NeedsEscalation；普通 GET 审计工具仍走 NeedsFirstAuth
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "req_send",
+        &obj(serde_json::json!({"url": "http://req-public.example.com/"})),
+    );
+    assert!(matches!(rec, Err(RunnerError::PolicyBlocked(TargetDecision::NeedsEscalation { .. }))), "{rec:?}");
+    let rec = s.runner.run_tool(
+        &mut s.ws,
+        "web_sec_header_audit",
+        &obj(serde_json::json!({"url": "http://audit-public.example.com/"})),
+    );
+    assert!(matches!(rec, Err(RunnerError::PolicyBlocked(TargetDecision::NeedsFirstAuth { .. }))), "{rec:?}");
+
+    // 非 Python 模板/速查卡条目不能在 Runner 里被当作脚本执行
+    for tid in ["frida_hook_template", "x64dbg_cheatsheet", "pattern_scan_rs", "cheatsheet"] {
+        let prep = s.runner.prepare_run(&s.ws, tid, &serde_json::Map::new(), "act-nonexec");
+        assert!(matches!(prep, Err(RunnerError::NotExecutable(_))), "{tid}: {prep:?}");
+    }
+
+    s.ws.close().unwrap();
+    assert!(!root.exists());
 }
 
 #[test]

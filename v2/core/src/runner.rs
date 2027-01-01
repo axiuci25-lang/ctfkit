@@ -69,6 +69,8 @@ pub enum RunnerError {
     /// 授权白名单拦截：需要 UI 弹确认框
     PolicyBlocked(TargetDecision),
     NoScriptsDir(String),
+    /// 清单里的模板/速查卡等非 Python 条目，不允许当作可执行工具直接运行
+    NotExecutable(String),
 }
 
 impl std::fmt::Display for RunnerError {
@@ -78,6 +80,7 @@ impl std::fmt::Display for RunnerError {
             RunnerError::SidecarFailed(e) => write!(f, "sidecar 执行失败: {e}"),
             RunnerError::PolicyBlocked(d) => write!(f, "授权白名单拦截: {d:?}"),
             RunnerError::NoScriptsDir(e) => write!(f, "脚本目录不可用: {e}"),
+            RunnerError::NotExecutable(entry) => write!(f, "该条目不是可执行 Python 工具: {entry}"),
         }
     }
 }
@@ -91,6 +94,215 @@ pub struct Runner {
     pub timeout_s: u64,
     /// 一把梭全局墙钟截止时间：单工具 sidecar 超时会被裁剪到剩余预算（Plan 模式不设置）。
     pub deadline: Option<Instant>,
+}
+
+fn is_http_url_value(s: &str) -> bool {
+    let lower = s.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+fn add_policy_url(urls: &mut Vec<String>, raw: &str) {
+    let t = raw.trim();
+    if t.is_empty() || urls.iter().any(|x| x == t) {
+        return;
+    }
+    urls.push(t.to_string());
+}
+
+/// 从任意文本（流水线步骤、配方变量、参数模板）里提取 http(s) URL。
+/// 只需要 host 级别授权，所以按空白/引号/分号/尖括号切分，再裁剪尾部常见标点即可。
+fn extract_http_urls_from_text(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for scheme in ["http://", "https://"] {
+        let mut rest = text;
+        while let Some(pos) = rest.find(scheme) {
+            let after = &rest[pos..];
+            let end = after
+                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ';' | '；' | '<' | '>' | '`'))
+                .unwrap_or(after.len());
+            let u = after[..end].trim_end_matches(|c: char| matches!(c, ',' | ')' | ']'));
+            if u.len() > scheme.len() && !out.iter().any(|x| x == u) {
+                out.push(u.to_string());
+            }
+            let next = end.max(1);
+            rest = &after[next..];
+        }
+    }
+    out
+}
+
+fn host_target_url(host: &str) -> String {
+    let h = host.trim().trim_matches(|c| c == '"' || c == '\'');
+    if is_http_url_value(h) {
+        return h.to_string();
+    }
+    if h.parse::<std::net::Ipv6Addr>().is_ok() && !h.starts_with('[') {
+        format!("http://[{h}]")
+    } else {
+        format!("http://{h}")
+    }
+}
+
+/// 从 Burp 原文里还原目标 URL（首行请求行 + Host 头），语义与 `sqli_common.parse_raw_request` 对齐。
+fn raw_request_url(text: &str) -> Option<String> {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let first_line = normalized.lines().find(|l| !l.trim().is_empty())?.trim();
+    let mut parts = first_line.split_whitespace();
+    let _method = parts.next()?;
+    let path = parts.next()?;
+    if is_http_url_value(path) {
+        return Some(path.to_string());
+    }
+    let mut host: Option<String> = None;
+    for line in normalized.lines().skip(1) {
+        if line.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("host") && !v.trim().is_empty() {
+                host = Some(v.trim().to_string());
+                break;
+            }
+        }
+    }
+    let host = host.unwrap_or_else(|| "127.0.0.1".to_string());
+    let scheme = if host.ends_with(":443") { "https" } else { "http" };
+    let p = if path.starts_with('/') { path.to_string() } else { format!("/{path}") };
+    Some(format!("{scheme}://{host}{p}"))
+}
+
+/// 收集本次工具调用实际会访问的目标 URL：除 `url` 外还覆盖批量列表 `urls`、靶场 `base`/`paths`、
+/// Burp 原文 `raw_replay --file` 与端口探测 `auto_port_probe --host`，避免这些入口绕过授权白名单。
+fn policy_urls_for(
+    tool_id: &str,
+    resolved: &BTreeMap<String, String>,
+    workspace_root: &std::path::Path,
+    manifest: &ManifestV2,
+) -> Vec<String> {
+    let mut urls: Vec<String> = Vec::new();
+    if let Some(u) = resolved.get("url") {
+        add_policy_url(&mut urls, u);
+    }
+    if let Some(raw) = resolved.get("urls") {
+        for line in raw.replace('；', "\n").replace(';', "\n").split('\n') {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let mut sp = line.splitn(2, |c: char| c.is_whitespace());
+            let first = sp.next().unwrap_or("");
+            let rest = sp.next().map(str::trim).filter(|s| !s.is_empty());
+            let method = first.to_ascii_uppercase();
+            let candidate = match rest {
+                Some(r) if matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS") => r,
+                _ => line,
+            };
+            add_policy_url(&mut urls, candidate);
+        }
+    }
+    if let Some(base) = resolved.get("base") {
+        let b = base.trim();
+        if is_http_url_value(b) {
+            add_policy_url(&mut urls, b);
+        }
+    }
+    if let Some(paths) = resolved.get("paths") {
+        for part in paths.split(|c: char| c == ',' || c == '，' || c.is_whitespace()) {
+            let t = part.trim().trim_matches(|c| c == '"' || c == '\'');
+            if is_http_url_value(t) {
+                add_policy_url(&mut urls, t);
+            }
+        }
+    }
+    if tool_id == "raw_replay" {
+        if let Some(file) = resolved.get("file").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let p = PathBuf::from(file);
+            let full = if p.is_absolute() { p } else { workspace_root.join(p) };
+            if let Ok(text) = std::fs::read_to_string(full) {
+                if let Some(u) = raw_request_url(&text) {
+                    add_policy_url(&mut urls, &u);
+                }
+            }
+        }
+    }
+    if tool_id == "auto_port_probe" {
+        if let Some(host) = resolved.get("host").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            add_policy_url(&mut urls, &host_target_url(host));
+        }
+    }
+    // watch_run / watch_loop 的目标 URL 藏在巡检清单 JSON（默认 watchlist.json）里，逐条纳入白名单校验
+    if tool_id == "auto_watch_run" || tool_id == "auto_watch_loop" {
+        let file = resolved
+            .get("file")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("watchlist.json");
+        let p = PathBuf::from(file);
+        let full = if p.is_absolute() { p } else { workspace_root.join(p) };
+        if let Ok(text) = std::fs::read_to_string(full) {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if let Some(list) = v.get("watchlist").and_then(|x| x.as_array()) {
+                    for item in list {
+                        if let Some(u) = item.get("url").and_then(|x| x.as_str()) {
+                            if is_http_url_value(u) {
+                                add_policy_url(&mut urls, u);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // auto_batch_targets 会按 --targets 直接起子进程批量执行任意工具：把目标与 --args 模板里的 URL 也纳入授权校验
+    if tool_id == "auto_batch_targets" {
+        let target_tool_id = resolved.get("tool").map(|s| s.trim()).unwrap_or("");
+        let target_is_network = manifest
+            .tool(target_tool_id)
+            .map(|t| t.args.iter().any(|a| matches!(a.key.as_str(), "url" | "urls" | "base" | "host")))
+            .unwrap_or(false);
+        if let Some(raw) = resolved.get("targets") {
+            for line in raw.replace('；', "\n").replace(';', "\n").split('\n') {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let mut sp = line.splitn(2, |c: char| c.is_whitespace());
+                let first = sp.next().unwrap_or("");
+                let rest = sp.next().map(str::trim).filter(|s| !s.is_empty());
+                let method = first.to_ascii_uppercase();
+                let candidate = match rest {
+                    Some(r) if matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS") => r,
+                    _ => line,
+                };
+                if is_http_url_value(candidate) {
+                    add_policy_url(&mut urls, candidate);
+                } else if target_is_network {
+                    add_policy_url(&mut urls, &host_target_url(candidate));
+                }
+            }
+        }
+        if let Some(raw_args) = resolved.get("args") {
+            for u in extract_http_urls_from_text(raw_args) {
+                add_policy_url(&mut urls, &u);
+            }
+        }
+    }
+    // auto_pipeline 的 --steps 与 auto_recipe_run 的 --vars 都是文本模板，里面出现的 http(s) URL 同样纳入授权校验
+    if tool_id == "auto_pipeline" {
+        if let Some(raw) = resolved.get("steps") {
+            for u in extract_http_urls_from_text(raw) {
+                add_policy_url(&mut urls, &u);
+            }
+        }
+    }
+    if tool_id == "auto_recipe_run" {
+        if let Some(raw) = resolved.get("vars") {
+            for u in extract_http_urls_from_text(raw) {
+                add_policy_url(&mut urls, &u);
+            }
+        }
+    }
+    urls
 }
 
 /// canary1：带强制墙钟超时的子进程执行（供 call_npu 使用）。
@@ -201,12 +413,15 @@ impl Runner {
         let mut resolved = BTreeMap::new();
         let mut i = 0;
         while i < argv.len() {
-            if let Some(key) = argv[i].strip_prefix("--") {
-                if i + 1 < argv.len() && !argv[i + 1].starts_with("--") {
-                    resolved.insert(key.to_string(), argv[i + 1].clone());
+            if let Some(body) = argv[i].strip_prefix("--") {
+                if let Some((k, v)) = body.split_once('=') {
+                    resolved.insert(k.to_string(), v.to_string());
+                    i += 1;
+                } else if i + 1 < argv.len() && !argv[i + 1].starts_with("--") {
+                    resolved.insert(body.to_string(), argv[i + 1].clone());
                     i += 2;
                 } else {
-                    resolved.insert(key.to_string(), "true".to_string());
+                    resolved.insert(body.to_string(), "true".to_string());
                     i += 1;
                 }
             } else {
@@ -214,6 +429,18 @@ impl Runner {
             }
         }
         (argv, resolved)
+    }
+
+    /// 供前端授权预检使用：解析参数后返回与执行期完全一致的目标 URL 列表（不改工作区）。
+    pub fn target_urls_for(
+        &self,
+        ws: &Workspace,
+        tool_id: &str,
+        overrides: &Map<String, Value>,
+    ) -> Result<Vec<String>, RunnerError> {
+        let tool = self.tool(tool_id)?;
+        let (_argv, resolved) = self.resolve(tool, ws, overrides);
+        Ok(policy_urls_for(&tool.id, &resolved, &ws.root, &self.manifest))
     }
 
     /// 解析工具调用（argv / JSON 输出路径 / 脚本路径），不执行、不改工作区。
@@ -225,6 +452,9 @@ impl Runner {
         action_id: &str,
     ) -> Result<PreparedRun, RunnerError> {
         let tool = self.tool(tool_id)?.clone();
+        if !tool.entry.to_ascii_lowercase().ends_with(".py") {
+            return Err(RunnerError::NotExecutable(tool.entry.clone()));
+        }
         let mut ov_map = overrides.clone();
         let mut out_json_path: Option<PathBuf> = None;
         let mut out_json_rel: Option<String> = None;
@@ -319,9 +549,13 @@ impl Runner {
     }
 
     fn policy_decision_for(&self, ws: &Workspace, prep: &PreparedRun) -> Option<TargetDecision> {
-        let url = prep.resolved.get("url").filter(|u| !u.is_empty())?;
-        let decision = ws.policy.check(url, prep.tool.contract.scan);
-        if decision.is_allowed() { None } else { Some(decision) }
+        for url in policy_urls_for(&prep.tool.id, &prep.resolved, &ws.root, &self.manifest) {
+            let decision = ws.policy.check(&url, prep.tool.contract.scan);
+            if !decision.is_allowed() {
+                return Some(decision);
+            }
+        }
+        None
     }
 
     /// 运行一个工具：白名单校验 → sidecar 执行 → 解析 JSON → 写事实 → 提 flag → 登记产物。

@@ -47,6 +47,23 @@ def u64(b, o):
     return struct.unpack_from("<Q", b, o)[0]
 
 
+def parse_int_opt(args, flag, base=10, positive=False):
+    idx = args.index(flag)
+    if idx + 1 >= len(args):
+        print(__doc__)
+        raise SystemExit(0)
+    raw = args[idx + 1]
+    try:
+        val = int(raw, base)
+    except ValueError:
+        val = None
+    if val is None or val < (1 if positive else 0):
+        kind = "正整数" if positive else "非负整数"
+        print("[!] %s 需要%s，收到: %s" % (flag, kind, raw))
+        raise SystemExit(2)
+    return val
+
+
 def load_pe(b):
     lf = u32(b, 0x3C)
     coff = lf + 4
@@ -81,13 +98,26 @@ def main():
         print(__doc__)
         return
     path = args[0]
-    b = open(path, "rb").read()
+    try:
+        with open(path, "rb") as f:
+            b = f.read()
+    except OSError as e:
+        print("[!] 读取文件失败: %s" % e)
+        raise SystemExit(2)
 
     base, entry, secs, guess = (0, 0, [], "x64")
     is_pe = b[:2] == b"MZ"
+    is_elf = b[:4] == b"\x7fELF"
     if is_pe:
-        base, entry, secs, guess = load_pe(b)
-    elif b[:4] == b"\x7fELF":
+        try:
+            base, entry, secs, guess = load_pe(b)
+        except (struct.error, IndexError) as e:
+            print("[!] PE 文件头解析失败: %s" % e)
+            raise SystemExit(2)
+    elif is_elf:
+        if len(b) < 0x20:
+            print("[!] ELF 文件头不完整")
+            raise SystemExit(2)
         guess = "x64" if b[4] == 2 else "x86"
         entry = u64(b, 0x18) if b[4] == 2 else u32(b, 0x18)
 
@@ -103,17 +133,17 @@ def main():
         raise SystemExit(2)
     cnt = 40
     if "-n" in args:
-        cnt = int(args[args.index("-n") + 1])
+        cnt = parse_int_opt(args, "-n", base=10, positive=True)
 
     if "--off" in args:
-        off = int(args[args.index("--off") + 1], 0)
+        off = parse_int_opt(args, "--off", base=0)
         addr = off
         for s in secs:
             if s["roff"] <= off < s["roff"] + s["rsz"]:
                 addr = s["va"] + (off - s["roff"])
                 break
     elif "--rva" in args:
-        rva = int(args[args.index("--rva") + 1], 0)
+        rva = parse_int_opt(args, "--rva", base=0)
         addr = rva
         off, _ = rva2off(rva, secs)
     else:
@@ -121,9 +151,12 @@ def main():
             off, sec = rva2off(entry, secs)
             addr = entry
             print("未指定地址,默认从入口点开始: RVA 0x%X (节 %s)" % (entry, sec["name"] if sec else "?"))
-        else:
+        elif is_elf:
             off, addr = entry, entry
             print("未指定地址,默认从 ELF 入口点开始: 0x%X" % entry)
+        else:
+            off, addr = 0, 0
+            print("未指定地址,从文件偏移 0 开始: 0x0")
 
     code = b[off:off + 0x400]
     a, m = ARCH_MAP[arch]
@@ -144,4 +177,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as _e:  # 坏路径/截断文件/坏参数不再甩 Traceback
+        print("[!] %s: %s" % (type(_e).__name__, _e))
+        raise SystemExit(2)

@@ -782,6 +782,11 @@ export function safeHostname(url: string): string {
   }
 }
 
+/** manifest 中的 .py 条目才是可执行工具；.js/.md/.rs/.html 等模板或速查卡只能作为参考内容 */
+export function isExecutableToolEntry(entry: string): boolean {
+  return (entry ?? '').trim().toLowerCase().endsWith('.py');
+}
+
 /** 把任意异常转换为中文可读文本，避免前端裸露 JS TypeError / 英文栈 */
 export function errorText(e: unknown, fallback = '操作失败，请检查输入后重试'): string {
   let raw = '';

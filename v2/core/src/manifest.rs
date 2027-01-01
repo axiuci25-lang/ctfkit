@@ -216,8 +216,15 @@ impl ManifestV2 {
             if arg.positional {
                 argv.push(v);
             } else {
-                argv.push(cli_flag(&arg.key));
-                argv.push(v);
+                let flag = cli_flag(&arg.key);
+                // 长选项的值若以 '-' 开头（如 --args "--url {target}"），separate token 会被 argparse 误判成新选项；
+                // 改用 --key=value 形式传值，既保留原值也保证脚本能正常解析。
+                if flag.starts_with("--") && v.starts_with('-') && v != "-" {
+                    argv.push(format!("{flag}={v}"));
+                } else {
+                    argv.push(flag);
+                    argv.push(v);
+                }
             }
         }
         // overrides 里有、但 manifest args 没声明的项也透传（方便测试/扩展）

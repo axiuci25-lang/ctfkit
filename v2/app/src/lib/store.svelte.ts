@@ -36,7 +36,7 @@ import type {
   WebChain,
   WorkspaceSnapshot
 } from './types';
-import { parseGlobalInput, validateHttpUrl, looksLikeLocalFilePath, isLocalFilePlanType, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
+import { parseGlobalInput, validateHttpUrl, looksLikeLocalFilePath, isLocalFilePlanType, isExecutableToolEntry, errorText, safeHostname, formatBytes, type LayoutMode } from './logic';
 import { DEMO_LAB_CHALLENGES } from './labRefs';
 import {
   AI_CONFIG_STORAGE_KEY,
@@ -673,7 +673,8 @@ class AppState {
       if (this.pendingManual) {
         const pm = this.pendingManual;
         this.pendingManual = null;
-        await this.executeManualTool(pm.toolId, pm.overrides);
+        // 批量/多目标工具有多个 URL：授权完当前 host 后重新走完整预检，继续检查下一个未授权目标
+        await this.runManualTool(pm.toolId, pm.overrides);
         return;
       }
       // 授权后继续：首次授权时 Plan 尚未创建（plan_start 被授权门控拦住），应重新发起 startPlan；
@@ -717,36 +718,46 @@ class AppState {
     this.manualError = null;
   }
 
-  /** 手动填参运行工具：带 url 参数时先走白名单授权（与 Plan 共用 AuthDialog） */
+  /** 手动填参运行工具：先由 Rust 解析与执行期一致的全部目标 URL，逐个走白名单授权（与 Plan 共用 AuthDialog） */
   async runManualTool(toolId: string, overrides: Record<string, unknown>) {
     if (this.manualRunning) return;
     this.manualError = null;
     const tool = this.tools.find((t) => t.id === toolId);
-    const rawUrl = typeof overrides.url === 'string' ? overrides.url.trim() : '';
-    if (rawUrl) {
-      const verdict = validateHttpUrl(rawUrl);
-      if (!verdict.ok) {
-        this.manualError = verdict.error;
-        this.toast('err', verdict.error);
-        return;
-      }
-      this.manualRunning = true;
-      try {
-        const scan = Boolean(tool?.contract?.scan);
-        const decision = await invokeCmd<TargetDecision>('check_target', { url: rawUrl, scan });
+    if (tool && !isExecutableToolEntry(tool.entry)) {
+      const msg = `该条目不是可执行 Python 工具（${tool.entry}），仅作为模板/速查参考，不能直接运行`;
+      this.manualError = msg;
+      this.toast('warn', msg);
+      return;
+    }
+    this.manualRunning = true;
+    try {
+      const found = await invokeCmd<string[]>('manual_policy_urls', { tool_id: toolId, overrides });
+      const urls = (Array.isArray(found) ? found : [])
+        .map((u) => String(u ?? '').trim())
+        .filter((u) => u !== '');
+      const scan = Boolean(tool?.contract?.scan);
+      for (let i = 0; i < urls.length; i++) {
+        const verdict = validateHttpUrl(urls[i]);
+        if (!verdict.ok) {
+          const msg = urls.length > 1 ? `第 ${i + 1} 个目标地址无效：${verdict.error}` : verdict.error;
+          this.manualError = msg;
+          this.toast('err', msg);
+          return;
+        }
+        const decision = await invokeCmd<TargetDecision>('check_target', { url: verdict.url, scan });
         if (decision.status !== 'allowed') {
           this.pendingManual = { toolId, overrides };
-          this.pendingAuth = { url: rawUrl, scan, auth: decision };
-          this.manualRunning = false;
+          this.pendingAuth = { url: verdict.url, scan, auth: decision };
           this.toast('info', '目标尚未授权：确认后继续运行该工具');
           return;
         }
-      } catch (e) {
-        this.manualRunning = false;
-        this.manualError = errorText(e);
-        this.toast('err', `目标检查失败：${errorText(e)}`);
-        return;
       }
+    } catch (e) {
+      this.manualError = errorText(e);
+      this.toast('err', `目标检查失败：${this.manualError}`);
+      return;
+    } finally {
+      this.manualRunning = false;
     }
     await this.executeManualTool(toolId, overrides);
   }

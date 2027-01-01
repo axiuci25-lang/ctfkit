@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app } from '$lib/store.svelte';
+  import { isExecutableToolEntry } from '$lib/logic';
   import type { ToolArg, ToolDef } from '$lib/types';
   import {
     Wrench,
@@ -183,8 +184,13 @@
       }
       if (a.positional) out.push(quoteArg(v));
       else {
-        out.push(argFlag(a.key));
-        out.push(quoteArg(v));
+        const flag = argFlag(a.key);
+        // 与 Rust resolve_argv 一致：值以 '-' 开头的长选项用 --key=value 形式，避免被 argparse 当成新选项
+        if (flag.startsWith('--') && v.startsWith('-') && v !== '-') out.push(`${flag}=${quoteArg(v)}`);
+        else {
+          out.push(flag);
+          out.push(quoteArg(v));
+        }
       }
     }
     return out;
@@ -322,6 +328,14 @@
             </div>
           {/if}
 
+          {#if !isExecutableToolEntry(selected.entry)}
+            <div class="detail-guide">
+              <div class="dg-row">
+                <span class="dg-k">不可运行</span>
+                <span>该条目是模板/速查参考文件（{selected.entry}），不是可执行 Python 工具；仅作参考资料查看，不提供表单与运行按钮。</span>
+              </div>
+            </div>
+          {:else}
           <form class="arg-form" onsubmit={submitRun}>
             {#if (selected.args?.length ?? 0) === 0}
               <div class="field-hint">该工具没有命令行参数，直接点击下方「运行」即可。</div>
@@ -363,7 +377,7 @@
             </div>
           </form>
 
-          {#if app.manualRecord}
+          {#if app.manualRecord && app.manualRecord.tool === selected.id}
             <section class="manual-result {app.manualRecord.status}" aria-label="运行结果">
               <div class="mr-head">
                 <span class="panel-title">
@@ -415,6 +429,7 @@
                 </div>
               {/if}
             </section>
+          {/if}
           {/if}
         </div>
       {:else}

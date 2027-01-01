@@ -218,7 +218,7 @@ describe('手动做题（工具库）视图', () => {
     const preview = () => document.querySelector('.cmd-preview pre')?.textContent ?? '';
     // 与 Rust resolve_argv 一致：未填参数时展示契约默认（quote=' / comment='-- -'）与 manifest 默认
     expect(preview()).toContain(`--quote "'"`);
-    expect(preview()).toContain('--comment "-- -"');
+    expect(preview()).toContain('--comment="-- -"');
     expect(preview()).toContain('--json');
 
     // 自定义值非空时优先于下拉，并体现在等价命令行中
@@ -323,6 +323,138 @@ describe('手动做题（工具库）视图', () => {
     expect([...archSelect.options].map((o) => o.value)).toEqual(['__default__', 'x64', 'x86', 'arm64', 'arm', 'thumb', 'mips']);
     const archCustom = document.querySelector('input[aria-label*="架构"][aria-label$="自定义值"]') as HTMLInputElement;
     expect(archCustom).toBeTruthy();
+  });
+
+  it('巡检：非 Python 模板条目不可运行，切换工具不残留上一个工具的结果', async () => {
+    await app.init();
+    const originalTools = [...app.tools];
+    app.tools = [
+      ...originalTools,
+      {
+        id: 'frida_hook_template',
+        category: 'reverse',
+        kit: 'reverse-kit',
+        name: 'Frida Hook 模板',
+        desc: '模板参考文件',
+        entry: 'reverse/frida_hook_template.js',
+        args: []
+      } as any
+    ];
+    try {
+      app.setView('tools');
+      app.selectManualTool('frida_hook_template');
+      mountComp(ToolboxView);
+      flushSync();
+      expect(document.querySelector('.arg-form')).toBeFalsy();
+      expect(document.querySelector('.run-btn')).toBeFalsy();
+      expect(document.querySelector('.toolbox-panel')?.textContent).toContain('不可运行');
+      expect(document.querySelector('.toolbox-panel')?.textContent).toContain('frida_hook_template.js');
+
+      await app.runManualTool('frida_hook_template', {});
+      flushSync();
+      expect(app.manualError).toContain('不是可执行 Python 工具');
+      expect(app.manualRecord).toBeNull();
+
+      // 可执行工具运行成功后切到另一个工具：结果区只属于当前工具，不残留上一个工具的结果
+      app.selectManualTool('orderby_probe');
+      flushSync();
+      await app.runManualTool('orderby_probe', { url: 'http://127.0.0.1:8899/vuln/get?id=1' });
+      expect(app.pendingAuth).toBeTruthy();
+      await app.confirmAuth();
+      await tick(40);
+      flushSync();
+      expect(app.manualRecord?.tool).toBe('orderby_probe');
+      expect(document.querySelector('.manual-result')?.textContent).toContain('运行结果');
+
+      app.selectManualTool('ssti_scan');
+      flushSync();
+      expect(document.querySelector('.manual-result')).toBeFalsy();
+    } finally {
+      app.tools = originalTools;
+    }
+  });
+
+  it('巡检：批量 urls / base / host 目标都进入前端授权预检，多目标按 host 依次授权', async () => {
+    await app.init();
+    const originalTools = [...app.tools];
+    app.tools = [
+      ...originalTools,
+      {
+        id: 'auto_http_batch', category: 'automation', kit: 'automation', name: '批量 HTTP 发包', desc: '批量请求',
+        entry: 'automation/http_batch.py', contract: { direction: 'web', scan: true }, args: []
+      } as any,
+      {
+        id: 'auto_lab_smoke', category: 'automation', kit: 'automation', name: '靶场冒烟', desc: '靶场巡检',
+        entry: 'automation/lab_smoke.py', contract: { direction: 'web', scan: true }, args: []
+      } as any,
+      {
+        id: 'auto_port_probe', category: 'automation', kit: 'automation', name: '端口探测', desc: '端口探测',
+        entry: 'automation/port_probe.py', contract: { direction: 'web', scan: true }, args: []
+      } as any
+    ];
+    try {
+      app.setView('tools');
+
+      // 批量 urls：第一行带 POST 前缀，两个 host 都未授权 → 先弹第一个
+      await app.runManualTool('auto_http_batch', {
+        urls: 'POST http://batch-a.example.com/a\nhttps://batch-b.example.com/b'
+      });
+      expect(app.manualRecord).toBeNull();
+      expect(app.pendingAuth).toMatchObject({ url: 'http://batch-a.example.com/a', scan: true });
+      expect(app.pendingAuth!.auth.status).toBe('needs_escalation');
+
+      // 授权第一个后重新走完整预检，继续对第二个未授权 host 弹框，而不是直接执行
+      await app.confirmAuth();
+      await tick(30);
+      flushSync();
+      expect(app.pendingAuth).toBeTruthy();
+      expect(app.pendingAuth!.url).toBe('https://batch-b.example.com/b');
+      expect(app.pendingManual?.toolId).toBe('auto_http_batch');
+
+      // 取消授权则清理挂起状态，不产生运行记录
+      app.cancelAuth();
+      flushSync();
+      expect(app.pendingAuth).toBeNull();
+      expect(app.pendingManual).toBeNull();
+      expect(app.manualRecord).toBeNull();
+
+      // 靶场 base 目标同样进入授权预检
+      await app.runManualTool('auto_lab_smoke', { base: 'http://lab-base.example.com', paths: '/' });
+      expect(app.pendingAuth?.url).toBe('http://lab-base.example.com');
+      expect(app.pendingAuth?.auth.host).toBe('lab-base.example.com');
+      app.cancelAuth();
+
+      // 端口探测 host（无 http:// 前缀）自动补全为 URL 后进入授权预检
+      await app.runManualTool('auto_port_probe', { host: 'ports-ui.example.com', ports: '80' });
+      expect(app.pendingAuth?.url).toBe('http://ports-ui.example.com');
+      expect(app.pendingAuth?.auth.status).toBe('needs_escalation');
+      app.cancelAuth();
+    } finally {
+      app.tools = originalTools;
+    }
+  });
+
+  it('巡检：以 -- 开头的长选项值预览为 --key=value（与 Rust resolve_argv 一致）', async () => {
+    await app.init();
+    const originalTools = [...app.tools];
+    app.tools = [
+      ...originalTools,
+      {
+        id: 'bt_preview', category: 'automation', kit: 'automation', name: '批量目标预览', desc: '',
+        entry: 'automation/batch_targets.py',
+        args: [{ key: 'args', label: '每目标参数模板', type: 'text', default: '--url {target}' }]
+      } as any
+    ];
+    try {
+      app.setView('tools');
+      app.selectManualTool('bt_preview');
+      mountComp(ToolboxView);
+      flushSync();
+      const preview = document.querySelector('.cmd-preview pre')?.textContent ?? '';
+      expect(preview).toContain('--args="--url {target}"');
+    } finally {
+      app.tools = originalTools;
+    }
   });
 });
 
