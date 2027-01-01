@@ -295,6 +295,123 @@ def test_kernel_exp_template_routes_and_auto_choice():
     assert "KernelExpTemplate" in out_text and "modprobe_path" in out_text, out_text
 
 
+def test_kernel_triage_kaslr_off_not_overridden():
+    """回归：-append 里 kaslr=off 不能被后续 kaslr 前缀逻辑反判为开启（config 开启时 cmdline 仍应覆盖为 off）。"""
+    d = tmp_path("kaslr_off_dir")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, "bzImage"), "wb").write(build_bzimage())
+    open(os.path.join(d, "kernel.config"), "w", encoding="utf-8").write("CONFIG_RANDOMIZE_BASE=y\n")
+    open(os.path.join(d, "run.sh"), "w", encoding="utf-8").write(
+        "qemu-system-x86_64 -kernel bzImage -append \"console=ttyS0 kaslr=off\"\n"
+    )
+    j = run_json("kernel_triage.py", "--target", d)
+    assert j["protections"]["kaslr"] is False, j["protections"]
+    assert j["cmdline"] == "console=ttyS0 kaslr=off", j["cmdline"]
+    # 显式 kaslr=on 仍应覆盖 config 的关闭状态
+    d2 = tmp_path("kaslr_on_dir")
+    os.makedirs(d2, exist_ok=True)
+    open(os.path.join(d2, "bzImage"), "wb").write(build_bzimage())
+    open(os.path.join(d2, "kernel.config"), "w", encoding="utf-8").write("CONFIG_RANDOMIZE_BASE=n\n")
+    open(os.path.join(d2, "run.sh"), "w", encoding="utf-8").write(
+        "qemu-system-x86_64 -kernel bzImage -append \"kaslr=on\"\n"
+    )
+    j2 = run_json("kernel_triage.py", "--target", d2)
+    assert j2["protections"]["kaslr"] is True, j2["protections"]
+
+
+def test_rootfs_scan_rejects_absolute_cpio_members():
+    """回归：绝对路径（/etc/evil、盘符路径）按文档拒绝，不静默去根后解包。"""
+    raw = build_cpio([
+        ("/etc/evil", 0o100644, b"abs-member"),
+        ("C:/evil", 0o100644, b"drive-member"),
+        ("ok.txt", 0o100644, b"safe"),
+    ])
+    p = tmp_path("rootfs_abs.cpio")
+    open(p, "wb").write(raw)
+    out = tmp_path("rootfs_abs_out")
+    j = run_json("kernel_rootfs_scan.py", "--file", p, "--out", out)
+    assert j["ok"] and j["extracted"]["count"] == 1, j["extracted"]
+    assert j["extracted"]["skipped_unsafe"] >= 2, j["extracted"]
+    assert not os.path.exists(os.path.join(out, "etc", "evil"))
+    assert not os.path.exists(os.path.join(out, "C:", "evil"))
+    assert os.path.isfile(os.path.join(out, "ok.txt"))
+    assert any(e["path"] == "/etc/evil" for e in j["entries"]), j["entries"]
+
+
+def test_custom_arch_maps_to_qemu_system_binary():
+    """回归：自定义架构按 qemu-system-<arch> 生成二进制名，并支持 -machine virt。"""
+    env = run_json("kernel_qemu_env.py", "--arch", "riscv64")
+    assert env["ok"] and "riscv64" in env["binaries"], env
+    assert os.path.basename(env["qemu_binary"]).startswith("qemu-system-riscv64"), env["qemu_binary"]
+    d = tmp_path("custom_arch_dir")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, "bzImage"), "wb").write(build_bzimage())
+    j = run_json("kernel_qemu_launch.py", "--target", d, "--out-dir", tmp_path("custom_arch_out"), "--arch", "riscv64")
+    assert j["ok"] and j["arch"] == "riscv64", j
+    assert os.path.basename(j["args"][0]).startswith("qemu-system-riscv64"), j["args"][:2]
+    assert "-machine" in j["args"] and "virt" in j["args"], j["args"]
+
+
+def test_qemu_launch_nested_kernel_directory():
+    """回归：题目根目录下子目录里的 kernel/rootfs/run.sh 也要被发现并解析相对路径。"""
+    root = os.path.join(TMP, "nested_chal")
+    nested = os.path.join(root, "challenge", "kernel")
+    os.makedirs(nested, exist_ok=True)
+    open(os.path.join(nested, "bzImage"), "wb").write(build_bzimage(b"6.1.0-nested"))
+    open(os.path.join(nested, "rootfs.cpio"), "wb").write(
+        build_cpio([("init", 0o100755, b"#!/bin/sh\n/bin/sh\n"), ("flag", 0o100644, b"flag{nested_ok}\n")])
+    )
+    open(os.path.join(nested, "run.sh"), "w", encoding="utf-8").write(
+        "qemu-system-x86_64 -m 256M -kernel ./bzImage -initrd ./rootfs.cpio -append \"console=ttyS0 nested=1\" -nographic\n"
+    )
+    tj = run_json("kernel_triage.py", "--target", root)
+    assert tj["ok"] and tj["kind"] == "kernel_bundle" and tj["kernel"]["version"] == "6.1.0-nested", tj["kernel"]
+    out = tmp_path("nested_qemu_out")
+    lj = run_json("kernel_qemu_launch.py", "--target", root, "--out-dir", out)
+    assert lj["ok"], lj
+    assert lj["kernel"]["path"].endswith(os.path.join("challenge", "kernel", "bzImage")), lj["kernel"]
+    assert lj["initrd"]["path"].endswith(os.path.join("challenge", "kernel", "rootfs.cpio")), lj["initrd"]
+    assert "nested=1" in lj["append"], lj["append"]
+    assert lj["script"] and lj["script"].endswith(os.path.join("challenge", "kernel", "run.sh")), lj["script"]
+
+
+def test_qemu_launch_gdb_symbol_path_with_spaces():
+    """回归：题目路径含空格时 kernel.gdb 的 symbol-file 必须加引号并使用正斜杠。"""
+    d = os.path.join(TMP, "gdb dir with space")
+    os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, "bzImage"), "wb").write(build_bzimage())
+    vmlinux = b"\x7fELF" + b"\x00" * 14 + (62).to_bytes(2, "little") + b"\x00" * 30
+    vmlinux += b"Linux version 5.15.0-ctf (x@y) #1 SMP\n\x00"
+    open(os.path.join(d, "vmlinux"), "wb").write(vmlinux)
+    out = tmp_path("gdb_space_out")
+    j = run_json("kernel_qemu_launch.py", "--target", d, "--out-dir", out)
+    assert j["ok"], j
+    gdb = open(j["script_abs"]["gdb"], encoding="utf-8").read()
+    sym_lines = [ln for ln in gdb.splitlines() if ln.startswith("symbol-file")]
+    assert len(sym_lines) == 1 and 'symbol-file "' in sym_lines[0], sym_lines
+    assert "gdb dir with space/vmlinux\"" in sym_lines[0], sym_lines
+    assert "\\" not in sym_lines[0], sym_lines
+
+
+def test_qemu_launch_run_failure_sets_ok_false():
+    """回归：--run 检测到 panic 或非零退出时必须 ok=false / 非零退出码，并给出准确提示。"""
+    d = make_fixture_dir()
+    fake = tmp_path("fake_panic/qemu-system-x86_64.bat")
+    open(fake, "w", encoding="utf-8").write(
+        "@echo off\r\n"
+        "@echo Linux version 5.15.0-ctf (x@y) #1 SMP\r\n"
+        "@echo Kernel panic - not syncing: VFS: Unable to mount root fs\r\n"
+        "@exit /b 1\r\n"
+    )
+    j = run_json("kernel_qemu_launch.py", "--target", d, "--out-dir", tmp_path("qemu_panic_out"),
+                 "--qemu", fake, "--run", "--timeout", "5", expect=1)
+    assert j["ok"] is False and j["error"] and "panic" in j["error"].lower(), j
+    r = j["run"]
+    assert r and r["executed"] and r["status"] == "failed" and r["returncode"] == 1, r
+    assert r["panic_detected"] is True and r["boot_detected"] is True, r
+    assert any("Kernel panic" in h for h in j["hints"]), j["hints"]
+
+
 def main():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

@@ -1035,10 +1035,12 @@ impl Session {
         let mut ran: Vec<String> = vec!["kernel_triage".into()];
         let mut notes: Vec<String> = Vec::new();
 
-        // 2) rootfs 扫描/安全解包（有 rootfs 时）
+        // 2) rootfs 扫描/安全解包（有 rootfs 且为 cpio 时；ext 磁盘镜像跳过 cpio 解包，交给 launch 的 -drive）
         let mut rootfs_entries = String::new();
         let mut rootfs_init = String::new();
-        if !rootfs.is_empty() {
+        if !rootfs.is_empty() && rootfs_fmt == "ext_image" {
+            notes.push("rootfs 是 ext 磁盘镜像：跳过 cpio 解包（QEMU 将用 -drive 挂载）".into());
+        } else if !rootfs.is_empty() {
             let mut args = Map::new();
             args.insert("file".into(), Value::String(rootfs.clone()));
             args.insert("out".into(), Value::String("scripts/kernel_rootfs".into()));
@@ -1223,7 +1225,8 @@ impl Session {
         let mut eargs = Map::new();
         eargs.insert("route".into(), Value::String("auto".into()));
         eargs.insert("out-dir".into(), Value::String("scripts/kernel_exp".into()));
-        eargs.insert("arch".into(), Value::String(if arch == "i386" { "i386".into() } else { "amd64".into() }));
+        let exp_arch = if arch.is_empty() { "amd64".to_string() } else { arch.clone() };
+        eargs.insert("arch".into(), Value::String(exp_arch));
         eargs.insert("kaslr".into(), Value::String(kaslr.clone()));
         eargs.insert("smep".into(), Value::String(smep.clone()));
         eargs.insert("smap".into(), Value::String(smap.clone()));

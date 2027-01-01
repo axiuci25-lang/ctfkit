@@ -90,7 +90,7 @@ def _parse_qemu_script(text):
 def _apply_cmdline(prot, cmdline):
     tokens = [t.strip() for t in re.split(r"\s+", cmdline or "") if t.strip()]
     low = {t.lower() for t in tokens}
-    if "nokaslr" in low or "kaslr=0" in low or "kaslr=off" in low:
+    if low & {"nokaslr", "kaslr=0", "kaslr=off", "kaslr=false", "kaslr=no"}:
         prot["kaslr"] = False
     if "nosmep" in low:
         prot["smep"] = False
@@ -98,8 +98,9 @@ def _apply_cmdline(prot, cmdline):
         prot["smap"] = False
     if "pti=off" in low or "nopti" in low or "kpti=off" in low:
         prot["kpti"] = False
+    # 仅显式开启的 token 才把 KASLR 改回 on；避免 kaslr=off 先被判 off 又被 startswith("kaslr") 反改 on
     for t in tokens:
-        if t.lower().startswith("kaslr") and t.lower() not in ("nokaslr", "kaslr=0"):
+        if t.lower() in {"kaslr", "kaslr=on", "kaslr=1", "kaslr=true", "kaslr=yes"}:
             prot["kaslr"] = True
     return tokens
 

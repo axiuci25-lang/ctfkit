@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta4");
+    assert_eq!(m.app.version, "2.1.0-beta4.1");
     assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -1763,6 +1763,112 @@ fn plan_engine_kernel_qemu_triage_rootfs_launch_template_end_to_end() {
     assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::FlagFound);
     assert_eq!(plan2.detected.chain.as_deref(), Some("kernel_qemu"));
     assert_plan_no_pending(&plan2);
+    s.ws.close().unwrap();
+}
+
+fn write_kernel_ext_fixture(ws_root: &Path, name: &str) -> PathBuf {
+    let d = ws_root.join(name);
+    std::fs::create_dir_all(&d).unwrap();
+    let d_fwd = d.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"import sys, os
+sys.path.insert(0, r'{tests_dir}')
+from test_beta4_kernel_tools import build_bzimage
+d = r'{d_fwd}'
+open(os.path.join(d, 'bzImage'), 'wb').write(build_bzimage(b'6.1.0-ext'))
+ext = bytearray(8192)
+ext[1080:1082] = b'\x53\xef'
+open(os.path.join(d, 'rootfs.ext4'), 'wb').write(bytes(ext))
+open(os.path.join(d, 'kernel.config'), 'w', encoding='utf-8').write('CONFIG_RANDOMIZE_BASE=y\n')
+open(os.path.join(d, 'run.sh'), 'w', encoding='utf-8').write('#!/bin/sh\nqemu-system-x86_64 -m 512M -kernel ./bzImage -drive file=./rootfs.ext4,format=raw,if=virtio -append "root=/dev/vda console=ttyS0 kaslr=off" -nographic\n')
+"#
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run kernel ext fixture generator");
+    assert!(st.success(), "生成内核 ext rootfs 夹具失败：{name}");
+    assert!(d.join("bzImage").is_file() && d.join("rootfs.ext4").is_file());
+    d
+}
+
+fn write_kernel_arm64_fixture(ws_root: &Path, name: &str) -> PathBuf {
+    let d = ws_root.join(name);
+    std::fs::create_dir_all(&d).unwrap();
+    let d_fwd = d.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"import sys, os, gzip
+sys.path.insert(0, r'{tests_dir}')
+from test_beta4_kernel_tools import build_cpio
+d = r'{d_fwd}'
+img = bytearray(0x1000)
+img[0x38:0x3c] = b'ARM\x64'
+banner = b'Linux version 6.1.50-arm64-ctf (builder@host) #1 SMP PREEMPT\n\x00'
+img[0x100:0x100 + len(banner)] = banner
+open(os.path.join(d, 'Image'), 'wb').write(bytes(img))
+entries = [('.', 0o040755, b''), ('init', 0o100755, b'#!/bin/sh\n/bin/sh\n')]
+open(os.path.join(d, 'rootfs.cpio.gz'), 'wb').write(gzip.compress(build_cpio(entries)))
+open(os.path.join(d, 'kernel.config'), 'w', encoding='utf-8').write('CONFIG_RANDOMIZE_BASE=y\nCONFIG_ARM64=y\n')
+open(os.path.join(d, 'run.sh'), 'w', encoding='utf-8').write('#!/bin/sh\nqemu-system-aarch64 -M virt -cpu cortex-a57 -m 512M -kernel ./Image -initrd ./rootfs.cpio.gz -append "console=ttyAMA0 kaslr=off" -nographic\n')
+"#
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run kernel arm64 fixture generator");
+    assert!(st.success(), "生成内核 arm64 夹具失败：{name}");
+    assert!(d.join("Image").is_file() && d.join("rootfs.cpio.gz").is_file());
+    d
+}
+
+#[test]
+fn plan_engine_kernel_qemu_ext_rootfs_and_arm64_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+
+    // 1) ext 磁盘 rootfs：不应尝试 cpio 解包失败，Plan 全节点成功且走 -drive 挂载
+    let ext_dir = write_kernel_ext_fixture(&ws_root, "kernel_ext_chall");
+    let ext_out = s.plan_start_with_budget(plan_input(&ext_dir.to_string_lossy(), "内核", "Linux 内核题 bzImage + rootfs.ext4"), None);
+    match &ext_out {
+        SqliOutcome::Done { message } => {
+            assert!(message.contains("内核 QEMU Plan 完成"), "Done message: {message}");
+            assert!(!message.contains("rootfs 扫描失败"), "ext rootfs 不应尝试 cpio 扫描：{message}");
+            assert!(message.contains("跳过 cpio 解包") || message.contains("ext 磁盘镜像"), "Done message 应说明 ext 跳过 cpio 扫描：{message}");
+        }
+        other => panic!("ext rootfs 内核链应 Done，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(160).collect::<String>())).collect::<Vec<_>>()),
+    }
+    let ext_plan = s.ws.plan.clone().unwrap();
+    assert_eq!(s.ws.facts.get("kernel.rootfs_format"), Some("ext_image"));
+    assert!(s.ws.actions.iter().all(|a| a.tool != "kernel_rootfs_scan"), "ext rootfs 不应执行 kernel_rootfs_scan");
+    assert!(s.ws.actions.iter().any(|a| a.tool == "kernel_qemu_launch" && a.status == "ok"), "launch 应成功");
+    assert!(ext_plan.nodes.iter().all(|n| n.status != ctfkit_core::plan::NodeStatus::Failed), "ext rootfs Plan 不应有 failed 节点：{:?}", ext_plan.nodes.iter().map(|n| (&n.title, format!("{:?}", n.status))).collect::<Vec<_>>());
+    assert_eq!(ext_plan.status, ctfkit_core::plan::PlanStatus::Done);
+    let ext_launch: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ws_root.join("scripts/qemu/launch.json")).unwrap()).unwrap();
+    let ext_disk = ext_launch["disk"].as_object().expect("ext rootfs 应生成 disk 挂载段");
+    assert!(ext_disk["name"].as_str().unwrap_or("").ends_with("rootfs.ext4") || ext_disk["path"].as_str().unwrap_or("").ends_with("rootfs.ext4"), "disk={ext_disk:?}");
+    let ext_run = std::fs::read_to_string(ws_root.join("scripts/qemu/run.sh")).unwrap();
+    assert!(ext_run.contains("-drive") && ext_run.contains("rootfs.ext4"), "run.sh 应使用 -drive 挂载 ext 镜像: {ext_run}");
+    assert_plan_no_pending(&ext_plan);
+    assert!(validate_plan_dag(&ext_plan));
+
+    // 2) arm64 Image：run.sh 用 qemu-system-aarch64，exp.c banner 传递真实 arch=arm64
+    let arm_dir = write_kernel_arm64_fixture(&ws_root, "kernel_arm64_chall");
+    let arm_out = s.plan_start_with_budget(plan_input(&arm_dir.to_string_lossy(), "内核", "Linux arm64 Image + rootfs.cpio.gz"), None);
+    match &arm_out {
+        SqliOutcome::Done { message } => assert!(message.contains("内核 QEMU Plan 完成"), "arm64 Done message: {message}"),
+        other => panic!("arm64 内核链应 Done，实际: {other:?}；actions={:?}", s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(160).collect::<String>())).collect::<Vec<_>>()),
+    }
+    assert_eq!(s.ws.facts.get("kernel.arch"), Some("arm64"));
+    assert_eq!(s.ws.facts.get("kernel.qemu_arch"), Some("arm64"));
+    let arm_launch: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(ws_root.join("scripts/qemu/launch.json")).unwrap()).unwrap();
+    assert_eq!(arm_launch["arch"].as_str(), Some("arm64"), "launch.json arch 应为 arm64");
+    let arm_qemu = arm_launch["args"][0].as_str().unwrap_or("");
+    assert!(arm_qemu.contains("qemu-system-aarch64"), "arm64 run 应调用 qemu-system-aarch64，实际: {arm_qemu}");
+    let arm_run = std::fs::read_to_string(ws_root.join("scripts/qemu/run.sh")).unwrap();
+    assert!(arm_run.contains("qemu-system-aarch64"), "run.sh 应调用 qemu-system-aarch64: {arm_run}");
+    let arm_exp = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/exp.c")).unwrap();
+    assert!(arm_exp.contains("arch=arm64"), "exp.c banner 应记录实际 arch=arm64，而非 amd64: {}", arm_exp.lines().take(6).collect::<Vec<_>>().join(" | "));
+    let arm_plan = s.ws.plan.clone().unwrap();
+    assert_eq!(arm_plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_plan_no_pending(&arm_plan);
+    assert!(validate_plan_dag(&arm_plan));
     s.ws.close().unwrap();
 }
 

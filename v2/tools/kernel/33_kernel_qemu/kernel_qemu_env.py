@@ -34,7 +34,8 @@ def main():
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     a = ap.parse_args()
 
-    arch = (a.arch or "amd64").strip().lower()
+    arch_raw = (a.arch or "amd64").strip().lower()
+    arch = {"x86_64": "amd64", "x64": "amd64", "x86": "i386", "i686": "i386", "aarch64": "arm64"}.get(arch_raw, arch_raw or "amd64")
     binaries = {}
     for ar in ("amd64", "i386", "arm64"):
         binary, version = find_qemu(ar)
@@ -43,6 +44,15 @@ def main():
             "available": bool(binary),
             "version": version,
             "command": qemu_binary_name(ar),
+        }
+    if arch not in binaries:
+        # 自定义架构（如 riscv64/mips）：按 qemu-system-<arch> 探测，并写入 binaries 供前端/Plan 展示
+        b, v = find_qemu(arch)
+        binaries[arch] = {
+            "qemu_binary": b or qemu_binary_name(arch),
+            "available": bool(b),
+            "version": v,
+            "command": qemu_binary_name(arch),
         }
 
     explicit_bin, explicit_ver = ("", "")
@@ -53,18 +63,14 @@ def main():
 
     if explicit_bin:
         primary = {"qemu_binary": explicit_bin, "available": True, "version": explicit_ver}
-    elif arch in binaries:
-        primary = binaries[arch]
     else:
-        # 自定义架构：按名字探测
-        b, v = find_qemu(arch)
-        primary = {"qemu_binary": b or qemu_binary_name(arch), "available": bool(b), "version": v}
+        primary = binaries[arch]
 
     accel, kvm_ok, accel_note = _accel()
     available = bool(primary["available"])
     hints = []
     if not available:
-        hints.append("未检测到 QEMU（qemu-system-x86_64）：Windows 可安装 qemu.weilnetz.de 的 QEMU 并加入 PATH，或设置 QEMU_PATH 环境变量")
+        hints.append(f"未检测到 QEMU（{qemu_binary_name(arch)}）：Windows 可安装 qemu.weilnetz.de 的 QEMU 并加入 PATH，或设置 QEMU_PATH 环境变量")
         hints.append("未安装 QEMU 时仍可用 kernel_qemu_launch 生成 run.sh / launch.json / kernel.gdb，安装后直接运行脚本")
     else:
         hints.append(f"QEMU 已就绪：{primary['qemu_binary']}（{primary['version'] or '版本未知'}）")

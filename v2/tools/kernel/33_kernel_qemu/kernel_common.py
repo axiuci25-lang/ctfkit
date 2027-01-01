@@ -89,8 +89,9 @@ def safe_rel_path(name):
     raw = name.replace("\\", "/").strip("\x00")
     if not raw:
         return None
-    if raw.startswith("/"):
-        raw = raw.lstrip("/")
+    # 绝对路径（/etc/evil、\evil）与 Windows 盘符路径（C:/evil）一律拒绝，不做静默去根处理
+    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha()):
+        return None
     parts = []
     for seg in raw.split("/"):
         if seg in ("", "."):
@@ -242,13 +243,17 @@ def detect_kernel_image(data, filename=""):
 
 
 def qemu_binary_name(arch="amd64"):
-    if arch in ("amd64", "x86_64", "x64"):
-        return "qemu-system-x86_64.exe" if platform.system() == "Windows" else "qemu-system-x86_64"
-    if arch in ("i386", "x86", "i686"):
-        return "qemu-system-i386.exe" if platform.system() == "Windows" else "qemu-system-i386"
-    if arch in ("arm64", "aarch64"):
-        return "qemu-system-aarch64.exe" if platform.system() == "Windows" else "qemu-system-aarch64"
-    return "qemu-system-x86_64.exe" if platform.system() == "Windows" else "qemu-system-x86_64"
+    """把目标架构映射到 QEMU 可执行文件名；自定义架构（如 riscv64/mips）按 ``qemu-system-<arch>`` 生成。"""
+    raw = (arch or "amd64").strip().lower()
+    qemu_arch = {
+        "amd64": "x86_64", "x86_64": "x86_64", "x64": "x86_64",
+        "i386": "i386", "x86": "i386", "i686": "i386",
+        "arm64": "aarch64", "aarch64": "aarch64",
+    }.get(raw, raw)
+    if not re.fullmatch(r"[a-z0-9_]+", qemu_arch or ""):
+        qemu_arch = "x86_64"
+    name = f"qemu-system-{qemu_arch}"
+    return name + ".exe" if platform.system() == "Windows" else name
 
 
 def qemu_version(binary):

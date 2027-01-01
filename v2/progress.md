@@ -3,9 +3,34 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta4`（次版本 minor，预发布；D 内核 QEMU + 整合）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（当前，D 内核 QEMU + 整合） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已完成 D 收尾包（内核 QEMU 编排 5 工具 + Plan/frontend/manifest/打包整合），全量测试、Windows MSI + 14 包打包、真机验收并发布 `v2.1.0-beta4` GitHub 预发布（次版本 minor，2027-01-01）**
+- 当前版本：`2.1.0-beta4.1`（补丁版 patch，预发布；修复 beta4 自动巡检 7 个内核 QEMU / Plan 问题）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（当前，补丁版 patch：beta4 巡检修复） → 2.1.0-rc1 → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-beta4.1 补丁版预发布：beta4 自动巡检 7 个问题修复（patch）
+
+### 修复内容
+- **架构映射与 QEMU 参数**：`kernel_common.qemu_binary_name` 改为通用映射（amd64/x86_64/x64→x86_64、i386/x86/i686→i386、arm64/aarch64→aarch64，其它合法自定义架构如 riscv64→`qemu-system-riscv64`，Windows 加 `.exe`，非法字符回退 x86_64）；`kernel_qemu_env` 归一化 arch 别名，自定义 arch 也探测并写入 `binaries[arch]`，未安装提示使用实际 QEMU 名；`kernel_qemu_launch` 对 `riscv64/riscv32` 追加 `-machine virt`（显式 `--cpu` 时追加 `-cpu`）。
+- **cpio 绝对路径拒绝**：`kernel_common.safe_rel_path` 对开头 `/`、`\`（替换后 `/`）及 Windows 盘符路径（如 `C:/evil`）返回 `None`，不再静默去根解包；`kernel_rootfs_scan --out` 计入 `skipped_unsafe`。
+- **`kaslr=off` 解析**：`kernel_triage._apply_cmdline` 改显式集合：`nokaslr/kaslr=0/kaslr=off/kaslr=false/kaslr=no` → `False`；`kaslr/kaslr=on/kaslr=1/kaslr=true/kaslr=yes` → `True`；cmdline 正确覆盖 config。
+- **嵌套目录与脚本相对路径**：`kernel_qemu_launch._discover_files` 对目录递归收集（最多 4 层 / 300 文件，跳过 `.git/.ctfkit/node_modules/__pycache__`），与 `kernel_triage` 对齐；脚本中相对 `-kernel`/`-initrd` 优先相对脚本所在目录解析，再回退题目根目录；输出 JSON 补 `script`。
+- **GDB symbol-file 引号**：`kernel.gdb` 的 `symbol-file` 使用正斜杠并对路径加双引号（转义内部引号），含空格路径不再被拆分。
+- **`--run` 失败状态**：panic / 非零退出 / 未检测到 boot / 超时未 boot → `ok=false`、exit 1、准确 `error` 与 hints；保留 timeout+boot 正常、exit 0+boot 正常语义。
+- **Rust Plan ext rootfs 与 arm64**：`plan_rev_pwn.rs::stage_kernel_qemu` 对 `ext_image` 跳过 cpio `kernel_rootfs_scan` 并写 notes（Done 消息说明 `-drive` 挂载）；`kernel_exp_template` 的 `--arch` 传 triage 真实 arch（空才回退 `amd64`），arm64 Image 生成 `exp.c` banner 为 `arch=arm64`。
+
+### 测试补充
+- `v2/tests/test_beta4_kernel_tools.py` 6 → **12**：新增 `test_kernel_triage_kaslr_off_not_overridden`、`test_rootfs_scan_rejects_absolute_cpio_members`、`test_custom_arch_maps_to_qemu_system_binary`、`test_qemu_launch_nested_kernel_directory`、`test_qemu_launch_gdb_symbol_path_with_spaces`、`test_qemu_launch_run_failure_sets_ok_false`。
+- `v2/core/tests/invariants.rs` 31 → **32**：新增 `plan_engine_kernel_qemu_ext_rootfs_and_arm64_end_to_end`（ext rootfs 跳过 cpio 扫描/无 failed 节点/`-drive`/Done 说明；arm64 Image → `launch.json arch=arm64`、`qemu-system-aarch64`、`exp.c arch=arm64`）。
+
+### 验证（Windows 本机，2027-01-01）
+- **Python**：`test_beta4_kernel_tools.py` **12 passed**；beta3 `test_beta3_reverse_tools.py` 12 + `test_beta3_pwn_heap_tools.py` 7 passed（合计 **31 passed**）。
+- **Rust 全量**：`cargo test` → **51 lib + 1 CLI + 32 invariants = 84 passed / 0 failed**（invariants 123.00s）。
+- **前端**：`npm test -- --run` → **74 passed（9 files）**；`npm run check` → 0 errors / 27 warnings；`npm run build` 成功。
+- **真题回归**：`run_regression.py --core v2\core\target\release\ctfkit-core.exe` → **30/30 PASS（73.97s）**，36 文件 / 5,576,613 B。
+- **CLI/manifest**：`ctfkit-core version` → `2.1.0-beta4.1`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0-beta4.1 OK`。
+- **发布件**：manifest **363 工具 / 115 契约 / 14 包 / `2.1.0-beta4.1`**，SHA-256 `229164c5e23c32e4a244a1ad3301bbf4328cf2e041c88d43da17f4e5a80da46c`；14 包 SHA-256 全回填且与 `releases_v2.1.0-beta4.1` 实测 0 不匹配（总 2,778,410 B）；`CTFkit-2.1.0-beta4.1-x64.msi` 9,014,988 B / SHA-256 `3008a1aa52f6b7eb3e9895eccb263fd30dbdedb5155004ba48597abe23ca62c9` + 14 zip + `SHA256SUMS.txt`（15 行）。
+- **真机验收（PC-20261228QECA）**：静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{4734FE86-B6F6-4206-906D-0954384DCFE1}`），exe FileVersion/ProductVersion `2.1.0-beta4.1`，安装目录 manifest SHA-256 与仓库一致，6 个内核脚本 SHA-256 与仓库一致；安装版 GUI 首页浅色主题正常、手动做题 363 工具、`kernel_qemu_launch` 详情含 `--arch` 下拉 + 可见自定义输入框、Ctrl+K 命令面板显示「当前 2.1.0-beta4.1 · 最新 2.1.0-beta4」、插件面板资产名 `ctfkit-2.1.0-beta4.1-*.zip`；真实输入 arm64 Image + rootfs.ext4 + `kaslr=off` 合成夹具与自定义题型 `kernel_qemu` 生成 Plan **5/5 步完成、29 项事实（878ms）**，消息确认跳过 cpio 解包并走 `-drive`，工作区实测写出 `run.sh`（650 B）/`run.ps1`（641 B）/`kernel.gdb`（369 B）/`launch.json`（2617 B）/`exp.c`（2368 B）/`Makefile`（182 B）/`notes.md`（1105 B），`launch.json arch=arm64`、`args[0]=qemu-system-aarch64.exe`、`disk=rootfs.ext4`，`exp.c` banner `arch=arm64 kaslr=off`；安装版脚本直接验证 `kernel_triage` 输出 `arch=arm64/kaslr=false/ext_image`、`launch` 输出 `arch=arm64/qemu-system-aarch64.exe`、假 QEMU panic 时 `--run` exit 1 且 `ok=false/error` 含 panic；静默卸载 exit 0，保留 `CTFkit 1.13.4`；报告/截图/日志 `screenshots_v2.1.0-beta4.1_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-beta4.1` tag，GitHub Release 预发布（补丁版 patch，16 附件：MSI + 14 zip + SHA256SUMS.txt，`prerelease=true`），未动 `main`。
 
 ## 2027-01-01 · 2.1.0-beta4 次版本预发布：D 内核 QEMU + 整合（minor）
 

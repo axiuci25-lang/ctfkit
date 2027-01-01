@@ -1,19 +1,19 @@
 {
-  "version": "2.1.0-beta4",
+  "version": "2.1.0-beta4.1",
   "assets": {
-    "ctfkit-2.1.0-beta4-core.zip": "960dc6c99d1abb3bcddfe79f20fff597660023ebfcbf653b5c1fabc4945a7684",
-    "ctfkit-2.1.0-beta4-pack-web.zip": "5f1ba34cbc90a0e0fa4a831f4c52e19aef6afe144539134a90341c09aabe2f3b",
-    "ctfkit-2.1.0-beta4-pack-pwn.zip": "11b4dcd1dd9b86e2ae68265939641dba88b633f2e309d1111fac1ba65167cdeb",
-    "ctfkit-2.1.0-beta4-pack-crypto.zip": "7934a5c05321e9f11572b541a74498382a4f263a78ac6839b4dab05e520efea8",
-    "ctfkit-2.1.0-beta4-pack-reverse.zip": "c89e9bb606e97646e6930f1a7dbb8567a18bfd0e3cca6b6ed479267ae5f24382",
-    "ctfkit-2.1.0-beta4-pack-misc.zip": "c06d8cbeb49bc3e12dd0f52116ca6e4a9b15a92facbaaa5cdf0c3f4ded1eeeef",
-    "ctfkit-2.1.0-beta4-pack-traffic.zip": "55ae12d8c68d6da99fbcd042fe5268cc9e729a7c06077bcde58b539509b0ae15",
-    "ctfkit-2.1.0-beta4-pack-ai-security.zip": "ce9d0b8b936874feadb66ff4a8bbdf0158fbb12e22f24d3f608e19819cf71226",
-    "ctfkit-2.1.0-beta4-pack-academy.zip": "958a7941e4b7ae91be9540bfc1def5383e0cece20909c2a7f88c57941a9ff3d6",
-    "ctfkit-2.1.0-beta4-pack-cloud.zip": "a3b9bd665330639b9241aca35347303b157247ad7b2480bdefa86fb8d9c76b0d",
-    "ctfkit-2.1.0-beta4-pack-chain.zip": "56a93234a2eb90c4bc2ca533979dd44a74b29360602bbf23a27c01a2c8905787",
-    "ctfkit-2.1.0-beta4-pack-mobile.zip": "e17c3a663ef21642bbd2f5f50727c04e31a53d68c1d3521f20fa14be3b87caeb",
-    "ctfkit-2.1.0-beta4-pack-ops.zip": "2ca9f44f83f381874b2066273bd75e296c428c2a932d36e442a50a01d8b12c16",
-    "ctfkit-2.1.0-beta4-offline-full.zip": "a11dd6d4e18ce0b7d75223516c61fc9c9270c44fc5f9e24be43cb35d34f7e170"
+    "ctfkit-2.1.0-beta4.1-core.zip": "84e246c960962e2e005121c1aa81408403e74a7d4663427a485801477715ac7e",
+    "ctfkit-2.1.0-beta4.1-pack-web.zip": "117936922cd6b614d42b5f617c363d06571b3a1a34aa2cfbc1142f15e33c21b1",
+    "ctfkit-2.1.0-beta4.1-pack-pwn.zip": "28c91bcd14fa0fde1aa59c013cee9eca98caea00a254f70e78abc1963563dc62",
+    "ctfkit-2.1.0-beta4.1-pack-crypto.zip": "32bc0eba67318998f83463db56f5ddce7805a5529b5dd8c13b308893805a8163",
+    "ctfkit-2.1.0-beta4.1-pack-reverse.zip": "1bf46f3bdd9a7f6216b4c7f63893079217f91d984efcf2169b760864dee703b0",
+    "ctfkit-2.1.0-beta4.1-pack-misc.zip": "a84b7434d770ff0975f8174bc188821b577911ca4ed1b44fbc8e6a2d1d277a77",
+    "ctfkit-2.1.0-beta4.1-pack-traffic.zip": "c46e6dfd57ac79417e3461e69e44d32db908ef8ad36b9ffb799d0c70534b4613",
+    "ctfkit-2.1.0-beta4.1-pack-ai-security.zip": "13466adb9cbc756cd0124748e2050493b908492dae80fd92a3a06716d084a40f",
+    "ctfkit-2.1.0-beta4.1-pack-academy.zip": "8850549a184bce7336cfca0df8586283b514757c1d4c5b5ad467c301ab267639",
+    "ctfkit-2.1.0-beta4.1-pack-cloud.zip": "85228e8cebc7f0c31905bd49e61bcd97c13426717b3d0b49acd8e29c0c1e1406",
+    "ctfkit-2.1.0-beta4.1-pack-chain.zip": "7621802783fb33cdfa8890851042109734b1a9bedcdebba1335fbff5189b59e7",
+    "ctfkit-2.1.0-beta4.1-pack-mobile.zip": "0cbbba306d602c71f5ee49d1e1a362769b73fa9de2a5dbedd3256bfd2f0dbc49",
+    "ctfkit-2.1.0-beta4.1-pack-ops.zip": "36c49bb6458bb2dab381240d2421f2a95e3265a54bfb8863344576dcd7d1f9d4",
+    "ctfkit-2.1.0-beta4.1-offline-full.zip": "76833371d9d92c4b7f01231f4e7f13c03fa849df119492369ae088e31a7cc844"
   }
 }

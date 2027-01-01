@@ -68,24 +68,42 @@ def _sniff_rootfs(path, size):
     return None
 
 
-def _discover(target):
-    """在 target 文件/目录及同级目录发现 kernel/rootfs/run script。"""
+def _discover_files(target):
+    """题目目录递归收集文件（最多 4 层 / 300 个），与 kernel_triage 的目录发现保持一致。"""
     if os.path.isfile(target):
         start_dir = os.path.dirname(os.path.abspath(target))
         preferred = [os.path.abspath(target)]
-    else:
-        start_dir = os.path.abspath(target)
-        preferred = []
+        files = []
+        try:
+            names = sorted(os.listdir(start_dir))
+        except OSError:
+            names = []
+        for n in names:
+            p = os.path.join(start_dir, n)
+            if os.path.isfile(p) and os.path.abspath(p) not in preferred:
+                files.append(os.path.abspath(p))
+        return start_dir, preferred, preferred + files
+
+    start_dir = os.path.abspath(target)
     files = []
-    try:
-        names = sorted(os.listdir(start_dir))
-    except OSError:
-        names = []
-    for n in names:
-        p = os.path.join(start_dir, n)
-        if os.path.isfile(p) and os.path.basename(p) not in preferred:
-            files.append(p)
-    files = preferred + files
+    max_files = 300
+    root_depth = start_dir.rstrip(os.sep).count(os.sep)
+    for cur, dirs, names in os.walk(start_dir):
+        dirs[:] = sorted(d for d in dirs if d not in (".git", ".ctfkit", "node_modules", "__pycache__"))
+        if os.path.abspath(cur).rstrip(os.sep).count(os.sep) - root_depth >= 4:
+            dirs[:] = []
+        for n in sorted(names):
+            p = os.path.join(cur, n)
+            if os.path.isfile(p):
+                files.append(os.path.abspath(p))
+                if len(files) >= max_files:
+                    return start_dir, [], files
+    return start_dir, [], files
+
+
+def _discover(target):
+    """在 target 文件/目录（含题目子目录）发现 kernel/rootfs/run script。"""
+    start_dir, preferred, files = _discover_files(target)
 
     script = None
     script_info = {}
@@ -127,12 +145,15 @@ def _discover(target):
         if ri:
             rootfs.append({"path": os.path.abspath(p), "name": os.path.basename(p), "size": size, **ri})
 
-    # 从启动脚本解析的相对路径补充候选
+    # 从启动脚本解析的相对路径补充候选：相对路径以脚本所在目录为基准，找不到再回退题目根目录
+    script_dir = os.path.dirname(script) if script else start_dir
     for key, bucket in (("kernel", "image"), ("initrd", "rootfs")):
         ref = script_info.get(key, "")
         if not ref:
             continue
-        cand = ref if os.path.isabs(ref) else os.path.join(start_dir, ref)
+        cand = ref if os.path.isabs(ref) else os.path.join(script_dir, ref)
+        if not os.path.isfile(cand) and not os.path.isabs(ref):
+            cand = os.path.join(start_dir, ref)
         if os.path.isfile(cand):
             ab = os.path.abspath(cand)
             if bucket == "image":
@@ -375,6 +396,10 @@ def main():
     args += ["-append", append, "-nographic", "-no-reboot"]
     if arch == "arm64":
         args = [args[0], "-machine", "virt", "-cpu", cpu or "cortex-a57"] + args[1:]
+    elif arch in ("riscv64", "riscv32"):
+        args = [args[0], "-machine", "virt"] + args[1:]
+        if cpu:
+            args += ["-cpu", cpu]
     elif cpu:
         args += ["-cpu", cpu]
     if debug:
@@ -445,12 +470,14 @@ def main():
         if os.path.isfile(p):
             sym_file = p
             break
+    # gdb symbol-file 需要加引号并转成正斜杠，避免含空格路径被拆成多个参数
+    gdb_sym_file = sym_file.replace("\\", "/").replace('"', '\\"')
     gdb_lines = [
         "# CTFkit generated GDB script (配合 run.sh 中 -s -S 或手动 -s 使用)",
         "set pagination off",
         "set confirm off",
         "target remote :1234",
-        f"symbol-file {sym_file}",
+        f'symbol-file "{gdb_sym_file}"',
         "# 在需要的符号/地址下断点后 continue：",
         "# b start_kernel",
         "# b *0xffffffff81000000",
@@ -551,9 +578,24 @@ def main():
                     "stderr_tail": "",
                     "flags": flags,
                 }
-                if timed_out or (boot and not panic):
-                    hints.append("QEMU 已启动并输出内核日志；timeout 结束属正常（原脚本会一直运行）" if timed_out else "QEMU 正常启动并退出")
-                else:
+                run_ok = boot and not panic and (timed_out or rc == 0)
+                if not run_ok:
+                    ok = False
+                    exit_code = 1
+                    how = "超时" if timed_out else f"退出码 {rc}"
+                    if panic:
+                        error = f"QEMU 运行检测到内核 panic（{how}），未成功启动"
+                    elif not boot:
+                        error = f"QEMU 运行未检测到内核启动日志（{how}）"
+                    else:
+                        error = f"QEMU 已检测到内核启动但进程异常退出（{how}）"
+                if run_ok and timed_out:
+                    hints.append("QEMU 已启动并输出内核日志；timeout 结束属正常（原脚本会一直运行）")
+                elif run_ok:
+                    hints.append("QEMU 正常启动并退出")
+                elif panic:
+                    hints.append("QEMU 检测到 Kernel panic/Oops：请检查 rootfs/init、cmdline 与保护参数")
+                elif not boot:
                     hints.append("QEMU 运行未检测到内核启动日志，请检查 kernel/rootfs/arch 与 launch.json")
 
     # 修改 launch.json 在 run 之后补齐 run 信息（保持脚本自描述）
@@ -582,6 +624,7 @@ def main():
         "error": error,
         "target": target,
         "start_dir": start_dir,
+        "script": disc["script"],
         "arch": arch,
         "kernel": kernel,
         "initrd": initrd,
