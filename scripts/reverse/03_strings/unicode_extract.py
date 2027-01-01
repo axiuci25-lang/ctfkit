@@ -41,9 +41,21 @@ def is_good(ch):
     return is_cjk(ch) or (ch.isascii() and ch.isprintable())
 
 
+def normalize_enc(value):
+    """把常见编码别名归一到 codecs 名称；both 表示 GBK + UTF-16LE 都扫。"""
+    v = (value or "").strip().lower().replace("_", "-")
+    if v in ("", "both", "all"):
+        return ["gbk", "utf-16-le"]
+    if v in ("utf16", "utf16le", "utf-16", "utf-16-le", "utf-16le"):
+        return ["utf-16-le"]
+    if v in ("utf16be", "utf-16-be", "utf-16be"):
+        return ["utf-16-be"]
+    return [v]
+
+
 def scan(data, enc, minlen):
-    """按给定编码逐单元解码,收集连续"像文字"的片段。"""
-    step = 2 if enc.startswith("utf-16") else 1
+    """按给定编码逐字符解码,收集连续"像文字"的片段（GBK/UTF-8 多字节按实际长度消费）。"""
+    step = 2 if enc.replace("_", "-").lower().startswith("utf-16") else 1
     out = []
     for phase in range(step):
         i = phase
@@ -51,12 +63,30 @@ def scan(data, enc, minlen):
         start = 0
         n = len(data)
         while i + step <= n:
-            unit = data[i:i + step]
-            try:
-                ch = unit.decode(enc)
-            except UnicodeDecodeError:
-                ch = ""
-            if ch and len(ch) == 1 and is_good(ch):
+            ch = ""
+            consumed = 1
+            if step == 2:
+                unit = data[i:i + 2]
+                try:
+                    u = unit.decode(enc)
+                    if len(u) == 1:
+                        ch = u
+                    consumed = 2
+                except UnicodeDecodeError:
+                    consumed = 1
+            else:
+                for ln in (1, 2, 3, 4):
+                    if i + ln > n:
+                        break
+                    try:
+                        u = data[i:i + ln].decode(enc)
+                    except UnicodeDecodeError:
+                        continue
+                    if len(u) == 1:
+                        ch = u
+                        consumed = ln
+                        break
+            if ch and is_good(ch):
                 if not cur:
                     start = i
                 cur.append(ch)
@@ -64,7 +94,7 @@ def scan(data, enc, minlen):
                 if len(cur) >= minlen:
                     out.append((start, "".join(cur)))
                 cur = []
-            i += step
+            i += consumed
         if len(cur) >= minlen:
             out.append((start, "".join(cur)))
     return out
@@ -81,8 +111,11 @@ def main():
     if "-n" in args:
         minlen = int(args[args.index("-n") + 1])
     if "--enc" in args:
-        v = args[args.index("--enc") + 1]
-        encs = ["utf-16-le"] if v == "utf16le" else [v]
+        idx = args.index("--enc")
+        if idx + 1 >= len(args):
+            print(__doc__)
+            return
+        encs = normalize_enc(args[idx + 1])
 
     data = open(path, "rb").read()
     allrows = []

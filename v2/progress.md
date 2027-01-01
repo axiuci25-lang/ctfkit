@@ -3,9 +3,32 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-beta5`（次版本 minor，预发布；内核 QEMU 利用路线评估与 exp 模板增强）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（当前，次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1 → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）**
+- 当前版本：`2.1.0-rc1`（候选版 rc，预发布；功能冻结前系统巡检修复：`unicode_extract` 编码归一/GBK 多字节抽取、`capstone_dump` 架构校验、遗留单短横线参数、`flag_hunt` 契约清理、数字输入 `.trim()` 修复）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1（当前，候选版 rc：巡检修复与收口） → 2.1.0`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）；2.1.0-rc1 已发布（rc 候选版预发布：巡检修复与收口，2027-01-01）**
+
+## 2027-01-01 · 2.1.0-rc1 候选版预发布：巡检修复与收口（rc）
+
+### 修复清单
+- **`unicode_extract`（`scripts/reverse/03_strings/unicode_extract.py`）**：新增 `normalize_enc()`（`both/all/空 → ["gbk","utf-16-le"]`，`utf16/utf16le/utf-16/utf-16-le → ["utf-16-le"]`，`utf16be/utf-16-be → ["utf-16-be"]`，其他自定义编码透传），`--enc` 缺值打印用法返回；修复 `scan()` 逐字节解码导致 GBK 双字节中文无法命中的真实 bug（非 UTF-16 按 1–4 字节尝试解码并按实际长度前进）；manifest `enc` select 改为 `both/gbk/utf16le` + `allowCustom=True`。
+- **`capstone_dump`（`scripts/reverse/07_disasm/capstone_dump.py`）**：`--arch` 缺值打印用法；未知架构打印「不支持的架构 xxx，可选: x86, x64, arm, thumb, arm64, mips」并 exit 2，不再静默回退 x64；manifest `arch` select 补全 6 选项 + `allowCustom=True`。
+- **遗留单短横线参数**：Rust `manifest.rs::resolve_argv` 增 `cli_flag()`；前端 `ToolboxView.svelte` 增 `argFlag()`、`AiSecurityView.svelte` 与 `mock.ts::addAction` 同步；8 个工具 15 个参数（`fileheader_dump:-o,-n`、`strings_scan:-n`、`secret_scan:-o`、`unicode_extract:-n`、`entropy_map:-b`、`capstone_dump:-n`、`mem_scan:-s,-C`、`batch_run:-c,-e,-r,-j,-t,-o`）不再拼成 `---n`/`---o`。
+- **数字输入 `.trim()` 崩溃修复**：`ToolboxView.svelte` / `AiSecurityView.svelte` 对 number 绑定值统一 `String(... ?? '').trim()`，真实 GUI 输入 `-n=4` 不再抛 `trim is not a function`。
+- **契约/生成期断言/测试**：`CONTRACTS["flag_hunt"]` 移除无对应 args 的 `target.base` consume；`build_manifest_v2.py` 新增所有 select 必须 `allowCustom` 且 options 非空、契约 consumes.arg 必须存在于 args 的断言；`invariants.rs` 追加全量 select/consume 与 `-n 4` 解析断言；新增 `v2/tests/test_rc1_audit.py` 3 项；`views.test.ts` 新增 rc1 用例；`mock.ts` 补 `unicode_extract` / `capstone_dump` DEMO_TOOLS。
+
+### 验证（Windows 本机，2027-01-01）
+- **Python**：`test_rc1_audit.py` **3 passed**；内核 14 + Reverse 12 + Pwn 堆 7 + 时间预览 1，合计 **37 passed / 0 failed**。
+- **Rust 全量**：`cargo test -- --test-threads=1` → **51 lib + 1 CLI + 32 invariants = 84 passed / 0 failed**（invariants 215.28s）。
+- **前端**：`npm test -- --run` → **75 passed（9 files）**；`npm run check` 0 errors / 27 warnings；`npm run build` 成功。
+- **真题回归**：`run_regression.py --core v2\core\target\release\ctfkit-core.exe` → **30/30 PASS（40.58s）**，36 文件 / 5,576,613 B。
+- **CLI/manifest**：`ctfkit-core version` → `2.1.0-rc1`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0-rc1 OK`。
+
+### 发布件与真机验收
+- **发布件**：manifest **363 工具 / 115 契约 / 14 包 / `2.1.0-rc1`**，1,107,844 B，SHA-256 `53413e3b8d971ff6727309fa40d4b7374f5a28da5b6b82ccce72b7e33a888e5f`；14 包 SHA-256 全回填（总 2,791,629 B，离线全量 1,362,635 B，core 176,728 B）；`CTFkit-2.1.0-rc1-x64.msi` 9,027,276 B / SHA-256 `bc3d4a17201a424897330cc335aece7fd106762a04be122dba3345bc5df59b1a` + 14 zip + `SHA256SUMS.txt`（15 行）。
+- **真机验收（PC-20261228QECA）**：静默安装 exit 0，ARP 单条 `CTFkit 2.0 / 2.1.0`（ProductCode `{44CCE5CA-DF21-486B-9164-75B9201A2D25}`），`ctfkit-app.exe` FileVersion/ProductVersion `2.1.0-rc1`（26,341,799 B），安装目录 manifest 与仓库 SHA-256 一致、2 个修复脚本 + 6 个内核脚本 8/8 一致；安装版 GUI 实拍首页、`unicode_extract` 详情（`-n`、`--enc` 三预设 + 自定义输入框）、自定义 `gb18030` 命令预览（`-n 4 --enc gb18030`，无 `---n`）、点击运行成功（38ms / exit 0 / stdout 含 `中文测试样本`）、`capstone_dump` 架构 6 预设 + 自定义输入、命令面板「当前 2.1.0-rc1 · 最新 2.1.0-beta5」、插件面板 `ctfkit-2.1.0-rc1-*.zip`；内核 Plan 真实点击 **5/5 步完成、30 项事实（1160ms / 180s，plan-20270101-193449）**，工作区 `%TEMP%\ctfkit-v2-7744-20270101-193124.675-1` 写出 `run.sh`/`run.ps1`/`kernel.gdb`/`launch.json`/`exp.c`（4635 B）/`Makefile`/`notes.md`（3221 B），`launch.json arch=arm64`、`args[0]=qemu-system-aarch64.exe`。
+- **安装版脚本直接验证**：manifest `2.1.0-rc1 / 363 工具 / 115 契约 / 14 包`；`unicode_extract` `both` 抽 GBK「中文测试样本」+ UTF-16LE「宽字符测试样本」、`gbk`/`gb18030` 抽 GBK、`utf16le` 抽宽字符、`utf8` exit 0 无命中；`capstone_dump` 缺 capstone 库 exit 1 提示安装，stub capstone 下 `--arch riscv64` exit 2 提示「不支持的架构 riscv64」、缺 `--arch` 值 exit 0 打印 usage；`kernel_triage` → arm64_Image/ext_image/kaslr=False/version 6.1.50-arm64-ctf；`kernel_qemu_launch` dry-run → ok/arm64/qemu-system-aarch64.exe/rootfs.ext4；`kernel_exp_template --arch arm64 --vuln unknown --kaslr off` → `ok=True`、`route=modprobe_path`、`recommended=modprobe_path`、score 85、`exp.c` 4635 B、`notes.md` 3221 B。
+- **卸载验收**：静默卸载 exit 0，安装目录已移除，ARP 仅保留 `CTFkit 1.13.4`；报告/截图/日志 `screenshots_v2.1.0-rc1_accept/REPORT.md`。
+- **发布**：`v2` 分支提交推送并打 `v2.1.0-rc1` tag，GitHub Release 预发布（rc，16 附件：MSI + 14 zip + SHA256SUMS.txt，`prerelease=true`），未动 `main`。
 
 ## 2027-01-01 · 2.1.0-beta5 次版本预发布：内核利用路线与 exp 模板增强（minor）
 

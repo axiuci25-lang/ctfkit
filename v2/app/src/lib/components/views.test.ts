@@ -289,6 +289,41 @@ describe('手动做题（工具库）视图', () => {
     expect(preview()).toContain(`--quote "'"`);
     expect(preview()).toContain('--json');
   });
+
+  it('rc1：遗留单短横线参数不重复加 --，select 自定义输入覆盖新选项', async () => {
+    await app.init();
+    app.setView('tools');
+    app.selectManualTool('unicode_extract');
+    mountComp(ToolboxView);
+    flushSync();
+    const preview = () => document.querySelector('.cmd-preview pre')?.textContent ?? '';
+
+    // 1.x 遗留 -n 参数：标签显示 -n，命令行保持 -n 4，绝不出现 ---n
+    expect([...document.querySelectorAll('.arg-key')].map((e) => e.textContent)).toContain('-n');
+    const nInput = document.querySelector('#arg--n') as HTMLInputElement;
+    expect(nInput).toBeTruthy();
+    setInput(nInput, '4');
+    expect(preview()).toContain(' -n 4');
+    expect(preview()).not.toContain('---');
+
+    // enc 下拉新预设 both/gbk/utf16le + 自定义输入框；自定义 gb18030 优先并体现在命令行
+    const encSelect = document.querySelector('#arg-enc') as HTMLSelectElement;
+    expect([...encSelect.options].map((o) => o.value)).toEqual(['__default__', 'both', 'gbk', 'utf16le']);
+    const encCustom = document.querySelector('input[aria-label="编码：both / gbk / utf16le 自定义值"]') as HTMLInputElement;
+    expect(encCustom).toBeTruthy();
+    encCustom.value = 'gb18030';
+    encCustom.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(preview()).toContain('--enc gb18030');
+
+    // capstone_dump 架构下拉补全到 arm/thumb/mips，且同样支持自定义
+    app.selectManualTool('capstone_dump');
+    flushSync();
+    const archSelect = document.querySelector('#arg-arch') as HTMLSelectElement;
+    expect([...archSelect.options].map((o) => o.value)).toEqual(['__default__', 'x64', 'x86', 'arm64', 'arm', 'thumb', 'mips']);
+    const archCustom = document.querySelector('input[aria-label*="架构"][aria-label$="自定义值"]') as HTMLInputElement;
+    expect(archCustom).toBeTruthy();
+  });
 });
 
 describe('靶场（VulnLab）视图', () => {

@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta5");
+    assert_eq!(m.app.version, "2.1.0-rc1");
     assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -204,6 +204,31 @@ fn manifest_v2_sqli_contracts_complete() {
     assert!(kx_route.options.iter().any(|o| o["value"].as_str() == Some("cred_overwrite")), "route 预设应包含 cred_overwrite");
     let kx_vuln = kx.args.iter().find(|a| a.key == "vuln").expect("kernel_exp_template 缺 vuln 参数");
     assert!(kx_vuln.allow_custom && kx_vuln.typ == "select", "vuln 参数应为可自定义 select");
+    // 2.1.0-rc1 巡检：所有工具 select 必须允许自定义输入，契约 consumes arg 必须存在
+    for t in &m.tools {
+        let keys: Vec<&str> = t.args.iter().map(|a| a.key.as_str()).collect();
+        for a in &t.args {
+            if a.typ == "select" {
+                assert!(a.allow_custom, "{}.{} 是 select 但未允许自定义输入", t.id, a.key);
+                assert!(!a.options.is_empty(), "{}.{} select 缺少预设选项", t.id, a.key);
+            }
+        }
+        for c in &t.contract.consumes {
+            if !c.arg.is_empty() {
+                assert!(keys.contains(&c.arg.as_str()), "{} 契约 consumes {} 绑定了不存在的参数 {}", t.id, c.key, c.arg);
+            }
+        }
+    }
+    // 1.x 单短横线参数不得被拼成 ---n
+    let ue = m.tool("unicode_extract").expect("应存在 unicode_extract");
+    let mut ov = serde_json::Map::new();
+    ov.insert("file".into(), serde_json::json!("sample.bin"));
+    ov.insert("-n".into(), serde_json::json!("4"));
+    ov.insert("enc".into(), serde_json::json!("utf16le"));
+    let argv = m.resolve_argv(ue, &ctfkit_core::facts::FactStore::default(), &ov);
+    assert!(argv.contains(&"-n".to_string()), "单短横线参数应保持 -n: {argv:?}");
+    assert!(!argv.iter().any(|a| a == "---n"), "不应拼出 ---n: {argv:?}");
+    assert!(argv.windows(2).any(|w| w[0] == "-n" && w[1] == "4"), "应传递 -n 4: {argv:?}");
 }
 
 #[test]

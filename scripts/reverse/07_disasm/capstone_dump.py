@@ -93,7 +93,14 @@ def main():
 
     arch = guess
     if "--arch" in args:
-        arch, = [args[args.index("--arch") + 1]]
+        idx = args.index("--arch")
+        if idx + 1 >= len(args):
+            print(__doc__)
+            return
+        arch = args[idx + 1]
+    if arch not in ARCH_MAP:
+        print("[!] 不支持的架构 %s，可选: %s" % (arch, ", ".join(ARCH_MAP)))
+        raise SystemExit(2)
     cnt = 40
     if "-n" in args:
         cnt = int(args[args.index("-n") + 1])
@@ -119,7 +126,7 @@ def main():
             print("未指定地址,默认从 ELF 入口点开始: 0x%X" % entry)
 
     code = b[off:off + 0x400]
-    a, m = ARCH_MAP.get(arch, ARCH_MAP["x64"])
+    a, m = ARCH_MAP[arch]
     md = capstone.Cs(a, m)
     md.detail = False
 

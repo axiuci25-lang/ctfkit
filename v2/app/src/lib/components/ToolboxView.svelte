@@ -128,7 +128,7 @@
     const ov: Record<string, unknown> = {};
     for (const a of tool.args ?? []) {
       if (a.type === 'select') {
-        const c = (custom[a.key] ?? '').trim();
+        const c = String(custom[a.key] ?? '').trim();
         if (c !== '') {
           ov[a.key] = c;
         } else {
@@ -138,7 +138,7 @@
       } else if (a.type === 'check') {
         ov[a.key] = Boolean(checks[a.key]);
       } else {
-        const v = (values[a.key] ?? '').trim();
+        const v = String(values[a.key] ?? '').trim();
         if (v !== '') ov[a.key] = v;
       }
     }
@@ -149,6 +149,11 @@
     if (v === '') return '""';
     if (/[\s"'|&;<>()$`\\]/.test(v)) return `"${v.replace(/"/g, '\\"')}"`;
     return v;
+  }
+
+  /** 1.x 遗留参数 key 可能自带单短横线（如 -n/-o），不能再次加 --。 */
+  function argFlag(key: string): string {
+    return key.startsWith('-') ? key : `--${key}`;
   }
 
   function previewArgv(tool: ToolDef): string[] {
@@ -173,12 +178,12 @@
       }
       if (v === undefined) continue;
       if (a.type === 'check') {
-        if (['1', 'true', 'yes', 'on'].includes(v.toLowerCase())) out.push(`--${a.key}`);
+        if (['1', 'true', 'yes', 'on'].includes(v.toLowerCase())) out.push(argFlag(a.key));
         continue;
       }
       if (a.positional) out.push(quoteArg(v));
       else {
-        out.push(`--${a.key}`);
+        out.push(argFlag(a.key));
         out.push(quoteArg(v));
       }
     }
@@ -428,7 +433,7 @@
     <div class="arg-label-row">
       <label class="label" for={`arg-${a.key}`}>{a.label}</label>
       {#if a.required}<span class="req">必填</span>{/if}
-      <code class="arg-key">--{a.key}</code>
+      <code class="arg-key">{argFlag(a.key)}</code>
       {#if a.type === 'select'}
         <span class="custom-hint">自定义输入框非空时优先于下拉</span>
       {/if}
@@ -454,7 +459,7 @@
     {:else if a.type === 'check'}
       <label class="check-row" for={`arg-${a.key}`}>
         <input id={`arg-${a.key}`} type="checkbox" bind:checked={checks[a.key]} />
-        <span>启用（在命令行加上 --{a.key}）</span>
+        <span>启用（在命令行加上 {argFlag(a.key)}）</span>
       </label>
     {:else if a.type === 'textarea'}
       <textarea

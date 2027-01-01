@@ -206,7 +206,7 @@ impl ManifestV2 {
             if arg.typ == "check" {
                 if is_truthy(&v) {
                     if !arg.positional {
-                        argv.push(format!("--{}", arg.key));
+                        argv.push(cli_flag(&arg.key));
                     } else {
                         argv.push(v);
                     }
@@ -216,7 +216,7 @@ impl ManifestV2 {
             if arg.positional {
                 argv.push(v);
             } else {
-                argv.push(format!("--{}", arg.key));
+                argv.push(cli_flag(&arg.key));
                 argv.push(v);
             }
         }
@@ -228,12 +228,21 @@ impl ManifestV2 {
             }
             if let Some(s) = value_to_cli(v) {
                 if is_truthy(&s) {
-                    argv.push(format!("--{k}"));
+                    argv.push(cli_flag(k));
                     argv.push(s);
                 }
             }
         }
         argv
+    }
+}
+
+/// 1.x 遗留工具的参数 key 可能自带单短横线（如 `-n` / `-o`），不能再次加 `--`。
+fn cli_flag(key: &str) -> String {
+    if key.starts_with('-') {
+        key.to_string()
+    } else {
+        format!("--{key}")
     }
 }
 

@@ -194,14 +194,14 @@
 
   function effectiveValue(a: ToolArg): string {
     if (a.type === 'select') {
-      const c = (custom[a.key] ?? '').trim();
+      const c = String(custom[a.key] ?? '').trim();
       if (c !== '') return c;
       const v = values[a.key] ?? '__default__';
-      if (v !== '__default__') return v;
+      if (v !== '__default__') return String(v);
       return a.default !== null && a.default !== undefined ? String(a.default) : '';
     }
     if (a.type === 'check') return checks[a.key] ? 'true' : '';
-    const v = (values[a.key] ?? '').trim();
+    const v = String(values[a.key] ?? '').trim();
     if (v !== '') return v;
     return a.default !== null && a.default !== undefined ? String(a.default) : '';
   }
@@ -210,7 +210,7 @@
     const ov: Record<string, unknown> = {};
     for (const a of tool.args ?? []) {
       if (a.type === 'select') {
-        const c = (custom[a.key] ?? '').trim();
+        const c = String(custom[a.key] ?? '').trim();
         if (c !== '') {
           ov[a.key] = c;
         } else {
@@ -220,7 +220,7 @@
       } else if (a.type === 'check') {
         ov[a.key] = Boolean(checks[a.key]);
       } else {
-        const v = (values[a.key] ?? '').trim();
+        const v = String(values[a.key] ?? '').trim();
         if (v !== '') ov[a.key] = v;
       }
     }
@@ -246,10 +246,10 @@
       }
       if (v === undefined) continue;
       if (a.type === 'check') {
-        if (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase())) out.push(`--${a.key}`);
+        if (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase())) out.push(a.key.startsWith('-') ? a.key : `--${a.key}`);
         continue;
       }
-      out.push(`--${a.key}`);
+      out.push(a.key.startsWith('-') ? a.key : `--${a.key}`);
       out.push(quoteArg(String(v)));
     }
     return out.join(' ');

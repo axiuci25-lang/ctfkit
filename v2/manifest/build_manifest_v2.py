@@ -16,7 +16,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
 SHA_FILE = os.path.join(HERE, "package_sha256.json")
-VERSION = "2.1.0-beta5"
+VERSION = "2.1.0-rc1"
 
 
 def consume(key, arg, label, required=False, default=None):
@@ -243,7 +243,6 @@ CONTRACTS = {
         "direction": "web",
         "scan": True,
         "consumes": base_consumes([
-            consume("target.base", "base", "参数原始值"),
             consume("sqli.columns", "max-cols", "最大尝试列数", default="20"),
         ]),
         "produces": [
@@ -1075,39 +1074,39 @@ PACKAGES = [
     {
         "id": "core", "name": "核心引擎", "desc": "Rust core：工作区/事实黑板/manifest v2/调度/白名单 + Python sidecar",
         "tier": "core", "directions": [], "default_enabled": True,
-        "asset": "ctfkit-2.1.0-beta5-core.zip", "size_hint": "随安装包内置",
+        "asset": "ctfkit-2.1.0-rc1-core.zip", "size_hint": "随安装包内置",
         "python_deps": [],
     },
     {"id": "web", "name": "Web 方向包", "desc": "SQLi/XSS/命令注入/文件上传等 Web 工具", "tier": "default",
-     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-web.zip", "size_hint": "~8MB"},
+     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-web.zip", "size_hint": "~8MB"},
     {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排（triage/rootfs/launch/template）", "tier": "default",
-     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-pwn.zip", "size_hint": "~6MB",
+     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-pwn.zip", "size_hint": "~6MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "crypto", "name": "Crypto 方向包", "desc": "RSA/AES/格/哈希与编码", "tier": "default",
-     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-crypto.zip", "size_hint": "~5MB",
+     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-crypto.zip", "size_hint": "~5MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "reverse", "name": "Reverse 方向包", "desc": "Ghidra headless 编排 + 多载体 triage（Wasm/Flutter/Godot/Android）", "tier": "default",
-     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-reverse.zip", "size_hint": "~7MB",
+     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-reverse.zip", "size_hint": "~7MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "misc", "name": "Misc 方向包", "desc": "隐写/编码/压缩包/杂项", "tier": "default",
-     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-misc.zip", "size_hint": "~6MB",
+     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-misc.zip", "size_hint": "~6MB",
      "python_deps": ["sympy"]},
     {"id": "traffic", "name": "Traffic 方向包", "desc": "流量分析/协议解析/pcap", "tier": "default",
-     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-traffic.zip", "size_hint": "~5MB"},
+     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-traffic.zip", "size_hint": "~5MB"},
     {"id": "ai-security", "name": "AI Security 方向包", "desc": "攻防双模式：防御自查 + 攻击端工作台（提示注入/文档投毒/Tokenizer/模型文件/MCP 审计）", "tier": "default",
-     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta5-pack-ai-security.zip", "size_hint": "~5MB"},
+     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-rc1-pack-ai-security.zip", "size_hint": "~5MB"},
     {"id": "academy", "name": "学院/靶场包", "desc": "VulnLab 本地靶场 + 新手学院课程（按需下载）", "tier": "ondemand",
-     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-pack-academy.zip", "size_hint": "~12MB"},
+     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-academy.zip", "size_hint": "~12MB"},
     {"id": "cloud", "name": "云原生方向包", "desc": "k8s/容器/云元数据（按需下载）", "tier": "ondemand",
-     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-pack-cloud.zip", "size_hint": "~4MB"},
+     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-cloud.zip", "size_hint": "~4MB"},
     {"id": "chain", "name": "区块链方向包", "desc": "EVM/Solana 合约与交易（按需下载）", "tier": "ondemand",
-     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-pack-chain.zip", "size_hint": "~4MB"},
+     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-chain.zip", "size_hint": "~4MB"},
     {"id": "mobile", "name": "移动端方向包", "desc": "Android/鸿蒙逆向（按需下载）", "tier": "ondemand",
-     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-pack-mobile.zip", "size_hint": "~4MB"},
+     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-mobile.zip", "size_hint": "~4MB"},
     {"id": "ops", "name": "运维方向包", "desc": "WSL/Docker/SSH 探测与运维辅助（按需下载）", "tier": "ondemand",
-     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-pack-ops.zip", "size_hint": "~3MB"},
+     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-pack-ops.zip", "size_hint": "~3MB"},
     {"id": "full-offline", "name": "离线全量扩展包", "desc": "全部方向 + 按需包 + 真题回归集，离线环境一次装齐", "tier": "ondemand",
-     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta5-offline-full.zip", "size_hint": "~90MB"},
+     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-rc1-offline-full.zip", "size_hint": "~90MB"},
 ]
 
 
@@ -1115,9 +1114,33 @@ def main():
     m = json.load(open(SRC, encoding="utf-8"))
     tools = m["tools"] + EXTRA_TOOLS + BETA3_TOOLS + BETA4_TOOLS
     # beta2：SSTI 扫描使用 v2 副本（修复页面自带 "49" 漏报），不改 1.x 脚本与 checksum
+    # rc1 巡检：1.x 遗留工具补齐 select 自定义输入与正确选项值（utf16 → utf16le，架构补全）
     for t in tools:
         if t["id"] == "ssti_scan":
             t["entry"] = "v2/tools/web/17_ssti/ssti_scan.py"
+        elif t["id"] == "unicode_extract":
+            for a in t.get("args", []):
+                if a.get("key") == "enc":
+                    a["label"] = "编码：both / gbk / utf16le"
+                    a["allowCustom"] = True
+                    a["options"] = [
+                        {"value": "both", "label": "both（GBK + UTF-16LE，默认）"},
+                        {"value": "gbk", "label": "gbk（中文 GBK）"},
+                        {"value": "utf16le", "label": "utf16le（UTF-16LE 宽字符）"},
+                    ]
+        elif t["id"] == "capstone_dump":
+            for a in t.get("args", []):
+                if a.get("key") == "arch":
+                    a["label"] = "架构：x64 / x86 / arm64 / arm / thumb / mips"
+                    a["allowCustom"] = True
+                    a["options"] = [
+                        {"value": "x64", "label": "x64"},
+                        {"value": "x86", "label": "x86"},
+                        {"value": "arm64", "label": "arm64"},
+                        {"value": "arm", "label": "arm"},
+                        {"value": "thumb", "label": "thumb"},
+                        {"value": "mips", "label": "mips"},
+                    ]
     by_id = {t["id"]: t for t in tools}
     missing = [tid for tid in CONTRACTS if tid not in by_id]
     if missing:
@@ -1157,6 +1180,17 @@ def main():
         assert c["consumes"], f"{tid} 缺 consumes"
         assert isinstance(c["produces"], list), f"{tid} 缺 produces"
         assert isinstance(c["next"], list), f"{tid} 缺 next"
+
+    # rc1 巡检不变量：所有 select 必须同时提供自定义输入框；契约 consumes 的 arg 必须声明在 tool.args
+    for t in tools:
+        keys = {a["key"] for a in t.get("args", [])}
+        for a in t.get("args", []):
+            if a.get("type") == "select":
+                assert a.get("allowCustom"), f"{t['id']}.{a['key']} 是 select 但未允许自定义输入"
+                assert a.get("options"), f"{t['id']}.{a['key']} select 缺少预设选项"
+        for c in t["contract"].get("consumes", []):
+            if c.get("arg"):
+                assert c["arg"] in keys, f"{t['id']} 契约 consumes {c.get('key')} 绑定了不存在的参数 {c['arg']}"
 
     hashes = {}
     if os.path.exists(SHA_FILE):
