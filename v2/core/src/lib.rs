@@ -38,4 +38,4 @@ pub use plan::{Plan, PlanBudget, PlanInput, PlanNode, ScoreDetail};
 pub use solver::{BranchAction, BranchOption, DecisionPoint, Session, SqliOutcome};
 pub use workspace::{Artifact, Workspace, WorkspaceKind};
 
-pub const VERSION: &str = "2.1.0-beta3";
+pub const VERSION: &str = "2.1.0-beta4";

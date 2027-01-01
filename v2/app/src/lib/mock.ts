@@ -38,24 +38,24 @@ import { looksLikeLocalFilePath } from './logic';
 const now = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
 
 const DEMO_PACKAGES: ManifestInfo = {
-  version: '2.1.0-beta3',
+  version: '2.1.0-beta4',
   tool_count: 347,
   directions: ['web', 'pwn', 'crypto', 'reverse', 'misc', 'traffic', 'ai-security'],
   packages: [
-    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-core.zip', size_hint: '内置', python_deps: [] },
-    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-web.zip', size_hint: '~8MB' },
-    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
-    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
-    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-traffic.zip', size_hint: '~5MB' },
-    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta3-pack-ai-security.zip', size_hint: '~5MB' },
-    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-academy.zip', size_hint: '~12MB' },
-    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-cloud.zip', size_hint: '~4MB' },
-    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-chain.zip', size_hint: '~4MB' },
-    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-mobile.zip', size_hint: '~4MB' },
-    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-pack-ops.zip', size_hint: '~3MB' },
-    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta3-offline-full.zip', size_hint: '~90MB' }
+    { id: 'core', name: '核心引擎', desc: 'Rust core + Python sidecar', tier: 'core', directions: [], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-core.zip', size_hint: '内置', python_deps: [] },
+    { id: 'web', name: 'Web 方向包', desc: 'SQLi/XSS/命令注入等 Web 工具', tier: 'default', directions: ['web'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-web.zip', size_hint: '~8MB' },
+    { id: 'pwn', name: 'Pwn 方向包', desc: '栈/堆/ROP + QEMU 编排', tier: 'default', directions: ['pwn'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-pwn.zip', size_hint: '~6MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'crypto', name: 'Crypto 方向包', desc: 'RSA/AES/格/哈希', tier: 'default', directions: ['crypto'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-crypto.zip', size_hint: '~5MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'reverse', name: 'Reverse 方向包', desc: 'Ghidra headless + 多载体 triage', tier: 'default', directions: ['reverse'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-reverse.zip', size_hint: '~7MB', python_deps: ['z3-solver', 'sympy'] },
+    { id: 'misc', name: 'Misc 方向包', desc: '隐写/编码/杂项', tier: 'default', directions: ['misc'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-misc.zip', size_hint: '~6MB', python_deps: ['sympy'] },
+    { id: 'traffic', name: 'Traffic 方向包', desc: '流量分析/pcap', tier: 'default', directions: ['traffic'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-traffic.zip', size_hint: '~5MB' },
+    { id: 'ai-security', name: 'AI Security 方向包', desc: '攻防双模式（防御自查 + 攻击端工作台）', tier: 'default', directions: ['ai-security'], default_enabled: true, asset: 'ctfkit-2.1.0-beta4-pack-ai-security.zip', size_hint: '~5MB' },
+    { id: 'academy', name: '学院/靶场包', desc: 'VulnLab + 新手学院', tier: 'ondemand', directions: ['academy'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-pack-academy.zip', size_hint: '~12MB' },
+    { id: 'cloud', name: '云原生方向包', desc: 'k8s/容器/云元数据', tier: 'ondemand', directions: ['cloud'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-pack-cloud.zip', size_hint: '~4MB' },
+    { id: 'chain', name: '区块链方向包', desc: 'EVM/Solana', tier: 'ondemand', directions: ['chain'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-pack-chain.zip', size_hint: '~4MB' },
+    { id: 'mobile', name: '移动端方向包', desc: 'Android/鸿蒙逆向', tier: 'ondemand', directions: ['mobile'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-pack-mobile.zip', size_hint: '~4MB' },
+    { id: 'ops', name: '运维方向包', desc: 'WSL/Docker/SSH 探测', tier: 'ondemand', directions: ['ops'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-pack-ops.zip', size_hint: '~3MB' },
+    { id: 'full-offline', name: '离线全量扩展包', desc: '全部方向 + 按需包 + 真题回归集', tier: 'ondemand', directions: ['*'], default_enabled: false, asset: 'ctfkit-2.1.0-beta4-offline-full.zip', size_hint: '~90MB' }
   ]
 };
 
@@ -843,7 +843,7 @@ export class MockBackend {
       flags: [...this.flags],
       decision: this.decision ? { ...this.decision, options: this.decision.options.map((o) => ({ ...o })) } : null,
       plan: this.plan ? structuredClone(this.plan) : null,
-      version: '2.1.0-beta3'
+      version: '2.1.0-beta4'
     };
   }
 
@@ -1146,6 +1146,7 @@ export class MockBackend {
     const explicitReverseDeep = ['reverse_deep', 'deep_triage', '深度逆向', '多载体', 'ghidra', 'revdeep'].includes(explicit);
     const explicitPwn = ['pwn', 'pwn_triage', '二进制作战', '栈溢出', 'rop', 'ret2libc'].includes(explicit);
     const explicitPwnHeap = ['pwn_heap', '堆', '堆题', '堆利用', '堆漏洞', '堆溢出', 'heap', 'tcache', 'fastbin', 'unsorted', 'uaf', 'fsop', 'largebin', 'safe-linking', 'house_of_force', 'house of force'].includes(explicit);
+    const explicitKernel = ['kernel_qemu', 'kernel', '内核', '内核题', '内核pwn', 'kernel_pwn', 'kernel pwn', 'qemu', 'bzimage', 'vmlinux', '内核提权', '内核 qemu'].includes(explicit);
     const explicitCrypto = ['crypto', 'crypto_triage', 'crypto_rsa', 'crypto_encoding', '密码', '密码学', 'rsa', 'xor', '古典密码'].includes(explicit);
     const explicitMisc = ['misc', 'misc_triage', 'stego', '隐写', '杂项', '取证'].includes(explicit);
     const explicitTraffic = ['traffic', 'traffic_triage', 'pcap', '流量', '流量分析', '抓包'].includes(explicit);
@@ -1153,11 +1154,14 @@ export class MockBackend {
     const autoTraffic = /\.(pcap|pcapng|cap)$/i.test(low);
     const autoMisc = /\.(png|jpe?g|gif|bmp|webp|tiff?|wav|mp3|flac|mp4|mov|avi|zip|tar|gz|7z|rar|pdf|docx?|xlsx?|pptx)$/i.test(low);
     const autoCrypto = /\.(pem|crt|cer|key|enc|cipher|rsa|txt)$/i.test(low);
+    const autoKernel = /\.(ko|cpio|vmlinuz|ext4)$/i.test(low) || /(^|[\\/])(bzimage|vmlinux)$/i.test(low);
     const deepStrong = ['godot', '.pck', 'unity', 'il2cpp', '.net', 'dotnet', 'pyinstaller', 'flutter', '.apk', 'macho', 'wasm', 'deep_triage'];
     const heapStrong = ['堆题', '堆利用', '堆漏洞', '堆溢出', '堆菜单', 'heap', 'tcache', 'fastbin', 'unsorted', 'safe-linking', 'uaf', 'fsop', 'house_of_force', 'house of force', 'largebin', 'pwn_heap'];
-    const useDeep = explicitReverseDeep || (!explicitReverse && !explicitPwn && !explicitPwnHeap && !explicitCrypto && !explicitMisc && !explicitTraffic && deepStrong.some((k) => combined.includes(k)));
-    const useHeap = !useDeep && (explicitPwnHeap || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && heapStrong.some((k) => combined.includes(k))));
-    const isPwn = !useDeep && !useHeap && (explicitPwn || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && pwnStrong.some((k) => combined.includes(k))));
+    const kernelStrong = ['内核', 'kernel', 'qemu', 'bzimage', 'vmlinux', 'vmlinuz', 'rootfs', 'initramfs', 'cpio', '内核提权', '内核题', 'kernel_qemu', 'ko 模块', '.ko'];
+    const useKernel = explicitKernel || (!explicitReverse && !explicitPwn && !explicitPwnHeap && !explicitCrypto && !explicitMisc && !explicitTraffic && (autoKernel || kernelStrong.some((k) => combined.includes(k))));
+    const useDeep = !useKernel && (explicitReverseDeep || (!explicitReverse && !explicitPwn && !explicitPwnHeap && !explicitCrypto && !explicitMisc && !explicitTraffic && deepStrong.some((k) => combined.includes(k))));
+    const useHeap = !useKernel && !useDeep && (explicitPwnHeap || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && heapStrong.some((k) => combined.includes(k))));
+    const isPwn = !useKernel && !useDeep && !useHeap && (explicitPwn || (!explicitReverse && !explicitCrypto && !explicitMisc && !explicitTraffic && pwnStrong.some((k) => combined.includes(k))));
     const reverseKind = low.endsWith('.pyc') || low.endsWith('.pyo')
       ? 'Python 字节码 PYC'
       : (low.endsWith('.elf') || low.endsWith('.so') || low.endsWith('.bin') || low.endsWith('.out'))
@@ -1169,7 +1173,7 @@ export class MockBackend {
     delete this.facts.flag;
     delete this.facts.flags;
     for (const k of Object.keys(this.facts)) {
-      if (/^(rev|pwn|crypto|misc|traffic)\./.test(k)) delete this.facts[k];
+      if (/^(rev|pwn|kernel|crypto|misc|traffic)\./.test(k)) delete this.facts[k];
     }
     this.fact('target.file', target, 'plan');
     const algo: Plan['algorithm'] = {
@@ -1354,6 +1358,91 @@ export class MockBackend {
         nodes, edges, status: 'done',
         message: `Pwn 堆利用 Plan 完成：${technique} → ${heapTarget}，已生成 scripts/exp.py`,
         decision: null, flag: heapFlag, active: 'hyp-pwn_heap'
+      });
+    }
+    if (useKernel) {
+      const baseName = target.split(/[\\/]/).filter(Boolean).pop() ?? '';
+      const isRootfsTarget = /\.(cpio|gz|bz2|xz|ext4)$/i.test(low);
+      const isImageTarget = /\.(elf|bin|out)$/i.test(low) && /(vmlinux|bzimage|kernel)/.test(low);
+      const imageName = isImageTarget && low.includes('vmlinux') ? 'vmlinux' : 'bzImage';
+      const rootfsName = isRootfsTarget ? baseName || 'rootfs.cpio' : 'rootfs.cpio';
+      let route = 'modprobe_path';
+      let routeLabel = 'modprobe_path 覆写';
+      if (/ret2usr|no-smep|smep\s*(=|:)?\s*off|smep 关闭/.test(combined)) {
+        route = 'ret2usr'; routeLabel = 'ret2usr（SMEP/SMAP 关闭）';
+      } else if (/core_pattern|static_usermodehelper|core pattern/.test(combined)) {
+        route = 'core_pattern'; routeLabel = 'core_pattern 劫持';
+      } else if (/commit_creds|prepare_kernel_cred|内核\s*rop/.test(combined)) {
+        route = 'commit_creds'; routeLabel = 'commit_creds(init_cred) ROP';
+      }
+      const kernelVersion = '5.15.0-ctf';
+      const flag: string | null = null;
+      const triageAct = this.addAction('kernel_triage', '内核题静态分诊（镜像 / rootfs / 模块 / config）', { target });
+      triageAct.stdout = `[mock] kind=kernel_bundle · Linux ${kernelVersion} · arch=amd64 · rootfs=${rootfsName} · KASLR=on SMEP=on SMAP=on KPTI=on`;
+      const rootfsAct = this.addAction('kernel_rootfs_scan', '扫描 rootfs（init / SUID / flag）', { file: rootfsName, out: 'scripts/kernel_rootfs' });
+      rootfsAct.stdout = '[mock] rootfs 12 files · init=/init · 已安全解包 scripts/kernel_rootfs';
+      const envAct = this.addAction('kernel_qemu_env', '探测本机 QEMU 与加速器', {});
+      envAct.stdout = '[mock] 未检测到 qemu-system-x86_64（仍会生成启动脚本）';
+      const launchAct = this.addAction('kernel_qemu_launch', '生成 QEMU 启动脚本 / launch.json / kernel.gdb', { 'out-dir': 'scripts/qemu', protections: 'full' });
+      launchAct.stdout = '[mock] 已生成 scripts/qemu/run.sh、run.ps1、kernel.gdb、launch.json（dry-run）';
+      const expAct = this.addAction('kernel_exp_template', `生成内核利用脚手架 exp.c（路线 ${route}）`, { route: 'auto', 'out-dir': 'scripts/kernel_exp', arch: 'amd64' });
+      expAct.stdout = `[mock] 已生成 scripts/kernel_exp/exp.c（${route}）`;
+      const nodes: PlanNode[] = [rootNode('kernel_qemu', '本地内核题文件/目录 + 内核关键词')];
+      const edges: Plan['edges'] = [];
+      nodes.push({
+        id: 'n-hyp-kernel_qemu-probe', title: '探测假设：Pwn · 内核 QEMU 编排', tool: 'kernel_triage',
+        hypothesis_id: 'hyp-kernel_qemu', kind: 'probe', status: 'ok', depends_on: ['n-root'], overrides: {},
+        action_id: triageAct.id, score: this.score(0.92, 0.92, 3, 0, [`Linux ${kernelVersion}`, `rootfs=${rootfsName}`]),
+        confidence: 0.92, cost: 3, evidence: [`Linux ${kernelVersion}`, `rootfs=${rootfsName}`, 'KASLR=on SMEP=on SMAP=on KPTI=on'], prune_reason: null,
+        note: '第 1 轮并行探测', attempts: 1
+      });
+      edges.push({ id: 'e-1', from: 'n-root', to: 'n-hyp-kernel_qemu-probe', kind: 'dependency', label: '候选假设' });
+      let prev = 'n-hyp-kernel_qemu-probe';
+      const kernelSteps: { tool: string; title: string; act: RunRecord; evidence: string }[] = [
+        { tool: 'kernel_rootfs_scan', title: '扫描 rootfs（init / SUID / flag）', act: rootfsAct, evidence: 'rootfs 12 files · init=/init' },
+        { tool: 'kernel_qemu_env', title: '探测本机 QEMU 与加速器', act: envAct, evidence: 'QEMU 未检测到（仅生成脚本）' },
+        { tool: 'kernel_qemu_launch', title: '生成 QEMU 启动脚本 / launch.json / kernel.gdb', act: launchAct, evidence: 'scripts/qemu/run.sh · 保护 full' },
+        { tool: 'kernel_exp_template', title: `生成内核利用脚手架 exp.c（${routeLabel}）`, act: expAct, evidence: `scripts/kernel_exp/exp.c · 路线 ${route}` }
+      ];
+      kernelSteps.forEach((st, i) => {
+        const id = `n-hyp-kernel_qemu-step-${i + 1}`;
+        nodes.push({
+          id, title: st.title, tool: st.tool, hypothesis_id: 'hyp-kernel_qemu', kind: 'step', status: 'ok',
+          depends_on: [prev], overrides: {}, action_id: st.act.id, score: this.score(0.85, 0.88, 1, 0, [st.evidence]),
+          confidence: 0.88, cost: 1, evidence: [st.evidence], prune_reason: null, note: null, attempts: 1
+        });
+        edges.push({ id: `e-${i + 2}`, from: prev, to: id, kind: 'dependency', label: '下一步' });
+        prev = id;
+      });
+      const kernelFacts: [string, string][] = [
+        ['kernel.kind', 'kernel_bundle'], ['kernel.version', kernelVersion], ['kernel.arch', 'amd64'],
+        ['kernel.image', imageName], ['kernel.rootfs', rootfsName],
+        ['kernel.kaslr', 'on'], ['kernel.smep', 'on'], ['kernel.smap', 'on'], ['kernel.kpti', 'on'], ['kernel.static_umh', 'off'],
+        ['kernel.rootfs_init', '/init'], ['kernel.rootfs_entries', '12'],
+        ['kernel.qemu_available', 'false'], ['kernel.qemu_script', 'scripts/qemu/run.sh'], ['kernel.qemu_gdb', 'scripts/qemu/kernel.gdb'],
+        ['kernel.qemu_cmdline', 'console=ttyS0 quiet oops=panic panic=1'],
+        ['kernel.route', route], ['kernel.exp_path', 'scripts/kernel_exp/exp.c'],
+        ['kernel.followups', 'kernel_triage, kernel_rootfs_scan, kernel_qemu_env, kernel_qemu_launch, kernel_exp_template']
+      ];
+      for (const [k, v] of kernelFacts) this.fact(k, v, 'plan');
+      this.files['scripts/qemu/run.sh'] = `#!/usr/bin/env bash\n# CTFkit mock 生成的 QEMU 启动脚本（dry-run）\nqemu-system-x86_64 -kernel ${imageName} -initrd ${rootfsName} -append "console=ttyS0 quiet oops=panic panic=1" -nographic -s\n`;
+      if (!this.artifacts.find((a) => a.path === 'scripts/qemu/run.sh')) {
+        this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/qemu/run.sh', size: this.files['scripts/qemu/run.sh'].length, source: 'plan-kernel', created_at: now() });
+      }
+      this.files['scripts/kernel_exp/exp.c'] = `// CTFkit mock 生成的内核利用脚手架（路线 ${route}）\n#include <stdio.h>\n\nint main(void) {\n    puts("[*] kernel exp scaffold: ${route}");\n    return 0;\n}\n`;
+      if (!this.artifacts.find((a) => a.path === 'scripts/kernel_exp/exp.c')) {
+        this.artifacts.push({ id: `art-${this.artifacts.length + 1}`, path: 'scripts/kernel_exp/exp.c', size: this.files['scripts/kernel_exp/exp.c'].length, source: 'plan-kernel', created_at: now() });
+      }
+      return basePlan({
+        chain: 'kernel_qemu', family: 'pwn',
+        hypotheses: [
+          hypOf('kernel_qemu', 'Pwn · 内核 QEMU 编排', 'kernel_triage', 'selected', 0.96, 3, [`Linux ${kernelVersion}`, `rootfs=${rootfsName}`]),
+          hypOf('pwn_triage', 'Pwn · 保护检查 / 泄露 / ROP 编排', 'pwn_elf_checksec', 'pruned', 0.28, 4, ['非本轮主链'], 'kernel_qemu 主链优先'),
+          hypOf('reverse_format', 'Reverse · 文件格式识别与静态分流', 'magic_sniff', 'pruned', 0.22, 1, ['非本轮主链'], '综合评分低于最佳假设，剪枝')
+        ],
+        nodes, edges, status: 'done',
+        message: `内核 QEMU Plan 完成：${imageName}（Linux ${kernelVersion}）+ ${rootfsName}；已生成 scripts/qemu/run.sh 与 scripts/kernel_exp/exp.c（路线 ${route}）`,
+        decision: null, flag, active: 'hyp-kernel_qemu'
       });
     }
     if (explicitCrypto || (!explicitMisc && !explicitTraffic && !explicitReverse && !explicitPwn && autoCrypto && !isPwn)) {

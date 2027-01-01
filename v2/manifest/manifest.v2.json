@@ -2,7 +2,7 @@
  "schema": 2,
  "app": {
   "name": "CTFkit",
-  "version": "2.1.0-beta3",
+  "version": "2.1.0-beta4",
   "binary": "ctfkit"
  },
  "directions": [
@@ -119,11 +119,11 @@
    "tier": "core",
    "directions": [],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-core.zip",
+   "asset": "ctfkit-2.1.0-beta4-core.zip",
    "size_hint": "随安装包内置",
    "python_deps": [],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "95a1f502fd84b18714f5fb4e88fbb575ab49a13b2909b288b63d95f05462556a"
+   "sha256": "960dc6c99d1abb3bcddfe79f20fff597660023ebfcbf653b5c1fabc4945a7684"
   },
   {
    "id": "web",
@@ -134,28 +134,28 @@
     "web"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-web.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-web.zip",
    "size_hint": "~8MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "a0a3a93ebc270497221080dd52f90775b9e2d9c76ebc2c30c9adf8e033df17c8"
+   "sha256": "5f1ba34cbc90a0e0fa4a831f4c52e19aef6afe144539134a90341c09aabe2f3b"
   },
   {
    "id": "pwn",
    "name": "Pwn 方向包",
-   "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排",
+   "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排（triage/rootfs/launch/template）",
    "tier": "default",
    "directions": [
     "pwn"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-pwn.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-pwn.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "5f5db811e952685eca242134ba6ecd64b3d968d189eeffa6398cf9c685e1b368"
+   "sha256": "11b4dcd1dd9b86e2ae68265939641dba88b633f2e309d1111fac1ba65167cdeb"
   },
   {
    "id": "crypto",
@@ -166,14 +166,14 @@
     "crypto"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-crypto.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-crypto.zip",
    "size_hint": "~5MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "6a393a874c19c95b34f3eb0a48f6a9c76286251dfe6bbd5112655fc1c4eba9bd"
+   "sha256": "7934a5c05321e9f11572b541a74498382a4f263a78ac6839b4dab05e520efea8"
   },
   {
    "id": "reverse",
@@ -184,14 +184,14 @@
     "reverse"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-reverse.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-reverse.zip",
    "size_hint": "~7MB",
    "python_deps": [
     "z3-solver",
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "654bbba7cd2b8d91065169bcc4e5a453e4d9ed33945f3ae54a62cb50b25ec26d"
+   "sha256": "c89e9bb606e97646e6930f1a7dbb8567a18bfd0e3cca6b6ed479267ae5f24382"
   },
   {
    "id": "misc",
@@ -202,13 +202,13 @@
     "misc"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-misc.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-misc.zip",
    "size_hint": "~6MB",
    "python_deps": [
     "sympy"
    ],
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "2169925094edbb5997a12646b85919e72bbf2e390b148d5afabf74366e8ab8c1"
+   "sha256": "c06d8cbeb49bc3e12dd0f52116ca6e4a9b15a92facbaaa5cdf0c3f4ded1eeeef"
   },
   {
    "id": "traffic",
@@ -219,10 +219,10 @@
     "traffic"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-traffic.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-traffic.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "1e177ec70dd9693ef95b1489e2857dd7715da6e068f1815c96e093882ffb5ffa"
+   "sha256": "55ae12d8c68d6da99fbcd042fe5268cc9e729a7c06077bcde58b539509b0ae15"
   },
   {
    "id": "ai-security",
@@ -233,10 +233,10 @@
     "ai-security"
    ],
    "default_enabled": true,
-   "asset": "ctfkit-2.1.0-beta3-pack-ai-security.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-ai-security.zip",
    "size_hint": "~5MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "ed9234b1626d50bc645502e888293bbf4c150776e8f2cc7c951006bc56684877"
+   "sha256": "ce9d0b8b936874feadb66ff4a8bbdf0158fbb12e22f24d3f608e19819cf71226"
   },
   {
    "id": "academy",
@@ -248,10 +248,10 @@
     "lab"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-pack-academy.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-academy.zip",
    "size_hint": "~12MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "08e13bca1e4f91acecb648370a34a3dc84dc85a838892d57a5e37ab7cd6f7f25"
+   "sha256": "958a7941e4b7ae91be9540bfc1def5383e0cece20909c2a7f88c57941a9ff3d6"
   },
   {
    "id": "cloud",
@@ -262,10 +262,10 @@
     "cloud"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-pack-cloud.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-cloud.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "5f4685892268a9de46cf7a9c2a08701c917a910fdba1f3e889aca1241eca4b83"
+   "sha256": "a3b9bd665330639b9241aca35347303b157247ad7b2480bdefa86fb8d9c76b0d"
   },
   {
    "id": "chain",
@@ -276,10 +276,10 @@
     "chain"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-pack-chain.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-chain.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "6a696183f7976c513343ddedb299504daea1f1ae8d22fa306a5743a1ec93a648"
+   "sha256": "56a93234a2eb90c4bc2ca533979dd44a74b29360602bbf23a27c01a2c8905787"
   },
   {
    "id": "mobile",
@@ -290,10 +290,10 @@
     "mobile"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-pack-mobile.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-mobile.zip",
    "size_hint": "~4MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "00182eda44d25d0af9933ddfd897235008974e7ec94b1d5b8602084e7c8f63a6"
+   "sha256": "e17c3a663ef21642bbd2f5f50727c04e31a53d68c1d3521f20fa14be3b87caeb"
   },
   {
    "id": "ops",
@@ -304,10 +304,10 @@
     "ops"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-pack-ops.zip",
+   "asset": "ctfkit-2.1.0-beta4-pack-ops.zip",
    "size_hint": "~3MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "58ec7074770b441487ee714cd271166080c413e220f6fb7bd8cb2d589f5d223a"
+   "sha256": "2ca9f44f83f381874b2066273bd75e296c428c2a932d36e442a50a01d8b12c16"
   },
   {
    "id": "full-offline",
@@ -318,10 +318,10 @@
     "*"
    ],
    "default_enabled": false,
-   "asset": "ctfkit-2.1.0-beta3-offline-full.zip",
+   "asset": "ctfkit-2.1.0-beta4-offline-full.zip",
    "size_hint": "~90MB",
    "url_template": "https://github.com/axiuci25-lang/ctfkit/releases/download/v{version}/{asset}",
-   "sha256": "660cc5e9e303c4e8ca70696c03411a85b78e263bea41cae20803b3b9df6a42dd"
+   "sha256": "a11dd6d4e18ce0b7d75223516c61fc9c9270c44fc5f9e24be43cb35d34f7e170"
   }
  ],
  "tools": [
@@ -39650,6 +39650,963 @@
       "key": "pwn.heap_sl_result",
       "from": "encoded",
       "label": "编码结果"
+     }
+    ],
+    "next": []
+   }
+  },
+  {
+   "id": "kernel_triage",
+   "category": "kernel",
+   "kit": "kernel-qemu-kit",
+   "group": "33_kernel_qemu",
+   "name": "内核题静态分诊",
+   "desc": "识别题目目录/文件中的 bzImage/Image/vmlinux、rootfs(cpio/ext)、.ko、config 与 QEMU 启动脚本，汇总保护开关、cmdline 与推荐工具链。",
+   "entry": "v2/tools/kernel/33_kernel_qemu/kernel_triage.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "target",
+     "label": "内核题目目录或文件（bzImage/vmlinux/rootfs/.ko/config/run.sh）",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "C:\\ctf\\kernel_chal 或 ...\\bzImage",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "单文件最多读取 MB",
+     "type": "number",
+     "required": false,
+     "default": "64",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "target",
+      "label": "内核题目目录或文件",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "kernel.kind",
+      "from": "kind",
+      "label": "内核题资产类型"
+     },
+     {
+      "key": "kernel.is_kernel",
+      "from": "is_kernel",
+      "label": "是否识别为内核题"
+     },
+     {
+      "key": "kernel.version",
+      "from": "kernel.version",
+      "label": "Linux 内核版本"
+     },
+     {
+      "key": "kernel.arch",
+      "from": "kernel.arch",
+      "label": "内核架构"
+     },
+     {
+      "key": "kernel.image",
+      "from": "kernel.image",
+      "label": "主内核镜像路径"
+     },
+     {
+      "key": "kernel.rootfs",
+      "from": "rootfs.path",
+      "label": "主 rootfs 路径"
+     },
+     {
+      "key": "kernel.rootfs_format",
+      "from": "rootfs.format",
+      "label": "rootfs 格式"
+     },
+     {
+      "key": "kernel.kaslr",
+      "from": "protections.kaslr",
+      "label": "KASLR 状态"
+     },
+     {
+      "key": "kernel.smep",
+      "from": "protections.smep",
+      "label": "SMEP 状态"
+     },
+     {
+      "key": "kernel.smap",
+      "from": "protections.smap",
+      "label": "SMAP 状态"
+     },
+     {
+      "key": "kernel.kpti",
+      "from": "protections.kpti",
+      "label": "KPTI 状态"
+     },
+     {
+      "key": "kernel.static_umh",
+      "from": "protections.static_usermodehelper",
+      "label": "STATIC_USERMODEHELPER 状态"
+     },
+     {
+      "key": "kernel.recommended_tools",
+      "from": "recommended_tools",
+      "label": "推荐内核工具链",
+      "transform": "join"
+     },
+     {
+      "key": "kernel.summary",
+      "from": "summary",
+      "label": "分诊摘要"
+     }
+    ],
+    "next": [
+     "kernel_rootfs_scan",
+     "kernel_qemu_env",
+     "kernel_qemu_launch",
+     "kernel_exp_template"
+    ]
+   }
+  },
+  {
+   "id": "kernel_rootfs_scan",
+   "category": "kernel",
+   "kit": "kernel-qemu-kit",
+   "group": "33_kernel_qemu",
+   "name": "内核 rootfs 扫描/安全解包",
+   "desc": "解析 newc cpio / gzip / bzip2 / xz rootfs：列出 init、SUID、flag 候选与成员列表；--out 时仅解包安全相对路径的常规文件，不创建符号链接。",
+   "entry": "v2/tools/kernel/33_kernel_qemu/kernel_rootfs_scan.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "file",
+     "label": "rootfs 文件（cpio/cpio.gz/cpio.xz/cpio.bz2）",
+     "type": "file",
+     "required": true,
+     "default": null,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "out",
+     "label": "安全解包输出目录",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "scripts/kernel_rootfs",
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-mb",
+     "label": "最多读取/解压 MB",
+     "type": "number",
+     "required": false,
+     "default": "128",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-entry-kb",
+     "label": "单成员扫描/解包上限 KB",
+     "type": "number",
+     "required": false,
+     "default": "512",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "max-entries",
+     "label": "最多解析成员数",
+     "type": "number",
+     "required": false,
+     "default": "2000",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "kernel.rootfs",
+      "arg": "file",
+      "label": "rootfs 路径",
+      "required": true,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "kernel.rootfs_init",
+      "from": "init_files[0].path",
+      "label": "rootfs init 脚本"
+     },
+     {
+      "key": "kernel.rootfs_entries",
+      "from": "files_count",
+      "label": "rootfs 文件数",
+      "transform": "int"
+     },
+     {
+      "key": "kernel.rootfs_flags",
+      "from": "flags",
+      "label": "rootfs 内扫描到的 flag",
+      "transform": "join"
+     },
+     {
+      "key": "kernel.rootfs_summary",
+      "from": "summary",
+      "label": "rootfs 扫描摘要"
+     }
+    ],
+    "next": [
+     "kernel_qemu_launch",
+     "kernel_exp_template"
+    ]
+   }
+  },
+  {
+   "id": "kernel_qemu_env",
+   "category": "kernel",
+   "kit": "kernel-qemu-kit",
+   "group": "33_kernel_qemu",
+   "name": "QEMU 环境探测",
+   "desc": "探测本机 qemu-system-x86_64/i386/aarch64 可执行文件与版本，给出 KVM/HVF/WHPX/TCG 加速器建议；不启动虚拟机。",
+   "entry": "v2/tools/kernel/33_kernel_qemu/kernel_qemu_env.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "qemu",
+     "label": "手动指定 QEMU 可执行文件（可选）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "C:\\Program Files\\qemu\\qemu-system-x86_64.exe",
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "arch",
+     "label": "目标架构",
+     "type": "select",
+     "required": false,
+     "default": "amd64",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "amd64",
+       "label": "amd64 (x86_64)"
+      },
+      {
+       "value": "i386",
+       "label": "i386 (x86)"
+      },
+      {
+       "value": "arm64",
+       "label": "arm64 (aarch64)"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "kernel.arch",
+      "arg": "arch",
+      "label": "目标架构",
+      "required": false,
+      "default": "amd64"
+     }
+    ],
+    "produces": [
+     {
+      "key": "kernel.qemu_available",
+      "from": "available",
+      "label": "QEMU 是否可用"
+     },
+     {
+      "key": "kernel.qemu_binary",
+      "from": "qemu_binary",
+      "label": "QEMU 可执行文件"
+     },
+     {
+      "key": "kernel.qemu_version",
+      "from": "qemu_version",
+      "label": "QEMU 版本"
+     },
+     {
+      "key": "kernel.qemu_accel",
+      "from": "accel.recommended",
+      "label": "建议加速器"
+     },
+     {
+      "key": "kernel.qemu_summary",
+      "from": "summary",
+      "label": "QEMU 环境摘要"
+     }
+    ],
+    "next": [
+     "kernel_qemu_launch"
+    ]
+   }
+  },
+  {
+   "id": "kernel_qemu_launch",
+   "category": "kernel",
+   "kit": "kernel-qemu-kit",
+   "group": "33_kernel_qemu",
+   "name": "内核 QEMU 启动编排",
+   "desc": "自动发现内核镜像/rootfs 与现有 run.sh 参数，生成 launch.json、run.sh、run.ps1、kernel.gdb；默认只生成不执行，--run 才启动本地 QEMU（超时可控）。",
+   "entry": "v2/tools/kernel/33_kernel_qemu/kernel_qemu_launch.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "target",
+     "label": "内核题目目录或文件",
+     "type": "text",
+     "required": true,
+     "default": null,
+     "placeholder": "C:\\ctf\\kernel_chal",
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "kernel",
+     "label": "手动指定内核镜像（可选）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "initrd",
+     "label": "手动指定 rootfs/initrd（可选）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "arch",
+     "label": "架构",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto（按镜像推断）"
+      },
+      {
+       "value": "amd64",
+       "label": "amd64 (x86_64)"
+      },
+      {
+       "value": "i386",
+       "label": "i386 (x86)"
+      },
+      {
+       "value": "arm64",
+       "label": "arm64 (aarch64)"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "cpu",
+     "label": "自定义 -cpu（留空按保护生成）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "kvm64,+smep,+smap",
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "qemu",
+     "label": "手动指定 QEMU 可执行文件（可选）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "protections",
+     "label": "保护预设（可逗号组合或自定义）",
+     "type": "select",
+     "required": false,
+     "default": "full",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "full",
+       "label": "full（KASLR/SMEP/SMAP/KPTI 全开）"
+      },
+      {
+       "value": "off",
+       "label": "off（关闭全部保护）"
+      },
+      {
+       "value": "no-kaslr",
+       "label": "no-kaslr"
+      },
+      {
+       "value": "no-smep",
+       "label": "no-smep"
+      },
+      {
+       "value": "no-smap",
+       "label": "no-smap"
+      },
+      {
+       "value": "no-kpti",
+       "label": "no-kpti"
+      },
+      {
+       "value": "debug",
+       "label": "debug（全开 + -s -S 等 gdb）"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "append",
+     "label": "自定义内核 cmdline（可选）",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": "console=ttyS0 quiet oops=panic panic=1",
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "memory",
+     "label": "内存",
+     "type": "text",
+     "required": false,
+     "default": "256M",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "smp",
+     "label": "CPU 核数",
+     "type": "number",
+     "required": false,
+     "default": "2",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "extra-args",
+     "label": "额外 QEMU 参数",
+     "type": "text",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "out-dir",
+     "label": "脚本输出目录",
+     "type": "text",
+     "required": false,
+     "default": "scripts/qemu",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "run",
+     "label": "生成后启动本地 QEMU（--run）",
+     "type": "check",
+     "required": false,
+     "default": null,
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "timeout",
+     "label": "--run 最长等待秒数",
+     "type": "number",
+     "required": false,
+     "default": "20",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "target.file",
+      "arg": "target",
+      "label": "内核题目目录或文件",
+      "required": true,
+      "default": null
+     },
+     {
+      "key": "kernel.arch",
+      "arg": "arch",
+      "label": "目标架构",
+      "required": false,
+      "default": "auto"
+     },
+     {
+      "key": "kernel.qemu_binary",
+      "arg": "qemu",
+      "label": "QEMU 可执行文件",
+      "required": false,
+      "default": null
+     }
+    ],
+    "produces": [
+     {
+      "key": "kernel.qemu_arch",
+      "from": "arch",
+      "label": "QEMU 目标架构"
+     },
+     {
+      "key": "kernel.qemu_script",
+      "from": "script_path",
+      "label": "生成的启动脚本路径"
+     },
+     {
+      "key": "kernel.qemu_cmdline",
+      "from": "append",
+      "label": "最终内核 cmdline"
+     },
+     {
+      "key": "kernel.qemu_command",
+      "from": "command",
+      "label": "等价 QEMU 命令"
+     },
+     {
+      "key": "kernel.qemu_summary",
+      "from": "summary",
+      "label": "QEMU 编排摘要"
+     }
+    ],
+    "next": [
+     "kernel_exp_template"
+    ]
+   }
+  },
+  {
+   "id": "kernel_exp_template",
+   "category": "kernel",
+   "kit": "kernel-qemu-kit",
+   "group": "33_kernel_qemu",
+   "name": "内核利用模板生成",
+   "desc": "按 modprobe_path / core_pattern / commit_creds(ROP) / ret2usr 路线生成可编译的 exp.c 脚手架、Makefile 与 notes.md；只给 TODO 提示不自动提权。",
+   "entry": "v2/tools/kernel/33_kernel_qemu/kernel_exp_template.py",
+   "status": "ready",
+   "args": [
+    {
+     "key": "route",
+     "label": "利用路线",
+     "type": "select",
+     "required": false,
+     "default": "auto",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "auto",
+       "label": "auto（按保护选择）"
+      },
+      {
+       "value": "modprobe_path",
+       "label": "modprobe_path 覆写"
+      },
+      {
+       "value": "core_pattern",
+       "label": "core_pattern 管道"
+      },
+      {
+       "value": "commit_creds",
+       "label": "内核 ROP → commit_creds"
+      },
+      {
+       "value": "ret2usr",
+       "label": "ret2usr（SMEP/SMAP 关闭）"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "arch",
+     "label": "架构",
+     "type": "select",
+     "required": false,
+     "default": "amd64",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "amd64",
+       "label": "amd64"
+      },
+      {
+       "value": "i386",
+       "label": "i386"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "kaslr",
+     "label": "KASLR 状态",
+     "type": "select",
+     "required": false,
+     "default": "unknown",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "unknown",
+       "label": "unknown"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "smep",
+     "label": "SMEP 状态",
+     "type": "select",
+     "required": false,
+     "default": "unknown",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "unknown",
+       "label": "unknown"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "smap",
+     "label": "SMAP 状态",
+     "type": "select",
+     "required": false,
+     "default": "unknown",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "unknown",
+       "label": "unknown"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "kpti",
+     "label": "KPTI 状态",
+     "type": "select",
+     "required": false,
+     "default": "unknown",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "unknown",
+       "label": "unknown"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "static-umh",
+     "label": "STATIC_USERMODEHELPER",
+     "type": "select",
+     "required": false,
+     "default": "unknown",
+     "placeholder": null,
+     "advanced": false,
+     "options": [
+      {
+       "value": "unknown",
+       "label": "unknown"
+      },
+      {
+       "value": "on",
+       "label": "on"
+      },
+      {
+       "value": "off",
+       "label": "off"
+      }
+     ],
+     "allowCustom": true,
+     "positional": false
+    },
+    {
+     "key": "out-dir",
+     "label": "输出目录",
+     "type": "text",
+     "required": false,
+     "default": "scripts/kernel_exp",
+     "placeholder": null,
+     "advanced": true,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    },
+    {
+     "key": "json",
+     "label": "输出 JSON",
+     "type": "check",
+     "required": false,
+     "default": true,
+     "placeholder": null,
+     "advanced": false,
+     "options": [],
+     "allowCustom": false,
+     "positional": false
+    }
+   ],
+   "contract": {
+    "direction": "pwn",
+    "scan": false,
+    "branches": [],
+    "consumes": [
+     {
+      "key": "kernel.route",
+      "arg": "route",
+      "label": "利用路线",
+      "required": false,
+      "default": "auto"
+     },
+     {
+      "key": "kernel.arch",
+      "arg": "arch",
+      "label": "架构",
+      "required": false,
+      "default": "amd64"
+     },
+     {
+      "key": "kernel.kaslr",
+      "arg": "kaslr",
+      "label": "KASLR 状态",
+      "required": false,
+      "default": "unknown"
+     },
+     {
+      "key": "kernel.smep",
+      "arg": "smep",
+      "label": "SMEP 状态",
+      "required": false,
+      "default": "unknown"
+     },
+     {
+      "key": "kernel.smap",
+      "arg": "smap",
+      "label": "SMAP 状态",
+      "required": false,
+      "default": "unknown"
+     },
+     {
+      "key": "kernel.kpti",
+      "arg": "kpti",
+      "label": "KPTI 状态",
+      "required": false,
+      "default": "unknown"
+     },
+     {
+      "key": "kernel.static_umh",
+      "arg": "static-umh",
+      "label": "STATIC_USERMODEHELPER 状态",
+      "required": false,
+      "default": "unknown"
+     }
+    ],
+    "produces": [
+     {
+      "key": "kernel.route",
+      "from": "route",
+      "label": "选定的利用路线"
+     },
+     {
+      "key": "kernel.exp_path",
+      "from": "exp_path",
+      "label": "生成的 exp.c 路径"
+     },
+     {
+      "key": "kernel.exp_summary",
+      "from": "summary",
+      "label": "利用模板摘要"
      }
     ],
     "next": []

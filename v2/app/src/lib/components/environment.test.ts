@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 2.1.0-beta3（C）环境探测与应用更新前端回归
+// 2.1.0-beta4（C）环境探测与应用更新前端回归
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import SettingsDialog from './SettingsDialog.svelte';
@@ -26,24 +26,24 @@ async function tick(ms = 40) {
 function makeUpdateAvailable(): UpdateCheck {
   return {
     ok: true,
-    current_version: '2.1.0-beta3',
-    latest_version: '2.1.0-beta3',
+    current_version: '2.1.0-beta4',
+    latest_version: '2.1.0-beta4',
     update_available: true,
     include_prerelease: true,
     checked_at: 1783000000,
     cached: false,
     error: null,
     release: {
-      tag: 'v2.1.0-beta3',
-      version: '2.1.0-beta3',
-      name: 'CTFkit 2.0 v2.1.0-beta3',
-      html_url: 'https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-beta3',
+      tag: 'v2.1.0-beta4',
+      version: '2.1.0-beta4',
+      name: 'CTFkit 2.0 v2.1.0-beta4',
+      html_url: 'https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-beta4',
       notes: '- 新增环境探测与更新检查\n- 修复若干问题',
       published_at: '2027-01-05T00:00:00Z',
       prerelease: true,
       asset: {
-        name: 'CTFkit-2.1.0-beta3-x64.msi',
-        url: 'https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-beta3/CTFkit-2.1.0-beta3-x64.msi',
+        name: 'CTFkit-2.1.0-beta4-x64.msi',
+        url: 'https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-beta4/CTFkit-2.1.0-beta4-x64.msi',
         api_url: 'https://api.github.com/repos/axiuci25-lang/ctfkit/releases/assets/987654',
         size: 9000000,
         sha256: 'a'.repeat(64)
@@ -91,7 +91,7 @@ afterEach(() => {
   try { delete (navigator as any).clipboard; } catch { /* ignore */ }
 });
 
-describe('2.1.0-beta3 环境与更新', () => {
+describe('2.1.0-beta4 环境与更新', () => {
   it('启动后台探测：环境报告与缓存更新检查自动就绪，不阻塞初始化', async () => {
     expect(app.ready).toBe(true);
     expect(app.envReport).toBeTruthy();
@@ -109,7 +109,7 @@ describe('2.1.0-beta3 环境与更新', () => {
     expect(app.envReport?.pip_bundle_command).toContain('pwntools');
     expect(app.updateInfo).toBeTruthy();
     expect(app.updateInfo?.ok).toBe(true);
-    expect(app.updateInfo?.current_version).toBe('2.1.0-beta3');
+    expect(app.updateInfo?.current_version).toBe('2.1.0-beta4');
     expect(app.updateInfo?.update_available).toBe(false);
     // beta 构建默认走含预发布通道
     expect(app.updateIncludePrerelease).toBe(true);
@@ -130,7 +130,7 @@ describe('2.1.0-beta3 环境与更新', () => {
     const pane = document.querySelector('.settings-pane')!;
     expect(pane.textContent).toContain('应用版本与更新');
     expect(pane.textContent).toContain('本机运行环境');
-    expect(pane.textContent).toContain('当前 v2.1.0-beta3');
+    expect(pane.textContent).toContain('当前 v2.1.0-beta4');
     expect(pane.textContent).toContain('当前已是最新版本');
 
     // 分类摘要 chip
@@ -213,9 +213,9 @@ describe('2.1.0-beta3 环境与更新', () => {
     const pane = document.querySelector('.settings-pane')!;
     const box = pane.querySelector('.env-update-box')!;
     expect(box).toBeTruthy();
-    expect(box.textContent).toContain('v2.1.0-beta3 可用');
+    expect(box.textContent).toContain('v2.1.0-beta4 可用');
     expect(box.textContent).toContain('预发布');
-    expect(box.textContent).toContain('CTFkit-2.1.0-beta3-x64.msi');
+    expect(box.textContent).toContain('CTFkit-2.1.0-beta4-x64.msi');
     expect(box.textContent).toContain('已提供 SHA-256');
     expect(box.querySelector('details.env-notes')?.textContent).toContain('新增环境探测与更新检查');
 
@@ -223,7 +223,7 @@ describe('2.1.0-beta3 环境与更新', () => {
     const releaseBtn = [...pane.querySelectorAll('button')].find((b) => b.textContent?.includes('打开发布页'))!;
     releaseBtn.click();
     await tick(10);
-    expect(opened[0]).toContain('github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-beta3');
+    expect(opened[0]).toContain('github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-beta4');
 
     // 下载 MSI 并校验
     app.toasts = [];
@@ -231,9 +231,9 @@ describe('2.1.0-beta3 环境与更新', () => {
     downloadBtn.click();
     await tick(40);
     expect(app.updateDownloading).toBe(false);
-    expect(app.updateDownloadResult?.file_name).toBe('CTFkit-2.1.0-beta3-x64.msi');
+    expect(app.updateDownloadResult?.file_name).toBe('CTFkit-2.1.0-beta4-x64.msi');
     expect(app.updateDownloadResult?.verified).toBe(true);
-    expect(app.updateDownloadResult?.path).toContain('CTFkit-2.1.0-beta3-x64.msi');
+    expect(app.updateDownloadResult?.path).toContain('CTFkit-2.1.0-beta4-x64.msi');
     expect(app.toasts.some((t) => t.text.includes('安装包已下载并通过 SHA-256 校验'))).toBe(true);
     const okBox = pane.querySelector('.env-download-ok')!;
     expect(okBox?.textContent).toContain('SHA-256 校验通过');
@@ -279,7 +279,7 @@ describe('2.1.0-beta3 环境与更新', () => {
     expect(updateBtn).toBeTruthy();
     expect(updateBtn.textContent).toContain('更新');
     expect(updateBtn.querySelector('.tb-badge')?.textContent).toBe('新');
-    expect(updateBtn.getAttribute('data-tip')).toContain('发现新版本 v2.1.0-beta3');
+    expect(updateBtn.getAttribute('data-tip')).toContain('发现新版本 v2.1.0-beta4');
     // 新版本与环境缺项同时存在时两个徽标都要显示，环境警告不能被更新徽标遮挡；顶栏进入双徽标紧凑模式
     expect(document.querySelector('.topbar.dual-status')).toBeTruthy();
     const envBadgeAlongsideUpdate = document.querySelector('.topbar-right .status-btn.env-missing') as HTMLButtonElement;
@@ -294,7 +294,7 @@ describe('2.1.0-beta3 环境与更新', () => {
     unmount(mounted.pop());
     document.body.innerHTML = '';
     app.settingsOpen = false;
-    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta3' };
+    app.updateInfo = { ...makeUpdateAvailable(), update_available: false, latest_version: '2.1.0-beta4' };
     const report = app.envReport as EnvReport;
     app.envReport = {
       ...report,

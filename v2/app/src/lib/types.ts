@@ -25,6 +25,7 @@ export type WebChain =
   | 'reverse_deep'
   | 'pwn_triage'
   | 'pwn_heap'
+  | 'kernel_qemu'
   | 'crypto_triage'
   | 'misc_triage'
   | 'traffic_triage';

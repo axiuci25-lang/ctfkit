@@ -21,8 +21,15 @@ fn txt(v: &Value, key: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn parse_magic_judge(stdout: &str) -> String {
-    for line in stdout.lines() {
+fn pstate(v: &Value, key: &str) -> String {
+    match v.get("protections").and_then(|p| p.get(key)).and_then(|x| x.as_bool()) {
+        Some(true) => "on".into(),
+        Some(false) => "off".into(),
+        None => "unknown".into(),
+    }
+}
+
+fn parse_magic_judge(stdout: &str) -> String {    for line in stdout.lines() {
         let t = line.trim();
         if let Some(rest) = t.strip_prefix("判定") {
             let v = rest
@@ -911,6 +918,388 @@ impl Session {
                 plan_summary,
                 target,
                 step_count
+            ),
+        }
+    }
+
+    /// 内核 QEMU 链：kernel_triage（探测阶段已跑）→ kernel_rootfs_scan → kernel_qemu_env →
+    /// kernel_qemu_launch（默认 dry-run，生成 run.sh / launch.json / kernel.gdb）→ kernel_exp_template。
+    pub(crate) fn stage_kernel_qemu(&mut self) -> SqliOutcome {
+        let Some(_file) = self.rp_target_file() else {
+            return SqliOutcome::Failed { message: "内核 QEMU 编排缺少本地文件目标（target.file）".into() };
+        };
+        let action_base = self.ws.plan.as_ref().map(|p| p.action_baseline).unwrap_or(0);
+        let probed_hit = self
+            .ws
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i >= action_base)
+            .rev()
+            .find_map(|(_, a)| if a.tool == "kernel_triage" { a.flag.clone() } else { None });
+        if let Some(flag) = probed_hit {
+            self.rp_register_flag(&flag);
+            self.ws.facts.set("kernel.kind", "内核题静态命中", "plan");
+            self.ws.facts.set("kernel.followups", "kernel_triage", "plan");
+            let _ = self.ws.save_state();
+            return SqliOutcome::FlagFound {
+                flag,
+                message: "内核 QEMU：kernel_triage 静态扫描直接命中 flag".into(),
+            };
+        }
+
+        // 1) 复用探测阶段结果；手动切链时补跑一次
+        let mut triage_json = self.rp_latest_json("kernel_triage");
+        if triage_json.is_none() {
+            let before = self.ws.flags.len();
+            match self.rp_do("kernel_triage", "内核题静态分诊（镜像/rootfs/模块/config）", Map::new()) {
+                Ok(rec) => {
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        self.ws.facts.set("kernel.followups", "kernel_triage", "plan");
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: "内核 QEMU：kernel_triage 输出命中 flag".into(),
+                        };
+                    }
+                    triage_json = rec.json.clone();
+                }
+                Err(out) => return out,
+            }
+        }
+        let Some(j) = triage_json else {
+            return SqliOutcome::Failed { message: "kernel_triage 未产出 JSON（无法读取内核题分诊结果）".into() };
+        };
+        if j["ok"].as_bool() != Some(true) {
+            let err = j["error"].as_str().unwrap_or("未知错误");
+            return SqliOutcome::Failed { message: format!("kernel_triage 解析失败：{err}") };
+        }
+        if let Some(arr) = j["flags"].as_array() {
+            let src = self.plan_source_flag.clone();
+            for f in arr.iter().filter_map(|x| x.as_str()) {
+                if src.as_deref() == Some(f) {
+                    continue;
+                }
+                self.rp_register_flag(f);
+                self.ws.facts.set("kernel.followups", "kernel_triage", "plan");
+                let _ = self.ws.save_state();
+                return SqliOutcome::FlagFound {
+                    flag: f.to_string(),
+                    message: "内核 QEMU：kernel_triage 静态扫描命中 flag".into(),
+                };
+            }
+        }
+
+        let kind = txt(&j, "kind", "unknown");
+        let version = j["kernel"]["version"].as_str().unwrap_or("").to_string();
+        let arch = j["kernel"]["arch"].as_str().unwrap_or("").to_string();
+        let image = j["kernel"]["image"].as_str().unwrap_or("").to_string();
+        let image_name = j["kernel"]["image_name"].as_str().unwrap_or("").to_string();
+        let rootfs = j["rootfs"]["path"].as_str().unwrap_or("").to_string();
+        let rootfs_name = j["rootfs"]["name"].as_str().unwrap_or("").to_string();
+        let rootfs_fmt = j["rootfs"]["format"].as_str().unwrap_or("").to_string();
+        let kaslr = pstate(&j, "kaslr");
+        let smep = pstate(&j, "smep");
+        let smap = pstate(&j, "smap");
+        let kpti = pstate(&j, "kpti");
+        let static_umh = pstate(&j, "static_usermodehelper");
+        let rec_join = j["recommended_tools"]
+            .as_array()
+            .map(|arr| arr.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
+            .unwrap_or_default();
+
+        self.ws.facts.set("kernel.kind", &kind, "plan");
+        if !version.is_empty() {
+            self.ws.facts.set("kernel.version", &version, "plan");
+        }
+        if !arch.is_empty() {
+            self.ws.facts.set("kernel.arch", &arch, "plan");
+        }
+        if !image.is_empty() {
+            self.ws.facts.set("kernel.image", &image, "plan");
+        }
+        if !rootfs.is_empty() {
+            self.ws.facts.set("kernel.rootfs", &rootfs, "plan");
+            self.ws.facts.set("kernel.rootfs_format", &rootfs_fmt, "plan");
+        }
+        self.ws.facts.set("kernel.kaslr", &kaslr, "plan");
+        self.ws.facts.set("kernel.smep", &smep, "plan");
+        self.ws.facts.set("kernel.smap", &smap, "plan");
+        self.ws.facts.set("kernel.kpti", &kpti, "plan");
+        self.ws.facts.set("kernel.static_umh", &static_umh, "plan");
+        if !rec_join.is_empty() {
+            self.ws.facts.set("kernel.recommended_tools", &rec_join, "plan");
+        }
+
+        let mut ran: Vec<String> = vec!["kernel_triage".into()];
+        let mut notes: Vec<String> = Vec::new();
+
+        // 2) rootfs 扫描/安全解包（有 rootfs 时）
+        let mut rootfs_entries = String::new();
+        let mut rootfs_init = String::new();
+        if !rootfs.is_empty() {
+            let mut args = Map::new();
+            args.insert("file".into(), Value::String(rootfs.clone()));
+            args.insert("out".into(), Value::String("scripts/kernel_rootfs".into()));
+            let before = self.ws.flags.len();
+            let title = if rootfs_name.is_empty() {
+                "扫描 rootfs（init / SUID / flag）".to_string()
+            } else {
+                format!("扫描 rootfs {}（init / SUID / flag）", rootfs_name)
+            };
+            match self.rp_do("kernel_rootfs_scan", &title, args) {
+                Ok(rec) => {
+                    ran.push("kernel_rootfs_scan".into());
+                    let rj = rec.json.clone();
+                    if let Some(flag) = self.rp_flag_of(&rec, before) {
+                        self.rp_register_flag(&flag);
+                        self.ws.facts.set("kernel.followups", &ran.join(", "), "plan");
+                        let _ = self.ws.save_state();
+                        return SqliOutcome::FlagFound {
+                            flag,
+                            message: format!(
+                                "内核 QEMU：kernel_rootfs_scan 在 {} 中命中 flag",
+                                if rootfs_name.is_empty() { "rootfs" } else { &rootfs_name }
+                            ),
+                        };
+                    }
+                    if let Some(rv) = rj {
+                        if rv["ok"].as_bool() == Some(true) {
+                            if let Some(arr) = rv["flags"].as_array() {
+                                let src = self.plan_source_flag.clone();
+                                for f in arr.iter().filter_map(|x| x.as_str()) {
+                                    if src.as_deref() == Some(f) {
+                                        continue;
+                                    }
+                                    self.rp_register_flag(f);
+                                    self.ws.facts.set("kernel.followups", &ran.join(", "), "plan");
+                                    let _ = self.ws.save_state();
+                                    return SqliOutcome::FlagFound {
+                                        flag: f.to_string(),
+                                        message: "内核 QEMU：kernel_rootfs_scan 静态扫描命中 flag".into(),
+                                    };
+                                }
+                            }
+                            if let Some(p) = rv["init_files"][0]["path"].as_str() {
+                                rootfs_init = p.to_string();
+                                self.ws.facts.set("kernel.rootfs_init", p, "plan");
+                            }
+                            if let Some(c) = rv["files_count"].as_u64() {
+                                rootfs_entries = c.to_string();
+                                self.ws.facts.set("kernel.rootfs_entries", c.to_string(), "plan");
+                            }
+                            if let Some(ex) = rv["extracted"]["count"].as_u64() {
+                                self.ws.facts.set("kernel.rootfs_extracted", ex.to_string(), "plan");
+                            }
+                            self.ws.facts.set("kernel.rootfs_summary", txt(&rv, "summary", ""), "plan");
+                        } else if let Some(err) = rv["error"].as_str() {
+                            notes.push(format!("rootfs 扫描失败：{err}"));
+                        }
+                    }
+                }
+                Err(out) => return out,
+            }
+        }
+
+        // 3) QEMU 环境探测
+        let before_env = self.ws.flags.len();
+        match self.rp_do("kernel_qemu_env", "探测本机 QEMU 与加速器", Map::new()) {
+            Ok(rec) => {
+                ran.push("kernel_qemu_env".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before_env) {
+                    self.rp_register_flag(&flag);
+                }
+                if let Some(ej) = rec.json.clone() {
+                    if ej["ok"].as_bool() == Some(true) {
+                        let avail = ej["available"].as_bool().unwrap_or(false);
+                        self.ws.facts.set("kernel.qemu_available", if avail { "true" } else { "false" }, "plan");
+                        let qbin = txt(&ej, "qemu_binary", "");
+                        if !qbin.is_empty() {
+                            self.ws.facts.set("kernel.qemu_binary", &qbin, "plan");
+                        }
+                        let qver = txt(&ej, "qemu_version", "");
+                        if !qver.is_empty() {
+                            self.ws.facts.set("kernel.qemu_version", &qver, "plan");
+                        }
+                        let accel = ej["accel"]["recommended"].as_str().unwrap_or("");
+                        if !accel.is_empty() {
+                            self.ws.facts.set("kernel.qemu_accel", accel, "plan");
+                        }
+                        self.ws.facts.set("kernel.qemu_summary", txt(&ej, "summary", ""), "plan");
+                        notes.push(if avail {
+                            format!("QEMU 就绪（{}）", if qver.is_empty() { "版本未知" } else { &qver })
+                        } else {
+                            "本机未检测到 QEMU（仍会生成启动脚本）".into()
+                        });
+                    }
+                }
+            }
+            Err(out) => return out,
+        }
+
+        // 4) QEMU 启动编排（默认 dry-run，生成脚本与 gdb 文件）
+        let mut prot_tokens: Vec<&str> = Vec::new();
+        if kaslr == "off" { prot_tokens.push("no-kaslr"); }
+        if smep == "off" { prot_tokens.push("no-smep"); }
+        if smap == "off" { prot_tokens.push("no-smap"); }
+        if kpti == "off" { prot_tokens.push("no-kpti"); }
+        let prot_override = if prot_tokens.is_empty() { "full".to_string() } else { prot_tokens.join(",") };
+        let mut largs = Map::new();
+        largs.insert("out-dir".into(), Value::String("scripts/qemu".into()));
+        largs.insert("protections".into(), Value::String(prot_override));
+        let before_launch = self.ws.flags.len();
+        match self.rp_do("kernel_qemu_launch", "生成 QEMU 启动脚本 / launch.json / kernel.gdb", largs) {
+            Ok(rec) => {
+                if let Some(flag) = self.rp_flag_of(&rec, before_launch) {
+                    self.rp_register_flag(&flag);
+                    self.ws.facts.set("kernel.followups", &ran.join(", "), "plan");
+                    let _ = self.ws.save_state();
+                    return SqliOutcome::FlagFound {
+                        flag,
+                        message: "内核 QEMU：kernel_qemu_launch 运行输出命中 flag".into(),
+                    };
+                }
+                if let Some(qj) = rec.json.clone() {
+                    if qj["ok"].as_bool() == Some(true) {
+                        ran.push("kernel_qemu_launch".into());
+                        let script_path = txt(&qj, "script_path", "");
+                        if !script_path.is_empty() {
+                            self.ws.facts.set("kernel.qemu_script", &script_path, "plan");
+                        }
+                        let gdb_path = qj["script_paths"]["gdb"].as_str().unwrap_or("");
+                        if !gdb_path.is_empty() {
+                            self.ws.facts.set("kernel.qemu_gdb", gdb_path, "plan");
+                        }
+                        self.ws.facts.set("kernel.qemu_cmdline", txt(&qj, "append", ""), "plan");
+                        self.ws.facts.set("kernel.qemu_command", txt(&qj, "command", ""), "plan");
+                        let qarch = txt(&qj, "arch", "");
+                        if !qarch.is_empty() {
+                            self.ws.facts.set("kernel.qemu_arch", &qarch, "plan");
+                        }
+                        self.ws.facts.set("kernel.qemu_summary", txt(&qj, "summary", ""), "plan");
+                        let qa = qj["qemu_available"].as_bool();
+                        if qa == Some(false) {
+                            self.ws.facts.set("kernel.qemu_available", "false", "plan");
+                            notes.push("QEMU 未安装：run.sh / launch.json / kernel.gdb 已生成".into());
+                        } else if qa == Some(true) {
+                            self.ws.facts.set("kernel.qemu_available", "true", "plan");
+                        }
+                        if let Some(arr) = qj["flags"].as_array() {
+                            let src = self.plan_source_flag.clone();
+                            for f in arr.iter().filter_map(|x| x.as_str()) {
+                                if src.as_deref() == Some(f) { continue; }
+                                self.rp_register_flag(f);
+                                self.ws.facts.set("kernel.followups", &ran.join(", "), "plan");
+                                let _ = self.ws.save_state();
+                                return SqliOutcome::FlagFound {
+                                    flag: f.to_string(),
+                                    message: "内核 QEMU：kernel_qemu_launch 输出命中 flag".into(),
+                                };
+                            }
+                        }
+                    } else {
+                        let err = txt(&qj, "error", "kernel_qemu_launch 失败");
+                        if err.contains("未找到内核镜像") {
+                            self.ws.facts.set("kernel.qemu_error", &err, "plan");
+                            notes.push(format!("未生成 QEMU 脚本：{err}"));
+                        } else {
+                            return SqliOutcome::Failed { message: format!("kernel_qemu_launch 失败：{err}") };
+                        }
+                    }
+                } else {
+                    return SqliOutcome::Failed {
+                        message: format!(
+                            "kernel_qemu_launch 未产出 JSON：{}",
+                            rec.stderr.chars().take(160).collect::<String>()
+                        ),
+                    };
+                }
+            }
+            Err(out) => return out,
+        }
+
+        // 5) 生成内核利用脚手架（exp.c / Makefile / notes.md）
+        let mut eargs = Map::new();
+        eargs.insert("route".into(), Value::String("auto".into()));
+        eargs.insert("out-dir".into(), Value::String("scripts/kernel_exp".into()));
+        eargs.insert("arch".into(), Value::String(if arch == "i386" { "i386".into() } else { "amd64".into() }));
+        eargs.insert("kaslr".into(), Value::String(kaslr.clone()));
+        eargs.insert("smep".into(), Value::String(smep.clone()));
+        eargs.insert("smap".into(), Value::String(smap.clone()));
+        eargs.insert("kpti".into(), Value::String(kpti.clone()));
+        eargs.insert("static-umh".into(), Value::String(static_umh.clone()));
+        let before_exp = self.ws.flags.len();
+        let route_final: String;
+        let exp_path_final: String;
+        match self.rp_do("kernel_exp_template", "生成内核利用脚手架（exp.c / Makefile / notes.md）", eargs) {
+            Ok(rec) => {
+                ran.push("kernel_exp_template".into());
+                if let Some(flag) = self.rp_flag_of(&rec, before_exp) {
+                    self.rp_register_flag(&flag);
+                }
+                if let Some(xj) = rec.json.clone() {
+                    if xj["ok"].as_bool() == Some(true) {
+                        route_final = txt(&xj, "route", "modprobe_path");
+                        exp_path_final = txt(&xj, "exp_path", "scripts/kernel_exp/exp.c");
+                        self.ws.facts.set("kernel.route", &route_final, "plan");
+                        self.ws.facts.set("kernel.exp_path", &exp_path_final, "plan");
+                        self.ws.facts.set("kernel.exp_summary", txt(&xj, "summary", ""), "plan");
+                    } else {
+                        let err = txt(&xj, "error", "未知错误");
+                        return SqliOutcome::Failed { message: format!("kernel_exp_template 失败：{err}") };
+                    }
+                } else {
+                    return SqliOutcome::Failed { message: "kernel_exp_template 未产出 JSON".into() };
+                }
+            }
+            Err(out) => return out,
+        }
+
+        self.ws.facts.set("kernel.followups", &ran.join(", "), "plan");
+        let _ = self.ws.save_state();
+
+        let ident = {
+            let mut parts: Vec<String> = Vec::new();
+            if !image_name.is_empty() {
+                parts.push(if version.is_empty() { image_name.clone() } else { format!("{}（Linux {}）", image_name, version) });
+            } else if !version.is_empty() {
+                parts.push(format!("Linux {}", version));
+            }
+            if !rootfs_name.is_empty() {
+                parts.push(rootfs_name.clone());
+            }
+            if parts.is_empty() {
+                parts.push(kind.clone());
+            }
+            parts.join(" + ")
+        };
+        let script_part = self.ws.facts.get("kernel.qemu_script").map(|s| s.to_string()).unwrap_or_default();
+        let qemu_part = if script_part.is_empty() {
+            "未能生成 QEMU 脚本（未发现内核镜像）".to_string()
+        } else if self.ws.facts.get("kernel.qemu_available").map(|s| s == "false").unwrap_or(false) {
+            format!("已生成 {}（本机未检测到 QEMU）", script_part)
+        } else {
+            format!("已生成 {}", script_part)
+        };
+        let exp_part = if exp_path_final.is_empty() {
+            String::new()
+        } else {
+            format!("与 {}（路线 {}）", exp_path_final, if route_final.is_empty() { "auto" } else { &route_final })
+        };
+        let init_part = if rootfs_init.is_empty() { String::new() } else { format!("，init={}", rootfs_init) };
+        let entries_part = if rootfs_entries.is_empty() { String::new() } else { format!("，rootfs {} 个文件", rootfs_entries) };
+        let note_part = if notes.is_empty() { String::new() } else { format!("；{}", notes.join("；")) };
+        SqliOutcome::Done {
+            message: format!(
+                "内核 QEMU Plan 完成：识别 {}{}{}；已执行 {}；{}{}{}",
+                ident,
+                init_part,
+                entries_part,
+                ran.join(" → "),
+                qemu_part,
+                exp_part,
+                note_part
             ),
         }
     }

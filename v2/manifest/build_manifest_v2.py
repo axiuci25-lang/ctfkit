@@ -16,7 +16,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(REPO, "scripts", "manifest.json")
 OUT = os.path.join(HERE, "manifest.v2.json")
 SHA_FILE = os.path.join(HERE, "package_sha256.json")
-VERSION = "2.1.0-beta3"
+VERSION = "2.1.0-beta4"
 
 
 def consume(key, arg, label, required=False, default=None):
@@ -775,6 +775,189 @@ BETA3_TOOLS = [
     },
 ]
 
+BETA4_TOOLS = [
+    {
+        "id": "kernel_triage", "category": "kernel", "kit": "kernel-qemu-kit", "group": "33_kernel_qemu",
+        "name": "内核题静态分诊",
+        "desc": "识别题目目录/文件中的 bzImage/Image/vmlinux、rootfs(cpio/ext)、.ko、config 与 QEMU 启动脚本，汇总保护开关、cmdline 与推荐工具链。",
+        "entry": "v2/tools/kernel/33_kernel_qemu/kernel_triage.py", "status": "ready",
+        "args": [
+            targ("target", "内核题目目录或文件（bzImage/vmlinux/rootfs/.ko/config/run.sh）", typ="text", required=True,
+                 placeholder=r"C:\ctf\kernel_chal 或 ...\bzImage"),
+            targ("max-mb", "单文件最多读取 MB", typ="number", default="64", advanced=True),
+            targ("json", "输出 JSON", typ="check"),
+        ],
+    },
+    {
+        "id": "kernel_rootfs_scan", "category": "kernel", "kit": "kernel-qemu-kit", "group": "33_kernel_qemu",
+        "name": "内核 rootfs 扫描/安全解包",
+        "desc": "解析 newc cpio / gzip / bzip2 / xz rootfs：列出 init、SUID、flag 候选与成员列表；--out 时仅解包安全相对路径的常规文件，不创建符号链接。",
+        "entry": "v2/tools/kernel/33_kernel_qemu/kernel_rootfs_scan.py", "status": "ready",
+        "args": [
+            targ("file", "rootfs 文件（cpio/cpio.gz/cpio.xz/cpio.bz2）", typ="file", required=True),
+            targ("out", "安全解包输出目录", typ="text", advanced=True, placeholder="scripts/kernel_rootfs"),
+            targ("max-mb", "最多读取/解压 MB", typ="number", default="128", advanced=True),
+            targ("max-entry-kb", "单成员扫描/解包上限 KB", typ="number", default="512", advanced=True),
+            targ("max-entries", "最多解析成员数", typ="number", default="2000", advanced=True),
+            targ("json", "输出 JSON", typ="check"),
+        ],
+    },
+    {
+        "id": "kernel_qemu_env", "category": "kernel", "kit": "kernel-qemu-kit", "group": "33_kernel_qemu",
+        "name": "QEMU 环境探测",
+        "desc": "探测本机 qemu-system-x86_64/i386/aarch64 可执行文件与版本，给出 KVM/HVF/WHPX/TCG 加速器建议；不启动虚拟机。",
+        "entry": "v2/tools/kernel/33_kernel_qemu/kernel_qemu_env.py", "status": "ready",
+        "args": [
+            targ("qemu", "手动指定 QEMU 可执行文件（可选）", typ="text", advanced=True, placeholder=r"C:\Program Files\qemu\qemu-system-x86_64.exe"),
+            targ("arch", "目标架构", typ="select", default="amd64", allow_custom=True,
+                 options=[{"value": "amd64", "label": "amd64 (x86_64)"},
+                          {"value": "i386", "label": "i386 (x86)"},
+                          {"value": "arm64", "label": "arm64 (aarch64)"}]),
+            targ("json", "输出 JSON", typ="check"),
+        ],
+    },
+    {
+        "id": "kernel_qemu_launch", "category": "kernel", "kit": "kernel-qemu-kit", "group": "33_kernel_qemu",
+        "name": "内核 QEMU 启动编排",
+        "desc": "自动发现内核镜像/rootfs 与现有 run.sh 参数，生成 launch.json、run.sh、run.ps1、kernel.gdb；默认只生成不执行，--run 才启动本地 QEMU（超时可控）。",
+        "entry": "v2/tools/kernel/33_kernel_qemu/kernel_qemu_launch.py", "status": "ready",
+        "args": [
+            targ("target", "内核题目目录或文件", typ="text", required=True, placeholder=r"C:\ctf\kernel_chal"),
+            targ("kernel", "手动指定内核镜像（可选）", typ="text", advanced=True),
+            targ("initrd", "手动指定 rootfs/initrd（可选）", typ="text", advanced=True),
+            targ("arch", "架构", typ="select", default="auto", allow_custom=True,
+                 options=[{"value": "auto", "label": "auto（按镜像推断）"},
+                          {"value": "amd64", "label": "amd64 (x86_64)"},
+                          {"value": "i386", "label": "i386 (x86)"},
+                          {"value": "arm64", "label": "arm64 (aarch64)"}]),
+            targ("cpu", "自定义 -cpu（留空按保护生成）", typ="text", advanced=True, placeholder="kvm64,+smep,+smap"),
+            targ("qemu", "手动指定 QEMU 可执行文件（可选）", typ="text", advanced=True),
+            targ("protections", "保护预设（可逗号组合或自定义）", typ="select", default="full", allow_custom=True,
+                 options=[{"value": "full", "label": "full（KASLR/SMEP/SMAP/KPTI 全开）"},
+                          {"value": "off", "label": "off（关闭全部保护）"},
+                          {"value": "no-kaslr", "label": "no-kaslr"},
+                          {"value": "no-smep", "label": "no-smep"},
+                          {"value": "no-smap", "label": "no-smap"},
+                          {"value": "no-kpti", "label": "no-kpti"},
+                          {"value": "debug", "label": "debug（全开 + -s -S 等 gdb）"}]),
+            targ("append", "自定义内核 cmdline（可选）", typ="text", advanced=True, placeholder="console=ttyS0 quiet oops=panic panic=1"),
+            targ("memory", "内存", typ="text", default="256M", advanced=True),
+            targ("smp", "CPU 核数", typ="number", default="2", advanced=True),
+            targ("extra-args", "额外 QEMU 参数", typ="text", advanced=True),
+            targ("out-dir", "脚本输出目录", typ="text", default="scripts/qemu", advanced=True),
+            targ("run", "生成后启动本地 QEMU（--run）", typ="check", advanced=True),
+            targ("timeout", "--run 最长等待秒数", typ="number", default="20", advanced=True),
+            targ("json", "输出 JSON", typ="check"),
+        ],
+    },
+    {
+        "id": "kernel_exp_template", "category": "kernel", "kit": "kernel-qemu-kit", "group": "33_kernel_qemu",
+        "name": "内核利用模板生成",
+        "desc": "按 modprobe_path / core_pattern / commit_creds(ROP) / ret2usr 路线生成可编译的 exp.c 脚手架、Makefile 与 notes.md；只给 TODO 提示不自动提权。",
+        "entry": "v2/tools/kernel/33_kernel_qemu/kernel_exp_template.py", "status": "ready",
+        "args": [
+            targ("route", "利用路线", typ="select", default="auto", allow_custom=True,
+                 options=[{"value": "auto", "label": "auto（按保护选择）"},
+                          {"value": "modprobe_path", "label": "modprobe_path 覆写"},
+                          {"value": "core_pattern", "label": "core_pattern 管道"},
+                          {"value": "commit_creds", "label": "内核 ROP → commit_creds"},
+                          {"value": "ret2usr", "label": "ret2usr（SMEP/SMAP 关闭）"}]),
+            targ("arch", "架构", typ="select", default="amd64", allow_custom=True,
+                 options=[{"value": "amd64", "label": "amd64"}, {"value": "i386", "label": "i386"}]),
+            targ("kaslr", "KASLR 状态", typ="select", default="unknown", allow_custom=True,
+                 options=[{"value": "unknown", "label": "unknown"}, {"value": "on", "label": "on"}, {"value": "off", "label": "off"}]),
+            targ("smep", "SMEP 状态", typ="select", default="unknown", allow_custom=True,
+                 options=[{"value": "unknown", "label": "unknown"}, {"value": "on", "label": "on"}, {"value": "off", "label": "off"}]),
+            targ("smap", "SMAP 状态", typ="select", default="unknown", allow_custom=True,
+                 options=[{"value": "unknown", "label": "unknown"}, {"value": "on", "label": "on"}, {"value": "off", "label": "off"}]),
+            targ("kpti", "KPTI 状态", typ="select", default="unknown", allow_custom=True,
+                 options=[{"value": "unknown", "label": "unknown"}, {"value": "on", "label": "on"}, {"value": "off", "label": "off"}]),
+            targ("static-umh", "STATIC_USERMODEHELPER", typ="select", default="unknown", allow_custom=True,
+                 options=[{"value": "unknown", "label": "unknown"}, {"value": "on", "label": "on"}, {"value": "off", "label": "off"}]),
+            targ("out-dir", "输出目录", typ="text", default="scripts/kernel_exp", advanced=True),
+            targ("json", "输出 JSON", typ="check"),
+        ],
+    },
+]
+
+KERNEL_QEMU_CONTRACTS = {
+    "kernel_triage": {
+        "consumes": [consume("target.file", "target", "内核题目目录或文件", required=True)],
+        "produces": [
+            produce("kernel.kind", "kind", "内核题资产类型"),
+            produce("kernel.is_kernel", "is_kernel", "是否识别为内核题"),
+            produce("kernel.version", "kernel.version", "Linux 内核版本"),
+            produce("kernel.arch", "kernel.arch", "内核架构"),
+            produce("kernel.image", "kernel.image", "主内核镜像路径"),
+            produce("kernel.rootfs", "rootfs.path", "主 rootfs 路径"),
+            produce("kernel.rootfs_format", "rootfs.format", "rootfs 格式"),
+            produce("kernel.kaslr", "protections.kaslr", "KASLR 状态"),
+            produce("kernel.smep", "protections.smep", "SMEP 状态"),
+            produce("kernel.smap", "protections.smap", "SMAP 状态"),
+            produce("kernel.kpti", "protections.kpti", "KPTI 状态"),
+            produce("kernel.static_umh", "protections.static_usermodehelper", "STATIC_USERMODEHELPER 状态"),
+            produce("kernel.recommended_tools", "recommended_tools", "推荐内核工具链", transform="join"),
+            produce("kernel.summary", "summary", "分诊摘要"),
+        ],
+        "next": ["kernel_rootfs_scan", "kernel_qemu_env", "kernel_qemu_launch", "kernel_exp_template"],
+    },
+    "kernel_rootfs_scan": {
+        "consumes": [consume("kernel.rootfs", "file", "rootfs 路径", required=True)],
+        "produces": [
+            produce("kernel.rootfs_init", "init_files[0].path", "rootfs init 脚本"),
+            produce("kernel.rootfs_entries", "files_count", "rootfs 文件数", transform="int"),
+            produce("kernel.rootfs_flags", "flags", "rootfs 内扫描到的 flag", transform="join"),
+            produce("kernel.rootfs_summary", "summary", "rootfs 扫描摘要"),
+        ],
+        "next": ["kernel_qemu_launch", "kernel_exp_template"],
+    },
+    "kernel_qemu_env": {
+        "consumes": [consume("kernel.arch", "arch", "目标架构", default="amd64")],
+        "produces": [
+            produce("kernel.qemu_available", "available", "QEMU 是否可用"),
+            produce("kernel.qemu_binary", "qemu_binary", "QEMU 可执行文件"),
+            produce("kernel.qemu_version", "qemu_version", "QEMU 版本"),
+            produce("kernel.qemu_accel", "accel.recommended", "建议加速器"),
+            produce("kernel.qemu_summary", "summary", "QEMU 环境摘要"),
+        ],
+        "next": ["kernel_qemu_launch"],
+    },
+    "kernel_qemu_launch": {
+        "consumes": [
+            consume("target.file", "target", "内核题目目录或文件", required=True),
+            consume("kernel.arch", "arch", "目标架构", default="auto"),
+            consume("kernel.qemu_binary", "qemu", "QEMU 可执行文件"),
+        ],
+        "produces": [
+            produce("kernel.qemu_arch", "arch", "QEMU 目标架构"),
+            produce("kernel.qemu_script", "script_path", "生成的启动脚本路径"),
+            produce("kernel.qemu_cmdline", "append", "最终内核 cmdline"),
+            produce("kernel.qemu_command", "command", "等价 QEMU 命令"),
+            produce("kernel.qemu_summary", "summary", "QEMU 编排摘要"),
+        ],
+        "next": ["kernel_exp_template"],
+    },
+    "kernel_exp_template": {
+        "consumes": [
+            consume("kernel.route", "route", "利用路线", default="auto"),
+            consume("kernel.arch", "arch", "架构", default="amd64"),
+            consume("kernel.kaslr", "kaslr", "KASLR 状态", default="unknown"),
+            consume("kernel.smep", "smep", "SMEP 状态", default="unknown"),
+            consume("kernel.smap", "smap", "SMAP 状态", default="unknown"),
+            consume("kernel.kpti", "kpti", "KPTI 状态", default="unknown"),
+            consume("kernel.static_umh", "static-umh", "STATIC_USERMODEHELPER 状态", default="unknown"),
+        ],
+        "produces": [
+            produce("kernel.route", "route", "选定的利用路线"),
+            produce("kernel.exp_path", "exp_path", "生成的 exp.c 路径"),
+            produce("kernel.exp_summary", "summary", "利用模板摘要"),
+        ],
+        "next": [],
+    },
+}
+for tid, c in KERNEL_QEMU_CONTRACTS.items():
+    CONTRACTS[tid] = {"direction": "pwn", "scan": False, "branches": [], **c}
+
 REVERSE_DEEP_CONTRACTS = {
     "rev_deep_triage": {
         "consumes": [consume("target.file", "file", "目标文件（本地路径）", required=True)],
@@ -879,45 +1062,45 @@ PACKAGES = [
     {
         "id": "core", "name": "核心引擎", "desc": "Rust core：工作区/事实黑板/manifest v2/调度/白名单 + Python sidecar",
         "tier": "core", "directions": [], "default_enabled": True,
-        "asset": "ctfkit-2.1.0-beta3-core.zip", "size_hint": "随安装包内置",
+        "asset": "ctfkit-2.1.0-beta4-core.zip", "size_hint": "随安装包内置",
         "python_deps": [],
     },
     {"id": "web", "name": "Web 方向包", "desc": "SQLi/XSS/命令注入/文件上传等 Web 工具", "tier": "default",
-     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-web.zip", "size_hint": "~8MB"},
-    {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排", "tier": "default",
-     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-pwn.zip", "size_hint": "~6MB",
+     "directions": ["web"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-web.zip", "size_hint": "~8MB"},
+    {"id": "pwn", "name": "Pwn 方向包", "desc": "栈/堆/格式化串/ROP + 内核 QEMU 编排（triage/rootfs/launch/template）", "tier": "default",
+     "directions": ["pwn"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-pwn.zip", "size_hint": "~6MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "crypto", "name": "Crypto 方向包", "desc": "RSA/AES/格/哈希与编码", "tier": "default",
-     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-crypto.zip", "size_hint": "~5MB",
+     "directions": ["crypto"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-crypto.zip", "size_hint": "~5MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "reverse", "name": "Reverse 方向包", "desc": "Ghidra headless 编排 + 多载体 triage（Wasm/Flutter/Godot/Android）", "tier": "default",
-     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-reverse.zip", "size_hint": "~7MB",
+     "directions": ["reverse"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-reverse.zip", "size_hint": "~7MB",
      "python_deps": ["z3-solver", "sympy"]},
     {"id": "misc", "name": "Misc 方向包", "desc": "隐写/编码/压缩包/杂项", "tier": "default",
-     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-misc.zip", "size_hint": "~6MB",
+     "directions": ["misc"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-misc.zip", "size_hint": "~6MB",
      "python_deps": ["sympy"]},
     {"id": "traffic", "name": "Traffic 方向包", "desc": "流量分析/协议解析/pcap", "tier": "default",
-     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-traffic.zip", "size_hint": "~5MB"},
+     "directions": ["traffic"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-traffic.zip", "size_hint": "~5MB"},
     {"id": "ai-security", "name": "AI Security 方向包", "desc": "攻防双模式：防御自查 + 攻击端工作台（提示注入/文档投毒/Tokenizer/模型文件/MCP 审计）", "tier": "default",
-     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta3-pack-ai-security.zip", "size_hint": "~5MB"},
+     "directions": ["ai-security"], "default_enabled": True, "asset": "ctfkit-2.1.0-beta4-pack-ai-security.zip", "size_hint": "~5MB"},
     {"id": "academy", "name": "学院/靶场包", "desc": "VulnLab 本地靶场 + 新手学院课程（按需下载）", "tier": "ondemand",
-     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-pack-academy.zip", "size_hint": "~12MB"},
+     "directions": ["academy", "lab"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-pack-academy.zip", "size_hint": "~12MB"},
     {"id": "cloud", "name": "云原生方向包", "desc": "k8s/容器/云元数据（按需下载）", "tier": "ondemand",
-     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-pack-cloud.zip", "size_hint": "~4MB"},
+     "directions": ["cloud"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-pack-cloud.zip", "size_hint": "~4MB"},
     {"id": "chain", "name": "区块链方向包", "desc": "EVM/Solana 合约与交易（按需下载）", "tier": "ondemand",
-     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-pack-chain.zip", "size_hint": "~4MB"},
+     "directions": ["chain"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-pack-chain.zip", "size_hint": "~4MB"},
     {"id": "mobile", "name": "移动端方向包", "desc": "Android/鸿蒙逆向（按需下载）", "tier": "ondemand",
-     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-pack-mobile.zip", "size_hint": "~4MB"},
+     "directions": ["mobile"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-pack-mobile.zip", "size_hint": "~4MB"},
     {"id": "ops", "name": "运维方向包", "desc": "WSL/Docker/SSH 探测与运维辅助（按需下载）", "tier": "ondemand",
-     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-pack-ops.zip", "size_hint": "~3MB"},
+     "directions": ["ops"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-pack-ops.zip", "size_hint": "~3MB"},
     {"id": "full-offline", "name": "离线全量扩展包", "desc": "全部方向 + 按需包 + 真题回归集，离线环境一次装齐", "tier": "ondemand",
-     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta3-offline-full.zip", "size_hint": "~90MB"},
+     "directions": ["*"], "default_enabled": False, "asset": "ctfkit-2.1.0-beta4-offline-full.zip", "size_hint": "~90MB"},
 ]
 
 
 def main():
     m = json.load(open(SRC, encoding="utf-8"))
-    tools = m["tools"] + EXTRA_TOOLS + BETA3_TOOLS
+    tools = m["tools"] + EXTRA_TOOLS + BETA3_TOOLS + BETA4_TOOLS
     # beta2：SSTI 扫描使用 v2 副本（修复页面自带 "49" 漏报），不改 1.x 脚本与 checksum
     for t in tools:
         if t["id"] == "ssti_scan":
@@ -983,7 +1166,7 @@ def main():
     }
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个 + beta3 新增 {len(BETA3_TOOLS)} 个），{len(CONTRACTS)} 个 Web/Reverse/Pwn/Crypto/Misc/Traffic 契约，{len(PACKAGES)} 个插件包")
+    print(f"[+] 写出 {OUT}：{len(tools)} 工具（含 beta2 新增 {len(EXTRA_TOOLS)} 个 + beta3 新增 {len(BETA3_TOOLS)} 个 + beta4 新增 {len(BETA4_TOOLS)} 个），{len(CONTRACTS)} 个 Web/Reverse/Pwn/Crypto/Misc/Traffic 契约，{len(PACKAGES)} 个插件包")
 
 
 if __name__ == "__main__":

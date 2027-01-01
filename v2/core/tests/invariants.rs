@@ -82,8 +82,8 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-beta3");
-    assert_eq!(m.tools.len(), 358, "331 个 1.x 工具 + beta2 新增 16 个 Web 链工具 + beta3 新增 11 个 Reverse 深度/Pwn 堆工具");
+    assert_eq!(m.app.version, "2.1.0-beta4");
+    assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
         "bool_compare", "bool_engine", "time_calibrate", "time_engine", "schema_dump",
@@ -174,6 +174,29 @@ fn manifest_v2_sqli_contracts_complete() {
     let deep = m.tool("rev_deep_triage").unwrap();
     assert_eq!(deep.contract.direction.as_deref(), Some("reverse"));
     assert!(deep.contract.produces.iter().any(|p| p.key == "rev.family"));
+    // 2.1.0-beta4：内核 QEMU 编排 5 个工具及契约完整
+    let beta4_ids = ["kernel_triage", "kernel_rootfs_scan", "kernel_qemu_env", "kernel_qemu_launch", "kernel_exp_template"];
+    for id in beta4_ids {
+        let t = m.tool(id).unwrap_or_else(|| panic!("缺少 beta4 工具 {id}"));
+        assert!(t.entry.starts_with("v2/tools/kernel/"), "{id} 入口应在 v2/tools/kernel: {}", t.entry);
+        assert!(repo.join(&t.entry).exists(), "{id} 脚本不存在: {}", t.entry);
+        assert!(t.args.iter().any(|a| a.key == "json"), "{id} 缺 json 开关");
+        assert!(!t.contract.consumes.is_empty(), "{id} 缺 consumes");
+        assert!(!t.contract.produces.is_empty(), "{id} 缺 produces");
+        for a in &t.args {
+            if a.typ == "select" {
+                assert!(a.allow_custom, "{}.{} 是 select 但未允许自定义输入", id, a.key);
+                assert!(!a.options.is_empty(), "{}.{} select 缺少预设选项", id, a.key);
+            }
+        }
+    }
+    let kt = m.tool("kernel_triage").unwrap();
+    assert_eq!(kt.contract.direction.as_deref(), Some("pwn"));
+    assert!(kt.contract.produces.iter().any(|p| p.key == "kernel.version"));
+    let kl = m.tool("kernel_qemu_launch").unwrap();
+    assert!(kl.contract.consumes.iter().any(|c| c.key == "target.file" && c.arg == "target"));
+    let kx = m.tool("kernel_exp_template").unwrap();
+    assert!(kx.contract.produces.iter().any(|p| p.key == "kernel.exp_path"));
 }
 
 #[test]
@@ -1644,6 +1667,102 @@ fn plan_engine_pwn_heap_glibc_235_stdout_and_fsop_template() {
     assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
     assert_plan_no_pending(&plan);
     assert!(validate_plan_dag(&plan));
+    s.ws.close().unwrap();
+}
+
+fn write_kernel_fixture(ws_root: &Path, name: &str, flag: Option<&str>) -> PathBuf {
+    let d = ws_root.join(name);
+    std::fs::create_dir_all(&d).unwrap();
+    let d_fwd = d.to_string_lossy().replace('\\', "/");
+    let tests_dir = repo_root().join("v2/tests").to_string_lossy().replace('\\', "/");
+    let flag_py = match flag {
+        Some(f) => format!("{f:?}.encode() + b'\\n'"),
+        None => "None".to_string(),
+    };
+    let script = format!(
+        r#"import sys, os, gzip
+sys.path.insert(0, r'{tests_dir}')
+from test_beta4_kernel_tools import build_bzimage, build_cpio
+d = r'{d_fwd}'
+open(os.path.join(d, 'bzImage'), 'wb').write(build_bzimage(b'5.15.0-ctf'))
+entries = [('.', 0o040755, b''), ('init', 0o100755, b'#!/bin/sh\n/bin/sh\n')]
+flag_data = {flag_py}
+if flag_data is not None:
+    entries.append(('flag', 0o100644, flag_data))
+open(os.path.join(d, 'rootfs.cpio.gz'), 'wb').write(gzip.compress(build_cpio(entries)))
+open(os.path.join(d, 'vuln.ko'), 'wb').write(b'\x7fELF' + b'\x00' * 60 + b'vermagic=5.15.0-ctf SMP mod_unload\n\x00')
+open(os.path.join(d, 'kernel.config'), 'w', encoding='utf-8').write('CONFIG_RANDOMIZE_BASE=y\nCONFIG_X86_SMEP=y\nCONFIG_X86_SMAP=n\nCONFIG_PAGE_TABLE_ISOLATION=y\nCONFIG_STATIC_USERMODEHELPER=n\n')
+open(os.path.join(d, 'run.sh'), 'w', encoding='utf-8').write('#!/bin/sh\nqemu-system-x86_64 -m 256M -kernel ./bzImage -initrd ./rootfs.cpio.gz -append "console=ttyS0 quiet oops=panic panic=1" -cpu kvm64,+smep,+smap -nographic\n')
+"#
+    );
+    let st = Command::new(detect_python()).arg("-c").arg(script).status().expect("run kernel fixture generator");
+    assert!(st.success(), "生成内核题夹具失败：{name}");
+    assert!(d.join("bzImage").is_file() && d.join("rootfs.cpio.gz").is_file());
+    d
+}
+
+#[test]
+fn plan_engine_kernel_qemu_triage_rootfs_launch_template_end_to_end() {
+    let ws = Workspace::create_temp().unwrap();
+    let ws_root = ws.root.clone();
+    let mut s = build_session(ws);
+    let dir = write_kernel_fixture(&ws_root, "kernel_chall", None);
+    let target = dir.to_string_lossy().to_string();
+    let out = s.plan_start_with_budget(plan_input(&target, "内核", "Linux 内核题 bzImage + rootfs.cpio.gz"), None);
+    match &out {
+        SqliOutcome::Done { message } => {
+            assert!(message.contains("内核 QEMU Plan 完成"), "Done message: {message}");
+            assert!(message.contains("scripts/qemu/run.sh"), "Done message 应含 run.sh: {message}");
+            assert!(message.contains("scripts/kernel_exp/exp.c"), "Done message 应含 exp.c: {message}");
+        }
+        other => panic!(
+            "内核 QEMU 链应 Done，实际: {other:?}；actions={:?}；hyps={:?}",
+            s.ws.actions.iter().map(|a| (a.tool.clone(), a.status.clone(), a.stderr.chars().take(160).collect::<String>())).collect::<Vec<_>>(),
+            s.ws.plan.as_ref().map(|p| p.hypotheses.iter().map(|h| (h.chain.clone(), format!("{:?}", h.status), h.response_diff, h.confidence, h.score)).collect::<Vec<_>>())
+        ),
+    }
+    let plan = s.ws.plan.clone().unwrap();
+    assert_eq!(plan.detected.chain.as_deref(), Some("kernel_qemu"));
+    assert_eq!(s.ws.facts.get("kernel.version"), Some("5.15.0-ctf"));
+    assert_eq!(s.ws.facts.get("kernel.arch"), Some("amd64"));
+    assert_eq!(s.ws.facts.get("kernel.smep"), Some("on"));
+    assert_eq!(s.ws.facts.get("kernel.smap"), Some("off"));
+    assert_eq!(s.ws.facts.get("kernel.route"), Some("modprobe_path"));
+    assert!(s.ws.facts.get("kernel.rootfs").unwrap_or("").ends_with("rootfs.cpio.gz"), "rootfs={:?}", s.ws.facts.get("kernel.rootfs"));
+    assert_eq!(s.ws.facts.get("kernel.qemu_script"), Some("scripts/qemu/run.sh"));
+    assert_eq!(s.ws.facts.get("kernel.exp_path"), Some("scripts/kernel_exp/exp.c"));
+    let tools: Vec<&str> = s.ws.actions.iter().map(|a| a.tool.as_str()).collect();
+    for t in ["kernel_triage", "kernel_rootfs_scan", "kernel_qemu_env", "kernel_qemu_launch", "kernel_exp_template"] {
+        assert!(tools.contains(&t), "内核链应执行 {t}，实际: {tools:?}");
+        assert!(s.ws.actions.iter().any(|a| a.tool == t && a.status == "ok"), "{t} 应运行成功；actions={:?}", s.ws.actions.iter().filter(|a| a.tool == t).map(|a| (a.status.clone(), a.stderr.chars().take(200).collect::<String>())).collect::<Vec<_>>());
+    }
+    let run_sh = ws_root.join("scripts/qemu/run.sh");
+    assert!(run_sh.is_file(), "应生成 scripts/qemu/run.sh");
+    assert!(ws_root.join("scripts/qemu/launch.json").is_file(), "应生成 launch.json");
+    assert!(ws_root.join("scripts/qemu/kernel.gdb").is_file(), "应生成 kernel.gdb");
+    let run_body = std::fs::read_to_string(&run_sh).unwrap();
+    assert!(run_body.contains("-kernel") && run_body.contains("-initrd"), "run.sh 应包含 kernel/initrd 参数: {run_body}");
+    let exp_body = std::fs::read_to_string(ws_root.join("scripts/kernel_exp/exp.c")).expect("应生成 scripts/kernel_exp/exp.c");
+    assert!(exp_body.contains("modprobe_path") || exp_body.contains("TODO"), "exp.c 应为 modprobe_path 脚手架: {}", exp_body.chars().take(300).collect::<String>());
+    assert!(ws_root.join("scripts/kernel_exp/Makefile").is_file());
+    assert_eq!(plan.status, ctfkit_core::plan::PlanStatus::Done);
+    assert_plan_no_pending(&plan);
+    assert!(validate_plan_dag(&plan), "内核 QEMU Plan DAG 必须无环");
+
+    // rootfs 内含 flag：应直接命中并返回 FlagFound
+    let dir2 = write_kernel_fixture(&ws_root, "kernel_chall_flag", Some("flag{b4_kernel_rootfs_9f3a}"));
+    let out2 = s.plan_start_with_budget(plan_input(&dir2.to_string_lossy(), "内核", "Linux 内核题 bzImage + rootfs 带 flag"), None);
+    match &out2 {
+        SqliOutcome::FlagFound { flag, .. } => assert_eq!(flag, "flag{b4_kernel_rootfs_9f3a}"),
+        other => panic!(
+            "内核 rootfs 带 flag 应 FlagFound，实际: {other:?}；actions={:?}",
+            s.ws.actions.iter().rev().take(6).map(|a| (a.tool.clone(), a.status.clone(), a.flag.clone())).collect::<Vec<_>>()
+        ),
+    }
+    let plan2 = s.ws.plan.clone().unwrap();
+    assert_eq!(plan2.status, ctfkit_core::plan::PlanStatus::FlagFound);
+    assert_eq!(plan2.detected.chain.as_deref(), Some("kernel_qemu"));
+    assert_plan_no_pending(&plan2);
     s.ws.close().unwrap();
 }
 

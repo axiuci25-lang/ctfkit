@@ -39,7 +39,7 @@ PACKAGE_PATHS: dict[str, list[str]] = {
         "LICENSE",
     ],
     "web": ["scripts/web", "v2/tools/web"],
-    "pwn": ["scripts/pwn", "scripts/kernel", "v2/tools/pwn"],
+    "pwn": ["scripts/pwn", "scripts/kernel", "v2/tools/pwn", "v2/tools/kernel"],
     "crypto": ["scripts/crypto"],
     "reverse": ["scripts/reverse", "v2/tools/reverse"],
     "misc": ["scripts/misc", "scripts/forensics"],

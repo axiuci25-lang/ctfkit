@@ -22,18 +22,19 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(ids).toContain('misc');
     expect(ids).toContain('traffic');
     expect(ids).toContain('hdr');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(24);
+    expect(PLAN_TYPE_OPTIONS.length).toBe(25);
     expect(ids).toContain('reverse_deep');
     expect(ids).toContain('pwn_heap');
-    for (const id of ['reverse', 'reverse_deep', 'pwn', 'pwn_heap', 'crypto', 'misc', 'traffic']) {
+    expect(ids).toContain('kernel_qemu');
+    for (const id of ['reverse', 'reverse_deep', 'pwn', 'pwn_heap', 'kernel_qemu', 'crypto', 'misc', 'traffic']) {
       expect(isLocalFilePlanType(id)).toBe(true);
     }
     expect(isLocalFilePlanType('sqli')).toBe(false);
   });
 
-  it('九条本地文件链具备短名、标签与事实预期', () => {
+  it('十条本地文件链具备短名、标签与事实预期', () => {
     expect(FILE_CHAINS.map((c) => c.id)).toEqual([
-      'reverse_flag_hunt', 'reverse_format', 'reverse_pack', 'reverse_deep', 'pwn_triage', 'pwn_heap',
+      'reverse_flag_hunt', 'reverse_format', 'reverse_pack', 'reverse_deep', 'pwn_triage', 'pwn_heap', 'kernel_qemu',
       'crypto_triage', 'misc_triage', 'traffic_triage'
     ]);
     expect(planChainShort('reverse_format')).toBe('REV');
@@ -42,6 +43,7 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(planChainShort('reverse_deep')).toBe('REV-DEEP');
     expect(planChainShort('pwn_triage')).toBe('PWN');
     expect(planChainShort('pwn_heap')).toBe('HEAP');
+    expect(planChainShort('kernel_qemu')).toBe('KERNEL');
     expect(planChainShort('crypto_triage')).toBe('CRYPTO');
     expect(planChainShort('misc_triage')).toBe('MISC');
     expect(planChainShort('traffic_triage')).toBe('TRAFFIC');
@@ -49,12 +51,14 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(planChainLabel('reverse_deep')).toContain('深度');
     expect(planChainLabel('pwn_triage')).toContain('Pwn');
     expect(planChainLabel('pwn_heap')).toContain('堆');
+    expect(planChainLabel('kernel_qemu')).toContain('内核 QEMU');
     expect(planChainLabel('crypto_triage')).toContain('Crypto');
     expect(planChainLabel('misc_triage')).toContain('Misc');
     expect(planChainLabel('traffic_triage')).toContain('Traffic');
     expect(chainInfo('reverse_deep').id).toBe('reverse_deep');
     expect(chainInfo('pwn_triage').id).toBe('pwn_triage');
     expect(chainInfo('pwn_heap').id).toBe('pwn_heap');
+    expect(chainInfo('kernel_qemu').id).toBe('kernel_qemu');
     expect(chainInfo('crypto_triage').id).toBe('crypto_triage');
     expect(chainInfo('misc_triage').id).toBe('misc_triage');
     expect(chainInfo('traffic_triage').id).toBe('traffic_triage');
@@ -64,6 +68,7 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(expectedFactsForChain('reverse_deep')).toEqual(['target.file', 'rev.kind', 'rev.deep_primary', 'rev.recommended_tools', 'rev.ghidra_available']);
     expect(expectedFactsForChain('pwn_triage')).toEqual(['target.file', 'pwn.arch', 'pwn.protections', 'pwn.strategy', 'pwn.exp_path']);
     expect(expectedFactsForChain('pwn_heap')).toEqual(['target.file', 'pwn.heap_primitive', 'pwn.heap_technique', 'pwn.heap_libc', 'pwn.heap_target', 'pwn.exp_path']);
+    expect(expectedFactsForChain('kernel_qemu')).toEqual(['target.file', 'kernel.kind', 'kernel.version', 'kernel.rootfs', 'kernel.qemu_script', 'kernel.exp_path', 'kernel.route', 'kernel.followups']);
     expect(expectedFactsForChain('crypto_triage')).toEqual(['target.file', 'crypto.kind', 'crypto.followups']);
     expect(expectedFactsForChain('misc_triage')).toEqual(['target.file', 'misc.kind', 'misc.magic', 'misc.followups']);
     expect(expectedFactsForChain('traffic_triage')).toEqual(['target.file', 'traffic.protocols', 'traffic.services', 'traffic.followups']);
@@ -86,6 +91,10 @@ describe('本地文件链前端题型与输入识别', () => {
     expect(parseGlobalInput('C:\\ctf\\cipher.txt')).toEqual({ attachment: 'C:\\ctf\\cipher.txt' });
     expect(parseGlobalInput('C:\\ctf\\stego.png')).toEqual({ attachment: 'C:\\ctf\\stego.png' });
     expect(parseGlobalInput('C:\\ctf\\http.pcap')).toEqual({ attachment: 'C:\\ctf\\http.pcap' });
+    expect(looksLikeLocalFilePath('C:\\ctf\\kernel\\bzImage')).toBe(true);
+    expect(looksLikeLocalFilePath('C:\\ctf\\rootfs.cpio')).toBe(true);
+    expect(looksLikeLocalFilePath('C:\\ctf\\mod.ko')).toBe(true);
+    expect(parseGlobalInput('C:\\ctf\\rootfs.cpio')).toEqual({ attachment: 'C:\\ctf\\rootfs.cpio' });
     expect(parseGlobalInput('http://127.0.0.1:8899/vuln/get?id=1')).toEqual({ target: 'http://127.0.0.1:8899/vuln/get?id=1' });
     expect(parseGlobalInput('pwn 栈溢出 ret2libc').description).toBe('pwn 栈溢出 ret2libc');
   });
@@ -308,5 +317,45 @@ describe('Mock 后端 Reverse / Pwn 本地文件模式', () => {
     expect(mockBackend.facts['pwn.heap_safe_linking']?.value).toBe('on');
     expect(mockBackend.facts['pwn.heap_hooks']?.value).toBe('false');
     expect(mockBackend.facts['pwn.heap_libc']?.value).toBe('2.35(min)');
+  });
+
+  it('内核 QEMU：显式 kernel_qemu / bzImage 自动识别走五步工具链并生成 run.sh 与 exp.c（Done）', () => {
+    const res = mockBackend.plan_start({
+      target: 'C:\\ctf\\kernel\\bzImage',
+      attachment: '',
+      problem_type: '内核',
+      description: 'Linux 内核题 bzImage + rootfs.cpio，SMEP 和 SMAP 开启',
+      options: {}
+    });
+    expect(res.status).toBe('done');
+    expect(mockBackend.plan?.detected.chain).toBe('kernel_qemu');
+    expect(mockBackend.plan?.detected.family).toBe('pwn');
+    expect(mockBackend.plan?.decision).toBeNull();
+    expect(mockBackend.facts['kernel.kind']?.value).toBe('kernel_bundle');
+    expect(mockBackend.facts['kernel.version']?.value).toBe('5.15.0-ctf');
+    expect(mockBackend.facts['kernel.rootfs']?.value).toBe('rootfs.cpio');
+    expect(mockBackend.facts['kernel.qemu_script']?.value).toBe('scripts/qemu/run.sh');
+    expect(mockBackend.facts['kernel.exp_path']?.value).toBe('scripts/kernel_exp/exp.c');
+    expect(mockBackend.facts['kernel.route']?.value).toBe('modprobe_path');
+    expect(mockBackend.facts['kernel.followups']?.value).toContain('kernel_triage');
+    const tools = mockBackend.actions.map((a) => a.tool);
+    expect(tools).toEqual(expect.arrayContaining(['kernel_triage', 'kernel_rootfs_scan', 'kernel_qemu_env', 'kernel_qemu_launch', 'kernel_exp_template']));
+    expect(mockBackend.files['scripts/qemu/run.sh']).toContain('qemu-system-x86_64');
+    expect(mockBackend.files['scripts/kernel_exp/exp.c']).toContain('modprobe_path');
+    expect(mockBackend.artifacts.some((a) => a.path === 'scripts/qemu/run.sh')).toBe(true);
+    expect(mockBackend.artifacts.some((a) => a.path === 'scripts/kernel_exp/exp.c')).toBe(true);
+    expect(mockBackend.plan?.nodes.every((n) => n.status === 'ok' || n.status === 'pruned' || n.kind === 'root')).toBe(true);
+    // 自动识别 rootfs.cpio + SMEP 关闭 → ret2usr 路线
+    const res2 = mockBackend.plan_start({
+      target: 'C:\\ctf\\rootfs.cpio',
+      attachment: '',
+      problem_type: 'auto',
+      description: 'rootfs.cpio，no-smep ret2usr',
+      options: {}
+    });
+    expect(res2.status).toBe('done');
+    expect(mockBackend.plan?.detected.chain).toBe('kernel_qemu');
+    expect(mockBackend.facts['kernel.route']?.value).toBe('ret2usr');
+    expect(mockBackend.facts['kernel.rootfs']?.value).toBe('rootfs.cpio');
   });
 });

@@ -282,14 +282,15 @@ describe('beta2 通用 Plan 视图辅助', () => {
 
   it('题型选项、链标签与状态标签', () => {
     expect(PLAN_TYPE_OPTIONS[0].id).toBe('auto');
-    expect(PLAN_TYPE_OPTIONS.length).toBe(24);
+    expect(PLAN_TYPE_OPTIONS.length).toBe(25);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'xss' && o.label === 'XSS')).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'nosql' && o.label.includes('NoSQL'))).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'crlf' && o.label.includes('CRLF'))).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'hdr' && o.label.includes('HDR'))).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'reverse_deep')).toBe(true);
     expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'pwn_heap')).toBe(true);
-    for (const id of ['reverse', 'pwn', 'crypto', 'misc', 'traffic']) {
+    expect(PLAN_TYPE_OPTIONS.some((o) => o.id === 'kernel_qemu')).toBe(true);
+    for (const id of ['reverse', 'pwn', 'kernel_qemu', 'crypto', 'misc', 'traffic']) {
       expect(PLAN_TYPE_OPTIONS.some((o) => o.id === id)).toBe(true);
       expect(isLocalFilePlanType(id)).toBe(true);
     }

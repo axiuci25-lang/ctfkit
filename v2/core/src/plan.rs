@@ -439,7 +439,7 @@ pub struct ChainMeta {
     pub follow_nodes: &'static [(&'static str, &'static str)],
 }
 
-pub const CHAIN_METAS: [ChainMeta; 24] = [
+pub const CHAIN_METAS: [ChainMeta; 25] = [
     ChainMeta {
         id: "sqli", title: "SQLi · UNION 回显注入", family: "sql", probe_tool: "orderby_probe",
         exploit_tool: None, base_confidence: 0.52, cost: 5.0,
@@ -607,6 +607,13 @@ pub const CHAIN_METAS: [ChainMeta; 24] = [
         follow_nodes: &[],
     },
     ChainMeta {
+        id: "kernel_qemu", title: "Pwn · 内核 QEMU 编排（triage / rootfs / launch / 模板）", family: "pwn", probe_tool: "kernel_triage",
+        exploit_tool: None, base_confidence: 0.70, cost: 3.5,
+        keywords: &["kernel_qemu", "kernel", "内核", "qemu", "bzimage", "vmlinux", "rootfs", "initramfs", "cpio", "vmlinuz", ".ko", "内核模块", "驱动", "kernel pwn", "kernel pwn", "内核提权"],
+        needs_query_param: false,
+        follow_nodes: &[],
+    },
+    ChainMeta {
         id: "traffic_triage", title: "Traffic · PCAP 流量分析与取证", family: "traffic", probe_tool: "traffic_pcap_summary",
         exploit_tool: None, base_confidence: 0.80, cost: 4.0,
         keywords: &["traffic", "流量", "pcap", "pcapng", "抓包", "数据包", "wireshark", "http", "dns", "icmp", "ftp", "tls", "webshell", "tcp", "beacon"],
@@ -670,6 +677,10 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("unsorted", "pwn_heap"), ("safe-linking", "pwn_heap"), ("uaf", "pwn_heap"), ("fsop", "pwn_heap"),
         ("house_of_force", "pwn_heap"), ("house of force", "pwn_heap"), ("largebin", "pwn_heap"),
         ("glibc", "pwn_heap"),
+        ("kernel_qemu", "kernel_qemu"), ("kernel", "kernel_qemu"), ("内核", "kernel_qemu"),
+        ("内核qemu", "kernel_qemu"), ("kernel_pwn", "kernel_qemu"), ("kernel pwn", "kernel_qemu"),
+        ("qemu", "kernel_qemu"), ("内核题", "kernel_qemu"), ("内核利用", "kernel_qemu"),
+        ("内核提权", "kernel_qemu"), ("bzimage", "kernel_qemu"), ("vmlinux", "kernel_qemu"),
         // Crypto / Misc / Traffic 本地文件链（triage 作为各自方向入口）
         ("crypto", "crypto_triage"), ("cryptography", "crypto_triage"), ("密码", "crypto_triage"), ("密码学", "crypto_triage"),
         ("编码", "crypto_triage"), ("encoding", "crypto_triage"), ("rsa", "crypto_triage"), ("xor", "crypto_triage"),
@@ -701,7 +712,11 @@ pub fn normalize_chain_hint(raw: &str) -> Option<String> {
         ("ssrf", "ssrf"), ("xxe", "xxe"), ("xml", "xxe"),
         ("upload", "upload"), ("上传", "upload"), ("文件上传", "upload"),
         ("noalnum", "noalnum"), ("无字母", "noalnum"), ("无字母数字", "noalnum"), ("无字母数字rce", "noalnum"),
-        ("pwn_triage", "pwn_triage"), ("pwn_heap", "pwn_heap"), ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
+        ("pwn_triage", "pwn_triage"), ("pwn_heap", "pwn_heap"), ("kernel_qemu", "kernel_qemu"),
+        ("ret2libc", "pwn_triage"), ("ret2text", "pwn_triage"), ("checksec", "pwn_triage"),
+        ("kernel_qemu", "kernel_qemu"), ("kernel", "kernel_qemu"), ("内核", "kernel_qemu"),
+        ("qemu", "kernel_qemu"), ("bzimage", "kernel_qemu"), ("vmlinux", "kernel_qemu"),
+        ("initramfs", "kernel_qemu"), ("rootfs", "kernel_qemu"), ("vmlinuz", "kernel_qemu"),
         ("reverse_flag_hunt", "reverse_flag_hunt"), ("reverse_deep", "reverse_deep"), ("reverse_format", "reverse_format"), ("reverse_pack", "reverse_pack"),
         ("逆向", "reverse_format"), ("reverse", "reverse_format"),
         ("deep_triage", "reverse_deep"), ("多载体", "reverse_deep"), ("ghidra", "reverse_deep"),
@@ -750,7 +765,7 @@ const LOCAL_FILE_EXTS: &[&str] = &[
     ".wav", ".mp3", ".mp4", ".mov", ".avi", ".webp", ".tif", ".tiff", ".ico", ".pdf", ".docx",
     ".xlsx", ".pptx", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".cap", ".pem", ".crt",
     ".key", ".enc", ".dat", ".sqlite", ".db", ".log", ".csv", ".yaml", ".yml", ".toml", ".svg",
-    ".ttf", ".otf", ".woff", ".woff2", ".eml", ".pck", ".asar",
+    ".ttf", ".otf", ".woff", ".woff2", ".eml", ".pck", ".asar", ".ko", ".cpio", ".vmlinuz", ".ext4",
 ];
 
 /// 仅 http/https 视为 Web 目标；避免 `C:\path\chall` 被 url crate 解析成 scheme="c" 抢走文件模式。
@@ -766,7 +781,7 @@ pub fn looks_like_file_path(raw: &str) -> bool {
     if t.is_empty() || t.contains("://") || t.contains('?') || t.contains('\n') || t.starts_with("http") {
         return false;
     }
-    if Path::new(t).is_file() {
+    if Path::new(t).is_file() || Path::new(t).is_dir() {
         return true;
     }
     let low = t.to_ascii_lowercase();
@@ -776,7 +791,7 @@ pub fn looks_like_file_path(raw: &str) -> bool {
     // Windows 盘符绝对路径 / UNC / 含反斜杠或从 ./ ../ / 开头
     (t.len() >= 3 && t.as_bytes()[1] == b':' && (t.as_bytes()[2] == b'\\' || t.as_bytes()[2] == b'/'))
         || t.starts_with("./") || t.starts_with("../") || t.starts_with(".\\") || t.starts_with("..\\")
-        || t.starts_with("\\\\") || t.contains('\\')
+        || t.starts_with("\\\\") || t.starts_with('/') || t.contains('\\')
 }
 
 pub fn extract_url_from_text(text: &str) -> Option<String> {
@@ -832,6 +847,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
         | ".wav" | ".mp3" | ".mp4" | ".mov" | ".avi" | ".zip" | ".rar" | ".7z" | ".tar"
         | ".gz" | ".bz2" | ".xz" | ".pdf" | ".docx" | ".xlsx" | ".pptx" => Some("misc"),
         ".txt" | ".md" | ".json" | ".pem" | ".crt" | ".key" | ".enc" | ".dat" => Some("crypto"),
+        ".ko" | ".cpio" | ".vmlinuz" | ".ext4" => Some("pwn"),
         _ => None,
     };
     let parsed = Url::parse(&input.target).ok().filter(|u| matches!(u.scheme(), "http" | "https"));
@@ -888,6 +904,9 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
                 "crypto" => {
                     if matches!(target_ext.as_str(), ".pem" | ".crt" | ".key" | ".enc" | ".dat") { 0.24 } else { 0.14 }
                 }
+                "pwn" => {
+                    if matches!(target_ext.as_str(), ".ko" | ".cpio" | ".vmlinuz" | ".ext4") { 0.24 } else { 0.0 }
+                }
                 _ => 0.0,
             };
             if ext_boost > 0.0 {
@@ -943,6 +962,18 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
                 signals.push("Pwn 堆强关键词命中".into());
             }
         }
+        // 本地文件模式：内核/QEMU 强关键词显著提升 kernel_qemu，避免被通用 pwn 或堆链抢跑
+        if file_mode && meta.id == "kernel_qemu" {
+            let kernel_strong = ["kernel", "内核", "qemu", "bzimage", "vmlinux", "rootfs", "initramfs", "cpio", "vmlinuz", ".ko", "内核模块", "驱动", "内核提权"];
+            if kernel_strong.iter().any(|k| combined.contains(k)) {
+                conf += 0.34;
+                signals.push("内核 QEMU 强关键词命中".into());
+            }
+            if matches!(target_ext.as_str(), ".ko" | ".cpio" | ".vmlinuz" | ".ext4") {
+                conf += 0.12;
+                signals.push(format!("扩展名 {} 命中内核/QEMU 资产", target_ext));
+            }
+        }
         // 本地文件模式：没有 Pwn 关键词时压低 Pwn 候选（避免普通逆向题被 pwn_triage 抢跑）
         if file_mode && meta.family == "pwn" && !meta.keywords.iter().any(|kw| combined.contains(kw)) {
             conf *= 0.55;
@@ -996,7 +1027,7 @@ pub fn build_plan(input: PlanInput, mut budget: PlanBudget) -> Plan {
     // 文件模式显式指定 pwn / crypto / misc / traffic：只保留该方向 triage 候选，避免其它方向抢跑。
     if file_mode {
         if let Some(ex) = explicit.as_deref() {
-            if matches!(ex, "pwn_triage" | "pwn_heap" | "crypto_triage" | "misc_triage" | "traffic_triage") {
+            if matches!(ex, "pwn_triage" | "pwn_heap" | "kernel_qemu" | "crypto_triage" | "misc_triage" | "traffic_triage") {
                 filtered.retain(|h| h.chain == ex);
             }
         }
@@ -1768,11 +1799,14 @@ impl Session {
         // 本地文件目标（Reverse/Pwn/Crypto/Misc/Traffic）：不走 URL 解析与 host 白名单，直接校验文件存在并进入文件链探测。
         if !is_http_url(&plan.input.target) {
             let target = plan.input.target.trim().to_string();
-            let file_chain = chain_meta(plan.detected.chain.as_deref().unwrap_or(""))
+            let chain_id = plan.detected.chain.as_deref().unwrap_or("");
+            let file_chain = chain_meta(chain_id)
                 .map(|m| is_file_family(m.family))
                 .unwrap_or(false)
                 && looks_like_file_path(&target);
-            if !file_chain || !Path::new(&target).is_file() {
+            // 内核题目标既可以是单个文件，也可以是题目目录（含 bzImage/rootfs/run.sh 等）
+            let target_ok = Path::new(&target).is_file() || (chain_id == "kernel_qemu" && Path::new(&target).is_dir());
+            if !file_chain || !target_ok {
                 plan.status = PlanStatus::Failed;
                 plan.message = if looks_like_file_path(&target) {
                     format!("本地文件不存在或不可读：{target}（文件方向编排需要可读的本地题目文件）")
@@ -2513,6 +2547,45 @@ impl Session {
                 evidence.push(format!("pwn_heap_triage 状态={} exit={:?}", rec.status, rec.exit_code));
                 (if rec.status == "ok" { 0.16 } else { 0.08 }, 0.22, signals, evidence)
             }
+            "kernel_qemu" => {
+                if let Some(j) = &rec.json {
+                    if j["ok"].as_bool() == Some(true) {
+                        let is_kernel = j["is_kernel"].as_bool().unwrap_or(false);
+                        let kind = j["kind"].as_str().unwrap_or("unknown");
+                        if is_kernel {
+                            signals.push("kernel_triage 识别到内核题资产".into());
+                            evidence.push(format!("kind={kind}"));
+                            if let Some(v) = j["kernel"]["version"].as_str() {
+                                if !v.is_empty() { evidence.push(format!("Linux {v}")); }
+                            }
+                            if let Some(im) = j["kernel"]["image_name"].as_str() {
+                                if !im.is_empty() { evidence.push(format!("镜像={im}")); }
+                            }
+                            if let Some(rf) = j["rootfs"]["name"].as_str() {
+                                if !rf.is_empty() { evidence.push(format!("rootfs={rf}")); }
+                            }
+                            let prot = &j["protections"];
+                            let prot_s: Vec<String> = ["kaslr", "smep", "smap", "kpti"]
+                                .iter()
+                                .map(|k| {
+                                    let v = match prot.get(*k).and_then(|x| x.as_bool()) {
+                                        Some(true) => "on", Some(false) => "off", None => "?",
+                                    };
+                                    format!("{}={}", k.to_uppercase(), v)
+                                })
+                                .collect();
+                            evidence.push(prot_s.join(" "));
+                            let has_core = j["kernel"]["image"].as_str().map(|s| !s.is_empty()).unwrap_or(false)
+                                || j["rootfs"]["path"].as_str().map(|s| !s.is_empty()).unwrap_or(false);
+                            let diff = if has_core { 0.93 } else { 0.82 };
+                            return (diff, 0.92, signals, evidence);
+                        }
+                    }
+                }
+                signals.push("kernel_triage 未识别到内核题资产".into());
+                evidence.push(format!("kernel_triage 状态={} exit={:?}", rec.status, rec.exit_code));
+                (if rec.status == "ok" { 0.18 } else { 0.08 }, 0.22, signals, evidence)
+            }
             "pwn_triage" => {
                 if let Some(j) = &rec.json {
                     if j["ok"].as_bool() == Some(true) {
@@ -2730,6 +2803,7 @@ impl Session {
             "reverse_flag_hunt" | "reverse_format" | "reverse_pack" | "reverse_deep" => self.stage_reverse_chain(&chain),
             "pwn_triage" => self.stage_pwn_triage_then_decide(),
             "pwn_heap" => self.stage_pwn_heap(),
+            "kernel_qemu" => self.stage_kernel_qemu(),
             "crypto_triage" => self.stage_crypto_triage(),
             "misc_triage" => self.stage_misc_triage(),
             "traffic_triage" => self.stage_traffic_triage(),
@@ -2944,6 +3018,7 @@ impl Session {
                 "reverse_format" => "reverse_flag_hunt",
                 "reverse_pack" => "reverse_format",
                 "reverse_flag_hunt" => "reverse_format",
+                "kernel_qemu" => "pwn_triage",
                 _ => "reverse_format",
             }
         } else if best_chain == "sqli_time" { "sqli_bool" } else { "sqli_time" };
@@ -4250,6 +4325,12 @@ mod tests {
         assert_eq!(normalize_chain_hint("堆利用").as_deref(), Some("pwn_heap"));
         assert_eq!(normalize_chain_hint("tcache").as_deref(), Some("pwn_heap"));
         assert_eq!(normalize_chain_hint("glibc").as_deref(), Some("pwn_heap"));
+        // 2.1.0-beta4：内核 QEMU 编排
+        assert_eq!(normalize_chain_hint("kernel_qemu").as_deref(), Some("kernel_qemu"));
+        assert_eq!(normalize_chain_hint("内核").as_deref(), Some("kernel_qemu"));
+        assert_eq!(normalize_chain_hint("内核题").as_deref(), Some("kernel_qemu"));
+        assert_eq!(normalize_chain_hint("QEMU").as_deref(), Some("kernel_qemu"));
+        assert_eq!(normalize_chain_hint("内核提权").as_deref(), Some("kernel_qemu"));
     }
 
     #[test]
@@ -4257,7 +4338,7 @@ mod tests {
         let pyc = build_plan(test_input(r"C:\tmp\chall.pyc", "auto", "逆向题"), PlanBudget::default());
         assert_eq!(pyc.detected.family, "reverse", "pyc 应识别为 reverse: {:?}", pyc.detected);
         assert_eq!(pyc.detected.chain.as_deref(), Some("reverse_format"));
-        let file_chains = ["reverse_flag_hunt", "reverse_format", "reverse_pack", "reverse_deep", "pwn_triage", "pwn_heap", "crypto_triage", "misc_triage", "traffic_triage"];
+        let file_chains = ["reverse_flag_hunt", "reverse_format", "reverse_pack", "reverse_deep", "pwn_triage", "pwn_heap", "kernel_qemu", "crypto_triage", "misc_triage", "traffic_triage"];
         assert!(pyc.hypotheses.iter().all(|h| file_chains.contains(&h.chain.as_str())), "文件模式候选不应含 Web 链: {:?}", pyc.hypotheses.iter().map(|h| &h.chain).collect::<Vec<_>>());
         assert!(pyc.hypotheses.iter().any(|h| h.chain == "reverse_format" && h.probe_tool.as_deref() == Some("magic_sniff")));
         assert_eq!(pyc.status, PlanStatus::Draft);
