@@ -31,7 +31,7 @@
     <div class="brand">
       <span class="brand-mark"><Command size={15} /></span>
       <span class="brand-name">CTFkit</span>
-      <span class="brand-ver">{app.manifest?.version ?? '2.1.0-rc2'}</span>
+      <span class="brand-ver">{app.manifest?.version ?? '2.1.0'}</span>
     </div>
     <nav class="view-nav" aria-label="工作台视图">
       <button

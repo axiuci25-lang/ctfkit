@@ -82,7 +82,7 @@ fn manifest_v2_sqli_contracts_complete() {
     let repo = repo_root();
     let m = ManifestV2::from_path(&repo.join("v2/manifest/manifest.v2.json")).unwrap();
     assert_eq!(m.schema, 2);
-    assert_eq!(m.app.version, "2.1.0-rc2");
+    assert_eq!(m.app.version, "2.1.0");
     assert_eq!(m.tools.len(), 363, "331 个 1.x 工具 + beta2 16 个 Web 链工具 + beta3 11 个 Reverse 深度/Pwn 堆工具 + beta4 5 个内核 QEMU 工具");
     let sqli_ids = [
         "orderby_probe", "union_probe", "union_extract", "err_payload", "err_extract",
@@ -204,7 +204,7 @@ fn manifest_v2_sqli_contracts_complete() {
     assert!(kx_route.options.iter().any(|o| o["value"].as_str() == Some("cred_overwrite")), "route 预设应包含 cred_overwrite");
     let kx_vuln = kx.args.iter().find(|a| a.key == "vuln").expect("kernel_exp_template 缺 vuln 参数");
     assert!(kx_vuln.allow_custom && kx_vuln.typ == "select", "vuln 参数应为可自定义 select");
-    // 2.1.0-rc2 巡检：所有工具 select 必须允许自定义输入，契约 consumes arg 必须存在
+    // 2.1.0 巡检：所有工具 select 必须允许自定义输入，契约 consumes arg 必须存在
     for t in &m.tools {
         let keys: Vec<&str> = t.args.iter().map(|a| a.key.as_str()).collect();
         for a in &t.args {

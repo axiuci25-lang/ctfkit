@@ -3,9 +3,22 @@
 ## 版本与分支
 
 - 分支：`v2`（从 `main` `8d7f077` release: v1.14.0 切出；`main` 未改动）
-- 当前版本：`2.1.0-rc2`（候选版 rc / patch：rc1 后深度巡检修复收口；不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true）
-- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1（候选版 rc：巡检修复与收口） → 2.1.0-rc2（当前，候选版 rc / patch：rc1 后深度巡检修复收口） → 2.1.0`
-- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）；2.1.0-rc1 已发布（rc 候选版预发布：巡检修复与收口，2027-01-01）；2.1.0-rc2 已发布（rc 候选版预发布 / patch：rc1 后深度巡检修复收口，2027-01-01）**
+- 当前版本：`2.1.0`（次版本 minor 正式版：2.1.0 系列正式收口；不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true）
+- 推进计划：`2.0.0-beta1 → beta2 → beta3 → beta5 → 2.0.0-canary1 → 2.0.0-canary2 → 2.0.0-canary3 → 2.0.0-rc1 → 2.0.0-rc2 → 2.0.0 → 2.0.1 → 2.1.0-beta1 → 2.1.0-beta2 → 2.1.0-beta2.1（补丁版 patch） → 2.1.0-beta3（D Reverse 深度 + Pwn 堆） → 2.1.0-beta4（D 内核 QEMU + 整合） → 2.1.0-beta4.1（补丁版 patch：beta4 巡检修复） → 2.1.0-beta5（次版本 minor：内核利用路线与 exp 模板增强） → 2.1.0-rc1（候选版 rc：巡检修复与收口） → 2.1.0-rc2（候选版 rc / patch：rc1 后深度巡检修复收口） → 2.1.0（当前，正式版）`
+- 发布策略：关键节点才发预发布 + 安装包；新增工具/新功能升 minor，补丁沿用「累计满 3 个 bug 再统一升 patch」并统一发一次 Release；预发布链补丁用 SemVer 预发布补丁号（beta2 < beta2.1 < beta3）；**2.1.0-beta2.1 已发布（补丁版 patch，2027-01-01）；2.1.0-beta3 已发布（D 前半包 Reverse 深度 + Pwn 堆）；2.1.0-beta4 已发布（次版本 minor，D 收尾包内核 QEMU 编排 + 整合）；2.1.0-beta4.1 已发布（补丁版 patch：beta4 自动巡检 7 个内核 QEMU / Plan 问题修复，2027-01-01）；2.1.0-beta5 已发布（次版本 minor：内核利用路线评估与 exp 模板增强，2027-01-01）；2.1.0-rc1 已发布（rc 候选版预发布：巡检修复与收口，2027-01-01）；2.1.0-rc2 已发布（rc 候选版预发布 / patch：rc1 后深度巡检修复收口，2027-01-01）；2.1.0 已发布（次版本 minor 正式版：2.1.0 系列正式收口，2027-01-02）**
+
+## 2027-01-02 · 2.1.0 正式版：2.1.0 系列正式收口（minor）
+
+### 版本与打包
+- 版本：`2.1.0`（次版本 minor 正式版；不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true）；`v2` 分支；`main` 根 README 同步 2.1.0 展示，`main` 代码保持 1.14 不动。
+- 版本收口：Cargo/npm/Tauri、core `VERSION`、manifest 生成器、Mock/TopBar 兜底与前端更新通道测试统一到 `2.1.0`；正式版未保存更新通道偏好时默认「仅正式版」，已保存设置保持。
+- Manifest：1,110,450 B / SHA-256 `502740f1cd4a78c010e10478d461a3a6843083352f194ef4c928b810fcc5154e`；14 包 SHA-256 全部回填且与 `releases_v2.1.0` 0 不匹配（总 2,792,818 B，离线全量 1,363,253 B，core 176,724 B）。
+- 安装包：`CTFkit-2.1.0-x64.msi` 9,047,756 B / SHA-256 `24f7fb8c5893d09aa7888493f225eecea156b5485b05847396333f463e37c2c2`；14 个 `ctfkit-2.1.0-*.zip`；`SHA256SUMS.txt` 15 行。
+- 发布：`v2` 分支提交推送 + `v2.1.0` tag，GitHub 正式 Release（次版本 minor，16 附件，`prerelease=false`）。
+
+### 验证与真机验收
+- Python **41 passed**（`test_rc1_audit.py` 7 + 内核 14 + Reverse 12 + Pwn 堆 7 + 时间预览 1）；Rust **85 passed**（51 lib + 1 CLI + 33 invariants，invariants 225.32s）；前端 **78 passed（9 files）**、`svelte-check` 0 errors / 27 warnings、`vite build` 成功；Tauri `cargo check` 通过；30 题真题回归 **30/30 PASS（42.52s，36 文件 / 5,576,613 B）**；`ctfkit-core version` → `2.1.0`，`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0 OK`。
+- 真机静默安装 exit 0（ARP 单条 `CTFkit 2.0 / 2.1.0`，ProductCode `{1271A424-99B5-42A7-97EA-0C814D811FAA}`），`ctfkit-app.exe` FileVersion/ProductVersion `2.1.0`（26,380,368 B，SHA-256 `1d6225bac5d71867935d517a765c69ff9054be776055bc942346c29ae77a3b15`）；安装目录 manifest 与仓库一致，363/363 工具 checksum 匹配（0 missing / 0 mismatch），57 scan=true、14 包 SHA 全回填；安装版脚本验收 29 项全过（`unicode_extract` 各编码/代理对/边界、`capstone_dump` 未知架构/边界/坏文件/stub、`kernel_triage --target`、`kernel_qemu_launch --target`、`kernel_exp_template` modprobe_path）；GUI 实拍首页、设置「环境与更新」（当前 v2.1.0 / 最新 v2.1.0-rc2（发布前最新预发布）/ 已是最新）、工具库 363、命令面板搜索「检查应用更新」；静默卸载 exit 0，保留 `CTFkit 1.13.4`。验收产物在 `screenshots_v2.1.0_accept/`（截图 4 张 + REPORT + hash/CLI/安装日志）。
 
 ## 2027-01-01 · 2.1.0-rc2 候选版预发布：rc1 后深度巡检修复收口（rc / patch）
 

@@ -1,4 +1,4 @@
-# CTFkit 2.0 — `v2` 分支（2.1.0-rc2：363 工具 / 115 契约 / 14 包 / 30 题真题回归）
+# CTFkit 2.0 — `v2` 分支（2.1.0：363 工具 / 115 契约 / 14 包 / 30 题真题回归）
 
 > 本目录（`v2/`）是 CTFkit 2.0 的**原型**，位于独立分支 `v2`。
 > `main` 分支保持 1.14.x 稳定版完全不动；1.x 的 Kotlin Compose/Miuix 界面、脚本库、历史均未删除、未修改，随时可回退。
@@ -9,7 +9,14 @@
 
 > **本次更新为 2.0.0 正式版（2026-12-31）**：以 `2.0.0-rc2` 为基线收口首个 2.0 正式版：① 版本统一为 `2.0.0`（窗口标题与页面标题统一为 `CTFkit 2.0`，清理 rc2 后缀与 `app.html` 旧 rc1 标题）；② manifest 重建为 **347 工具 / 98 契约 / 15 条 Web 链 + 7 条本地文件链 / 22 题型 / 14 包 / `2.0.0`**，14 包 SHA-256 全部回填；③ 打包 Windows MSI `CTFkit-2.0.0-x64.msi`（8,647,312 B，SHA-256 `8032f512e435acfec85d90b7463bc43c5835a281615c3b2317d5f7b11446ffc6`）+ 14 个 `ctfkit-2.0.0-*.zip`（总 2,605,511 B）+ `SHA256SUMS.txt`；④ 全量验证（真题回归 20/20、Rust 63、前端 58、`svelte-check` 0 errors、`vite build`、`manifest-check`）与安装/界面入口/安装目录资源/卸载真机验收通过，发布 GitHub Release `v2.0.0` 正式版（非 prerelease；MSI + 14 zip + SHA256SUMS.txt），未动 `main`。
 
-> **本次更新为 2.1.0-rc2 候选版预发布（rc / patch：rc1 后深度巡检修复收口，2027-01-01）**：不新增工具，仍 **363 工具 / 115 契约 / 14 包**；对 rc1 后发现的脚本边界、manifest 校验和/扫描契约、目标授权覆盖、非 Python 条目展示与长选项传值问题统一收口：
+> **本次更新为 2.1.0 正式版（minor，2027-01-02）**：以 `2.1.0-rc2` 为基线收口 2.1.0 正式版，不新增工具/功能，仍 **363 工具 / 115 契约 / 14 包 / 57 scan=true**：
+> - **版本收口**：Cargo/npm/Tauri、core VERSION、manifest 生成器、Mock/TopBar 兜底与测试全部由 `2.1.0-rc2` 统一为 `2.1.0`（窗口标题保持 `CTFkit 2.0`）；正式版在未保存更新通道偏好时默认「仅正式版」，预发布版本仍默认含预发布；已保存的用户通道设置保持不变。
+> - **Manifest 与 14 包**：`manifest.v2.json` **363 工具 / 115 契约 / 14 包 / `2.1.0`**，1,110,450 B，SHA-256 `502740f1cd4a78c010e10478d461a3a6843083352f194ef4c928b810fcc5154e`；14 个 `ctfkit-2.1.0-*.zip` 总 2,792,818 B（离线全量 1,363,253 B，core 176,724 B），SHA-256 全部回填且与 `releases_v2.1.0` 0 不匹配。
+> - **Windows 安装包**：`releases_v2.1.0/CTFkit-2.1.0-x64.msi`（9,047,756 B，SHA-256 `24f7fb8c5893d09aa7888493f225eecea156b5485b05847396333f463e37c2c2`）+ 14 zip + `SHA256SUMS.txt`（15 行）。
+> - **全量验证（2027-01-02）**：Python **41 passed / 0 failed**；Rust **51 lib + 1 CLI + 33 invariants = 85 passed / 0 failed**（invariants 225.32s）；前端 **78 passed（9 files）**、`svelte-check` 0 errors / 27 warnings、`vite build` 成功；Tauri `cargo check` 通过；30 题真题回归 **30/30 PASS（42.52s，36 文件 / 5,576,613 B）**；`ctfkit-core version` → `2.1.0`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0 OK`。
+> - **Windows 真机验收**：静默安装 exit 0（ARP 单条 `CTFkit 2.0 / 2.1.0`，ProductCode `{1271A424-99B5-42A7-97EA-0C814D811FAA}`），`ctfkit-app.exe` FileVersion/ProductVersion `2.1.0`（26,380,368 B，SHA-256 `1d6225bac5d71867935d517a765c69ff9054be776055bc942346c29ae77a3b15`）；安装目录 manifest 与仓库一致，363/363 工具 checksum 匹配（0 missing / 0 mismatch），57 scan=true、14 包 SHA 全回填；安装版脚本验收 29 项全过（`unicode_extract` 各编码/代理对/边界、`capstone_dump` 未知架构/边界/坏文件/stub、`kernel_triage` / `kernel_qemu_launch` / `kernel_exp_template`）；GUI 实拍首页、设置「环境与更新」（当前 v2.1.0 / 最新 v2.1.0-rc2（发布前最新预发布）/ 已是最新）、手动做题 363 工具、命令面板；静默卸载 exit 0，保留 `CTFkit 1.13.4`；发布 `v2.1.0` GitHub 正式版（minor，16 附件，`prerelease=false`），并同步 `main` 根 README 展示为 2.1.0（`main` 代码保持 1.14 不动）。详见下方「2.1.0 正式版」。
+
+> **上一节点：2.1.0-rc2 候选版预发布（rc / patch：rc1 后深度巡检修复收口，2027-01-01）**：不新增工具，仍 **363 工具 / 115 契约 / 14 包**；对 rc1 后发现的脚本边界、manifest 校验和/扫描契约、目标授权覆盖、非 Python 条目展示与长选项传值问题统一收口：
 > - **脚本边界**：`unicode_extract` 修复 UTF-16 代理对 4 字节消费保持相位，修复 emoji/非 BMP 后中文丢失；`-n` 缺值打印用法，非法/0/负值 exit 2。`capstone_dump` 对 `--rva/--off/-n` 缺值/非法/负值、坏文件/截断 ELF/PE 与缺失文件给出友好报错 exit 2，不再抛 Traceback。
 > - **Manifest 校验与扫描契约**：`build_manifest_v2.py` 按当前 entry 重算全部 363 工具 SHA-256（0 missing / 0 mismatch）；主动扫描/注入/发包工具补 `scan=true`，并纳入 `auto_batch_targets`/`auto_pipeline`/`auto_recipe_run`（scan=true 共 **57**）。
 > - **目标授权覆盖**：Rust `policy_urls_for` 除 `url` 外覆盖 `urls`（多行/分号/方法前缀）、`base`、`paths` 绝对 URL、`raw_replay --file`（Burp Host）、`auto_port_probe --host`、`auto_watch_run/loop --file`（watchlist JSON）、`auto_batch_targets`（targets + args 模板）、`auto_pipeline --steps`、`auto_recipe_run --vars`；新增 Tauri 命令 `manual_policy_urls` 复用同一解析，前端手动运行逐目标预检，多目标按 host 依次弹框，确认后重新完整预检。
@@ -79,6 +86,20 @@
 > - **验证与发布**：真题回归 **30/30 PASS（47.89s）**；Rust 全量 **41 lib + 1 CLI + 27 invariants = 69 passed / 0 failed**（invariants 195.55s）；前端 `vitest` **67 passed（8 files）**、`svelte-check` **0 errors / 27 warnings**、`vite build` 成功；manifest 为 347 工具 / 99 契约 / 14 包 / `2.1.0-beta1`（14 包 SHA-256 全回填，SHA-256 `26793e5e…cad908`）；打包 `releases_v2.1.0-beta1/CTFkit-2.1.0-beta1-x64.msi`（8,786,576 B，SHA-256 `4fc627206a75a1c3f8e274f6c909c83c336e55aafbe77768c42e51deb19b56c9`，WiX 版本 `2.1.0`、应用 FileVersion `2.1.0-beta1`）+ 14 个 `ctfkit-2.1.0-beta1-*.zip`（总 2,608,014 B）+ `SHA256SUMS.txt`；Windows 真机完成静默安装/启动/第 6 tab「档案」/导入向导真实后端扫描合成 1.x 数据并确认导入（3 条档案、1 flag、收藏 +2）/静默卸载；发布 `v2.1.0-beta1` GitHub 预发布（`prerelease=true`，16 附件），**只动 v2，未动 main**。后续：beta2（C 环境探测与更新）→ beta3（D Reverse + Pwn 堆）→ beta4（D 内核 QEMU + 整合）→ rc1 → 2.1.0。
 
 > **历史节点：2.0.1 补丁版（2027-01-01）**：按「累计修满 3 个 bug 统一升 patch」修复 3 个真实问题：① 全局命令面板只输入纯题目描述时不再沿用旧的默认靶场 URL/附件（`startPlanFromGlobal` 无 target/attachment 时清空两者），避免误触发 `127.0.0.1:8899` 授权与请求；② 设置中语义先验权重允许设为 `0`（不再被 `|| 0.05` 重置），`0–0.05` 区间与 0 合法值正确落盘，`llmTimeout` 空值/越界统一按 3–300 归一化；③ `ctfkit-core --help` 补齐已有 `plan` / `solver` 子命令与参数说明，并支持文档中的 `--attach` 作为 `--attachment` 别名。版本统一 `2.0.1`（manifest 347 工具 / 98 契约 / 14 包，14 包 SHA-256 全部回填），Rust 全量 64 passed、前端 61 passed、真题回归 20/20，重新打包 Windows MSI + 14 zip + SHA256SUMS.txt 并发布 `v2.0.1` GitHub Release（补丁版 patch），未动 `main`。
+
+## 2.1.0 正式版（minor，2027-01-02）
+
+- **版本类型**：次版本正式版（minor：2.1.0 系列正式收口；不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true）
+- **版本/分支**：`2.1.0`，`v2` 分支；`main` 根 README 同步 2.1.0 展示，`main` 代码保持 1.14 不动
+- **核心产物**：
+  - `manifest.v2.json`：363 工具 / 115 契约 / 14 包 / 57 scan=true，1,110,450 B，SHA-256 `502740f1cd4a78c010e10478d461a3a6843083352f194ef4c928b810fcc5154e`
+  - `releases_v2.1.0/CTFkit-2.1.0-x64.msi`：9,047,756 B，SHA-256 `24f7fb8c5893d09aa7888493f225eecea156b5485b05847396333f463e37c2c2`
+  - 14 个 `ctfkit-2.1.0-*.zip`：总 2,792,818 B（离线全量 1,363,253 B，core 176,724 B），SHA-256 与 manifest 0 不匹配
+  - `SHA256SUMS.txt`：15 行（MSI + 14 zip）
+- **收口内容**：将 rc2 的 363 工具 / 修复与功能冻结状态统一为正式版 `2.1.0`；清理全部 `2.1.0-rc2` 代码/配置/测试/manifest/资源名残留；`Cargo.toml/Cargo.lock`、`package.json/lock`、`tauri.conf.json`、core `VERSION`、Mock / TopBar 兜底、manifest 生成器统一到 `2.1.0`；正式版默认仅正式版更新通道（`updateIncludePrerelease=false`），已保存的用户通道设置保持不变；无功能代码改动。
+- **自动化验证（2027-01-02）**：Python **41 passed**；Rust **85 passed**（51 lib + 1 CLI + 33 invariants，invariants 225.32s）；前端 **78 passed（9 files）**、`svelte-check` 0 errors / 27 warnings、`vite build` 成功；Tauri `cargo check` 通过；30 题真题回归 **30/30 PASS（42.52s，36 文件 / 5,576,613 B）**；`ctfkit-core version` → `2.1.0`；`manifest-check` → `schema=2 tools=363 packages=14 version=2.1.0 OK`。
+- **Windows 真机验收**：静默安装 exit 0（ARP 单条 `CTFkit 2.0 / 2.1.0`，ProductCode `{1271A424-99B5-42A7-97EA-0C814D811FAA}`），`ctfkit-app.exe` FileVersion/ProductVersion `2.1.0`（26,380,368 B，SHA-256 `1d6225bac5d71867935d517a765c69ff9054be776055bc942346c29ae77a3b15`）；安装目录 manifest 与仓库一致，363/363 工具 checksum 匹配（0 missing / 0 mismatch），57 scan=true、14 包 SHA 全回填；安装版脚本验收 29 项全过（`unicode_extract` both/gbk/utf16le/utf8/gb18030、UTF-16 代理对 LE/BE/非 BMP/奇偏移、`-n` 显式缺参用法打印/非法值 exit 2，`capstone_dump` 未知架构/选项边界/截断 ELF/PE/缺文件/stub 正常路径，`kernel_triage --target`、`kernel_qemu_launch --target`、`kernel_exp_template` arm64 unknown → modprobe_path + exp.c/notes.md）；GUI 实拍首页、设置「环境与更新」（当前 `v2.1.0` / 最新 `v2.1.0-rc2`（发布前 GitHub 最新预发布）/ 已是最新）、手动做题 363 工具、命令面板搜索「检查应用更新」；静默卸载 exit 0，保留 `CTFkit 1.13.4`；发布 `v2.1.0` GitHub 正式版（minor，16 附件，`prerelease=false`）。
+- **验收产物**：`C:\Users\Administrator\DoubaoWork\chats\2026-12-29\new-chat\screenshots_v2.1.0_accept\`（截图 4 张、`REPORT.md`、`hash_checks.txt`、`installed_cli_checks.py/.txt`、`install.log`、`uninstall.log`）。
 
 ## 2.1.0-rc2 候选版预发布（rc / patch，2027-01-01）
 
