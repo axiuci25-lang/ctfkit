@@ -4,18 +4,18 @@
 
 **面向 CTF 选手的本地作战台：363 个工具、通用 Plan 引擎、14 个方向/离线包、30 题真题回归。**
 
-[![version](https://img.shields.io/badge/version-2.1.0--rc2-f59e0b?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-rc2)
+[![version](https://img.shields.io/badge/version-2.1.0-2ea44f?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0)
 [![tools](https://img.shields.io/badge/tools-363-1f6feb?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/manifest/manifest.v2.json)
 [![contracts](https://img.shields.io/badge/contracts-115-6f42c1?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/manifest/manifest.v2.json)
 [![regression](https://img.shields.io/badge/regression-30%2F30-brightgreen?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/regression/run_regression.py)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square)](#-下载安装)
 [![license](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square)](LICENSE)
 
-[📥 下载安装](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-rc2) · [📖 2.x 详细文档](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/README.md) · [🏗️ 架构说明](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/docs/ARCHITECTURE.md) · [📈 进度记录](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/progress.md)
+[📥 下载安装](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0) · [📖 2.x 详细文档](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/README.md) · [🏗️ 架构说明](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/docs/ARCHITECTURE.md) · [📈 进度记录](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/progress.md)
 
 </div>
 
-> **当前节点：`v2.1.0-rc2` 候选版预发布（rc / patch，2027-01-01）**
+> **当前节点：`v2.1.0` 正式版（minor：2.1.0 系列正式收口，2027-01-02）**
 > 2.x 源码位于 [`v2` 分支](https://github.com/axiuci25-lang/ctfkit/tree/v2)；`main` 分支保留 1.14.x 旧版 Kotlin + Compose Multiplatform 源码。本 README 展示最新的 CTFkit 2.0，旧稳定版可从 [v1.14.0 Release](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.14.0) 获取。
 
 ---
@@ -55,14 +55,14 @@ flowchart LR
 
 ---
 
-## 📸 界面实拍（v2.1.0-rc2 Windows 安装版）
+## 📸 界面实拍（2.1.0 系列 Windows 安装版）
 
-> 以下截图为 `v2.1.0-rc2` MSI 真机安装后的实际界面（Windows 10/11 x64，1440×900 窗口）。
+> 以下截图为 `v2.1.0-rc2` MSI 真机安装实拍（2.1.0 正式版未改动界面，仅版本号统一；Windows 10/11 x64，1440×900 窗口）。
 
 | Plan 工作台：目标/附件/题型输入与事实黑板 | 手动做题：363 工具，参数表单化 |
 |---|---|
 | ![Plan 工作台](docs/screenshots-v2/plan-home.png) | ![工具库](docs/screenshots-v2/toolbox.png) |
-| **命令面板**：`Ctrl+K` 全局入口，显示当前 `2.1.0-rc2` | **不可运行条目**：非 Python 模板/速查卡隐藏表单与运行按钮 |
+| **命令面板**：`Ctrl+K` 全局入口与快捷命令 | **不可运行条目**：非 Python 模板/速查卡隐藏表单与运行按钮 |
 | ![命令面板](docs/screenshots-v2/version-palette.png) | ![不可运行条目](docs/screenshots-v2/nonpy-tool.png) |
 | **等价命令行预览**：长选项值以 `--key=value` 传递 | **目标白名单授权**：首次访问新目标需要确认 |
 | ![批量目标预览](docs/screenshots-v2/batch-preview.png) | ![授权弹窗](docs/screenshots-v2/auth-dialog.png) |
@@ -71,20 +71,20 @@ flowchart LR
 
 ## 📥 下载安装
 
-[![Download MSI](https://img.shields.io/badge/download-CTFkit--2.1.0--rc2.msi-2ea44f?style=flat-square&logo=windows&logoColor=white)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-rc2/CTFkit-2.1.0-rc2-x64.msi)
-[![Download Offline](https://img.shields.io/badge/download-offline--full.zip-1f6feb?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-rc2/ctfkit-2.1.0-rc2-offline-full.zip)
-[![SHA256SUMS](https://img.shields.io/badge/checksums-SHA256SUMS.txt-6b7280?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0-rc2/SHA256SUMS.txt)
+[![Download MSI](https://img.shields.io/badge/download-CTFkit--2.1.0.msi-2ea44f?style=flat-square&logo=windows&logoColor=white)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0/CTFkit-2.1.0-x64.msi)
+[![Download Offline](https://img.shields.io/badge/download-offline--full.zip-1f6feb?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0/ctfkit-2.1.0-offline-full.zip)
+[![SHA256SUMS](https://img.shields.io/badge/checksums-SHA256SUMS.txt-6b7280?style=flat-square)](https://github.com/axiuci25-lang/ctfkit/releases/download/v2.1.0/SHA256SUMS.txt)
 
-- **最新预发布**：前往 [`v2.1.0-rc2` Release](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-rc2) 下载：
-  - `CTFkit-2.1.0-rc2-x64.msi`（约 9.0 MB）—— Windows 10/11 x64 安装包
-  - 14 个方向/离线包（`ctfkit-2.1.0-rc2-core.zip`、`...-pack-*.zip`、`...-offline-full.zip`）
+- **最新正式版**：前往 [`v2.1.0` Release](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0) 下载：
+  - `CTFkit-2.1.0-x64.msi`（约 9.0 MB）—— Windows 10/11 x64 安装包
+  - 14 个方向/离线包（`ctfkit-2.1.0-core.zip`、`...-pack-*.zip`、`...-offline-full.zip`）
   - `SHA256SUMS.txt`
-- 双击 MSI 安装（默认目录 `C:\Program Files\CTFkit 2.0`，WiX 版本号 `2.1.0`，应用 FileVersion 为 `2.1.0-rc2`）。
+- 双击 MSI 安装（默认目录 `C:\Program Files\CTFkit 2.0`，WiX 版本号 `2.1.0`，应用 FileVersion 为 `2.1.0`）。
 - **运行要求**：Windows 10/11 x64；工具脚本执行需要本机安装 **Python 3.10+**（应用不内置 Python）。Node.js 用于前端构建或 JS 用户脚本；可选安装 `z3-solver` / `sympy` 等求解器依赖。
 - **旧稳定版**：`v1.14.0` 见 [Releases](https://github.com/axiuci25-lang/ctfkit/releases/tag/v1.14.0)（Kotlin + Compose Multiplatform 版本）。
 - **校验摘要**：
-  - `v2.1.0-rc2` manifest：363 工具 / 115 契约 / 14 包 / 57 scan=true，1,110,510 B，SHA-256 `7fdff7ab7f4646707b3ddf2b80714cf29e67fd98576d0be1a1a29a8d6c83a26f`
-  - `CTFkit-2.1.0-rc2-x64.msi`：9,047,756 B，SHA-256 `0933fe6d96ae0a79e76708ee75ff723e23b713cd80309a6b93fa7c3525a2245a`
+  - `2.1.0` manifest：363 工具 / 115 契约 / 14 包 / 57 scan=true，1,110,450 B，SHA-256 `502740f1cd4a78c010e10478d461a3a6843083352f194ef4c928b810fcc5154e`
+  - `CTFkit-2.1.0-x64.msi`：9,047,756 B，SHA-256 `24f7fb8c5893d09aa7888493f225eecea156b5485b05847396333f463e37c2c2`
 
 ---
 
@@ -115,17 +115,15 @@ flowchart LR
 
 ---
 
-## 🧪 当前预发布内容（2.1.0-rc2）
+## 🧪 2.1.0 正式版内容（minor）
 
-本次 **`v2.1.0-rc2`（rc / patch）** 在 `v2.1.0-rc1` 后完成一轮深度巡检修复收口（不新增工具）：
+本次 **`v2.1.0`（minor）** 以 `v2.1.0-rc2` 为基线收口正式版，不新增工具/功能，仍 363 工具 / 115 契约 / 14 包 / 57 scan=true：
 
-- `unicode_extract`：修复 UTF-16 代理对相位导致 emoji/非 BMP 后中文丢失；`-n` 缺值/非法值边界。
-- `capstone_dump`：`--rva/--off/-n` 缺值、非法/负值、坏文件/截断 ELF/PE 友好报错，不再抛 Traceback。
-- Manifest：重新计算全部 363 工具 SHA-256（0 missing / 0 mismatch）；`scan=true` 扩至 57。
-- 授权覆盖：Rust 统一覆盖 `url/urls/base/paths`、Burp 原文 Host、端口探测 host、watchlist、批量目标、pipeline、recipe 等目标入口；前端新增 `manual_policy_urls` 预检并支持多目标逐 host 授权。
-- 非 Python 模板/速查条目显示「不可运行」且隐藏运行按钮；长选项值统一 `--key=value`，修复 argparse 误判。
+- **版本收口**：代码、Cargo/npm/Tauri 配置、core `VERSION`、manifest 生成器、Mock/TopBar 兜底与测试统一为 `2.1.0`；正式版未保存更新通道偏好时默认「仅正式版」，预发布版本仍默认含预发布，已保存设置保持。
+- **2.1.0 系列能力**：通用 Plan 工作台、363 工具与 14 包、做题档案与 1.x 导入、时间盲注并行加速、环境探测与更新下载校验、Reverse 深度 / Pwn 堆 / 内核 QEMU 编排、30 题真题回归。
+- **rc2 深度巡检修复**：`unicode_extract` UTF-16 代理对与 `-n` 边界、`capstone_dump` 选项/坏文件边界、manifest 363 工具 checksum 重算与 `scan=true` 扩至 57、授权多入口覆盖与 `manual_policy_urls` 多目标预检、非 Python 条目「不可运行」提示、长选项 `--key=value` 传值。
 
-**质量验证**：Python 41 passed · Rust 85 passed（51 lib + 1 CLI + 33 invariants）· 前端 78 passed · 30 题真题回归 30/30 PASS · Windows MSI 真机安装/脚本/GUI/卸载验收通过。
+**质量验证（2027-01-02）**：Python 41 passed · Rust 85 passed（51 lib + 1 CLI + 33 invariants）· 前端 78 passed（9 files）· 30 题真题回归 30/30 PASS（42.52s）· Windows MSI 真机安装/脚本/GUI/卸载验收通过。
 
 ---
 
@@ -211,7 +209,7 @@ ctfkit/
 
 ## 📚 文档与发布
 
-- [最新预发布 v2.1.0-rc2](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0-rc2)
+- [最新正式版 v2.1.0](https://github.com/axiuci25-lang/ctfkit/releases/tag/v2.1.0)
 - [全部 Releases](https://github.com/axiuci25-lang/ctfkit/releases)
 - [v2 分支详细 README（含全部历史节点与修复记录）](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/README.md)
 - [v2 进度记录](https://github.com/axiuci25-lang/ctfkit/blob/v2/v2/progress.md)
